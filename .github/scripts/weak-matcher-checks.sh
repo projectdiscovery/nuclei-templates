@@ -3,13 +3,17 @@
 set -uo pipefail
 
 OUTPUT="/tmp/nuclei-result-${GITHUB_SHA}.out"
-CHANGED_FILES="$(sed 's/ / -t /g' <<< "${CHANGED_FILES}")"
 WEAK=false
 COMMENT=""
 
-eval "nuclei -duc -silent -ud ${GITHUB_WORKSPACE} -u ${HONEYPOT_URL} -o ${OUTPUT} -t ${CHANGED_FILES}"
+TEMPLATE_ARGS=()
+for file in ${CHANGED_FILES}; do
+	TEMPLATE_ARGS+=(-t "${file}")
+done
 
-if [[ "$(wc -l < $OUTPUT)" -gt 0 ]]; then
+nuclei -duc -silent -ud "${GITHUB_WORKSPACE}" -u "${HONEYPOT_URL}" -o "${OUTPUT}" "${TEMPLATE_ARGS[@]}"
+
+if [[ -s "$OUTPUT" ]]; then
 	COMMENT+="**:warning: Weak matcher detected**\n\n"
 	COMMENT+="It looks like Nuclei has found some results on the honeypot target.\n\n"
 	COMMENT+="To improve the accuracy of these results and avoid any false positives, "
