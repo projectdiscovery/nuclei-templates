@@ -1,0 +1,45 @@
+id: manticore-unauth
+
+info:
+  name: Manticore Search - Unauthenticated SQL API Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Manticore Search contains an unauthenticated access exposure caused by the searchd auth setting being empty by default, letting remote attackers run any SQL statement through the HTTP /sql endpoint and read, change or drop all tables.
+  impact: |
+    An unauthenticated attacker can query, modify or delete every index and table on the search server.
+  remediation: |
+    Enable authentication with auth = 1 in the searchd section and create an administrator with searchd --auth, and restrict network access to the Manticore HTTP listener.
+  reference:
+    - https://manual.manticoresearch.com/Security/Authentication_and_authorization
+    - https://manual.manticoresearch.com/Server_settings/Searchd#auth
+    - https://hub.docker.com/r/manticoresearch/manticore
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: manticoresoftware
+    product: manticoresearch
+    shodan-query: '"(columnar" "(buddy"'
+    fofa-query: header="(columnar" || header="(buddy"
+  tags: misconfig,manticore,database
+
+http:
+  - raw:
+      - |
+        POST /sql?mode=raw HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+
+        query=SHOW STATUS
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"Counter\"\\s*:\\s*\"uptime\"", body)'
+          - 'regex("\"Counter\"\\s*:\\s*\"command_sphinxql\"", body)'
+          - 'contains_all(body, "\"columns\"", "\"total\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
