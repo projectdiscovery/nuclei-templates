@@ -1,0 +1,52 @@
+id: parseable-default-login
+
+info:
+  name: Parseable - Default Login
+  author: s4e-io
+  severity: high
+  description: |
+    Parseable contains a default login caused by the server falling back to the built-in super-admin credentials admin/admin when P_USERNAME and P_PASSWORD are not set, letting remote attackers read and delete log streams and manage users, roles and server settings.
+  reference:
+    - https://github.com/parseablehq/parseable/blob/v2.8.0/src/cli.rs
+    - https://github.com/parseablehq/parseable/blob/v2.8.0/README.md
+  classification:
+    cvss-metrics: CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:L
+    cvss-score: 8.3
+    cwe-id: CWE-522
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: parseablehq
+    product: parseable
+    shodan-query: http.title:"Parseable"
+    fofa-query: title="Parseable" || body="Parseable Log Storage"
+  tags: parseable,default-login
+
+variables:
+  username: "admin"
+  password: "admin"
+
+http:
+  - raw:
+      - |
+        GET /api/v1/about HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"deploymentId\"\\s*:\\s*\"", body)'
+          - 'contains_all(body, "\"uiVersion\"", "\"grpcPort\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - '.version'
