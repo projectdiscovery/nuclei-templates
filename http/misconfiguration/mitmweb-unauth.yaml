@@ -1,0 +1,52 @@
+id: mitmweb-unauth
+
+info:
+  name: mitmweb - Unauthenticated Web Interface Access
+  author: franco944796
+  severity: high
+  description: |
+    mitmweb, the web interface of the mitmproxy intercepting proxy, had no authentication before mitmproxy 11.1.2, which made its API require a token by default. An exposed mitmweb without authentication lets anyone read every intercepted request and response, including credentials and session cookies of the proxied clients, and change proxy options, replay or modify flows through its API.
+  remediation: |
+    Upgrade mitmproxy to 11.1.2 or later so that mitmweb requires its authentication token (or set web_password), keep web_host bound to localhost, and do not expose the web interface to untrusted networks.
+  reference:
+    - https://github.com/mitmproxy/mitmproxy/blob/main/CHANGELOG.md
+    - https://github.com/mitmproxy/mitmproxy/security/advisories/GHSA-wg33-5h85-7q5p
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: mitmproxy
+    product: mitmproxy
+  tags: mitmweb,mitmproxy,proxy,exposure,misconfig,unauth
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/state.json"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"version":'
+          - '"contentViews":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'mitmproxy'
+        case-insensitive: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"version": ?"([0-9.]+)"'
