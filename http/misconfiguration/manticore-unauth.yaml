@@ -5,13 +5,9 @@ info:
   author: s4e-io
   severity: high
   description: |
-    Manticore Search contains an unauthenticated access exposure caused by the searchd auth setting being empty by default, letting remote attackers run any SQL statement through the HTTP /sql endpoint and read, change or drop all tables.
-  impact: |
-    An unauthenticated attacker can query, modify or delete every index and table on the search server.
-  remediation: |
-    Enable authentication with auth = 1 in the searchd section and create an administrator with searchd --auth, and restrict network access to the Manticore HTTP listener.
+    Manticore Search ships with an empty searchd auth setting by default. Remote attackers can run any SQL statement through the HTTP /sql endpoint and read, change, or drop all tables.
   reference:
-    - https://manual.manticoresearch.com/Security/Authentication_and_authorization
+    - https://manual.manticoresearch.com/Security/Authentication
     - https://manual.manticoresearch.com/Server_settings/Searchd#auth
     - https://hub.docker.com/r/manticoresearch/manticore
   classification:
@@ -21,9 +17,8 @@ info:
     max-request: 1
     vendor: manticoresoftware
     product: manticoresearch
-    shodan-query: '"(columnar" "(buddy"'
     fofa-query: header="(columnar" || header="(buddy"
-  tags: misconfig,manticore,database
+  tags: misconfig,manticore,database,unauth
 
 http:
   - raw:
@@ -37,9 +32,14 @@ http:
     matchers:
       - type: dsl
         dsl:
-          - 'regex("\"Counter\"\\s*:\\s*\"uptime\"", body)'
-          - 'regex("\"Counter\"\\s*:\\s*\"command_sphinxql\"", body)'
-          - 'contains_all(body, "\"columns\"", "\"total\"")'
-          - 'contains(content_type, "json")'
           - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains_all(body, "\"columns\"", "\"total\"")'
+          - 'regex("\"Counter\"\\s*:\\s*\"uptime\"", body)'
         condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        regex:
+          - '"Value"\s*:\s*"(\d+)"'
