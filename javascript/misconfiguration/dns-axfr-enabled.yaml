@@ -1,0 +1,249 @@
+id: dns-axfr-enabled
+
+info:
+  name: DNS Zone Transfer Check (AXFR)
+  author: matejsmycka
+  severity: medium
+  description: |
+    Checks if particular domain can be queried via DNS Zone Transfer (AXFR). An open zone transfer can disclose all DNS records for a zone, leading to information leakage.
+  reference:
+    - https://beaglesecurity.com/blog/vulnerability/dns-zone-transfer.html
+  metadata:
+    verified: true
+    shodan-query: port:53
+  tags: dns,tcp,axfr,js,network,vuln
+
+# the dns request looks up the domain's name servers (through nuclei's
+# resolvers), then each one is asked for a zone transfer until one allows it
+flow: |
+  dns();
+  for (let ns of iterate(template["nameserver"])) {
+    set("ns", ns);
+    if (javascript()) {
+      break;
+    }
+  }
+
+dns:
+  - name: "{{FQDN}}"
+    type: NS
+
+    extractors:
+      - type: regex
+        name: nameserver
+        part: answer
+        internal: true
+        group: 1
+        regex:
+          - "IN\tNS\t(\\S+)"
+
+javascript:
+  - code: |
+      // AXFR (RFC 5936) over TCP: every DNS message carries a 2-byte length
+      // prefix. The output is laid out like `dig axfr` so that the "XFR size"
+      // matcher and the SOA extractor work as they did on dig's output.
+      const net = require('nuclei/net');
+
+      const DEADLINE_MS = 14000;   // overall budget for one name server
+      const MAX_LINES = 1000;      // records printed (all records are counted)
+
+      const TYPES = {
+        1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 13: 'HINFO', 15: 'MX', 16: 'TXT',
+        17: 'RP', 18: 'AFSDB', 28: 'AAAA', 29: 'LOC', 33: 'SRV', 35: 'NAPTR', 39: 'DNAME',
+        43: 'DS', 44: 'SSHFP', 46: 'RRSIG', 47: 'NSEC', 48: 'DNSKEY', 50: 'NSEC3',
+        51: 'NSEC3PARAM', 52: 'TLSA', 64: 'SVCB', 65: 'HTTPS', 99: 'SPF', 257: 'CAA'
+      };
+      const CLASSES = { 1: 'IN', 3: 'CH', 4: 'HS', 254: 'NONE', 255: 'ANY' };
+      const RCODES = ['NOERROR', 'FORMERR', 'SERVFAIL', 'NXDOMAIN', 'NOTIMP', 'REFUSED', 'YXDOMAIN', 'YXRRSET', 'NXRRSET', 'NOTAUTH', 'NOTZONE'];
+
+      function u16(m, o) {
+        if (o + 2 > m.length) throw new Error('truncated message');
+        return (m[o] << 8) | m[o + 1];
+      }
+
+      function u32(m, o) {
+        if (o + 4 > m.length) throw new Error('truncated message');
+        return ((m[o] << 24) | (m[o + 1] << 16) | (m[o + 2] << 8) | m[o + 3]) >>> 0;
+      }
+
+      // presentation format of label / character-string bytes (\DDD escapes);
+      // spaces are kept inside quoted character-strings
+      function escape(data, special, quoted) {
+        let s = '';
+        for (const c of data) {
+          if (c < (quoted ? 0x20 : 0x21) || c > 0x7e) s += '\\' + String(c).padStart(3, '0');
+          else if (special.indexOf(String.fromCharCode(c)) >= 0) s += '\\' + String.fromCharCode(c);
+          else s += String.fromCharCode(c);
+        }
+        return s;
+      }
+
+      // domain name with compression pointers; returns [name, offset after it]
+      function readName(m, off) {
+        const labels = [];
+        let next = -1;
+        for (let hops = 0; ; ) {
+          if (off >= m.length) throw new Error('truncated name');
+          const len = m[off];
+          if ((len & 0xc0) === 0xc0) {
+            if (off + 1 >= m.length) throw new Error('truncated name');
+            if (next < 0) next = off + 2;
+            off = ((len & 0x3f) << 8) | m[off + 1];
+            if (++hops > 64) throw new Error('name compression loop');
+            continue;
+          }
+          if (len & 0xc0) throw new Error('bad label type');
+          if (len === 0) {
+            if (next < 0) next = off + 1;
+            break;
+          }
+          if (off + 1 + len > m.length) throw new Error('truncated label');
+          labels.push(escape(m.subarray(off + 1, off + 1 + len), '.\\();"$@'));
+          off += 1 + len;
+        }
+        return [labels.length ? labels.join('.') + '.' : '.', next];
+      }
+
+      function charStrings(m, off, end) {
+        const out = [];
+        while (off < end) {
+          const len = m[off];
+          out.push('"' + escape(m.subarray(off + 1, Math.min(off + 1 + len, end)), '"\\', true) + '"');
+          off += 1 + len;
+        }
+        return out.join(' ');
+      }
+
+      function ipv6(d) {
+        const g = [];
+        for (let i = 0; i < 16; i += 2) g.push(((d[i] << 8) | d[i + 1]).toString(16));
+        // compress the longest run of two or more zero groups
+        let best = -1, bestLen = 1;
+        for (let i = 0; i < 8; ) {
+          let j = i;
+          while (j < 8 && g[j] === '0') j++;
+          if (j - i > bestLen) { best = i; bestLen = j - i; }
+          i = j > i ? j : i + 1;
+        }
+        if (best < 0) return g.join(':');
+        return g.slice(0, best).join(':') + '::' + g.slice(best + bestLen).join(':');
+      }
+
+      function rdataText(m, type, off, len) {
+        const end = off + len;
+        const d = m.subarray(off, end);
+        try {
+          switch (type) {
+            case 1: if (len === 4) return Array.from(d).join('.'); break;
+            case 28: if (len === 16) return ipv6(d); break;
+            case 2: case 5: case 12: case 39: return readName(m, off)[0];
+            case 6: {
+              const [mname, o1] = readName(m, off);
+              const [rname, o2] = readName(m, o1);
+              return [mname, rname, u32(m, o2), u32(m, o2 + 4), u32(m, o2 + 8), u32(m, o2 + 12), u32(m, o2 + 16)].join(' ');
+            }
+            case 15: case 18: return u16(m, off) + ' ' + readName(m, off + 2)[0];
+            case 33: return [u16(m, off), u16(m, off + 2), u16(m, off + 4), readName(m, off + 6)[0]].join(' ');
+            case 17: { const [a, o1] = readName(m, off); return a + ' ' + readName(m, o1)[0]; }
+            case 13: case 16: case 99: return charStrings(m, off, end);
+            case 257: {
+              const tagLen = m[off + 1];
+              return m[off] + ' ' + bytes.ToString(m.subarray(off + 2, off + 2 + tagLen), 'latin1') +
+                ' "' + escape(m.subarray(off + 2 + tagLen, end), '"\\', true) + '"';
+            }
+          }
+        } catch (e) { }
+        // RFC 3597 generic form for anything else
+        return '\\# ' + len + (len ? ' ' + bytes.ToHex(d) : '');
+      }
+
+      function axfr(server, zone) {
+        const id = RandInt(65536);
+        const query = new bytes.Buffer().Pack('>HHHHHH', [id, 0, 1, 0, 0, 0]);
+        for (const label of zone.split('.')) {
+          if (label) query.WritePrefixed('B', label);
+        }
+        query.WriteU8(0).WriteU16BE(252).WriteU16BE(1);   // AXFR, IN
+
+        const host = server.indexOf(':') >= 0 ? '[' + server + ']' : server;
+        const start = performance.now();
+        const conn = net.Open('tcp', host + ':53');
+        const lines = [];
+        let records = 0, messages = 0, size = 0, soas = 0, status = '';
+        try {
+          conn.Send(new bytes.Buffer().WritePrefixed('>H', query.Bytes()).Bytes());
+          while (soas < 2) {
+            const left = DEADLINE_MS - (performance.now() - start);
+            if (left < 200) { status = 'deadline'; break; }
+            conn.SetTimeoutMs(Math.min(5000, left));
+            let frame;
+            try {
+              frame = conn.RecvFrame('>H');
+            } catch (e) {
+              status = records > 0 && (performance.now() - start) >= DEADLINE_MS - 200 ? 'deadline' : 'error: ' + e;
+              break;
+            }
+            const m = frame.subarray(2);
+            messages++;
+            size += m.length;
+            if (u16(m, 0) !== id) { status = 'error: message ID mismatch'; break; }
+            const rcode = u16(m, 2) & 0x0f;
+            if (rcode !== 0) { status = 'rcode ' + (RCODES[rcode] || rcode); break; }
+            const qd = u16(m, 4), an = u16(m, 6);
+            let off = 12;
+            for (let i = 0; i < qd; i++) off = readName(m, off)[1] + 4;
+            if (an === 0) { status = 'error: empty answer'; break; }
+            for (let i = 0; i < an && soas < 2; i++) {
+              const [name, o] = readName(m, off);
+              const type = u16(m, o), cls = u16(m, o + 2), ttl = u32(m, o + 4), rdlen = u16(m, o + 8);
+              if (o + 10 + rdlen > m.length) throw new Error('truncated record');
+              if (records === 0 && type !== 6) { status = 'error: transfer does not start with SOA'; break; }
+              if (type === 6) soas++;
+              records++;
+              if (lines.length < MAX_LINES) {
+                lines.push([name, ttl, CLASSES[cls] || 'CLASS' + cls, TYPES[type] || 'TYPE' + type, rdataText(m, type, o + 10, rdlen)].join('\t'));
+              }
+              off = o + 10 + rdlen;
+            }
+            if (status) break;
+          }
+        } finally {
+          try { conn.Close(); } catch (e) { }
+        }
+
+        let out = '; <<>> AXFR ' + zone + ' @' + server + '\n' + lines.join('\n') + '\n';
+        if (records > lines.length) out += ';; ' + (records - lines.length) + ' more records not shown\n';
+        // like dig, report a size only for a transfer that went through: it
+        // ended with the closing SOA, or it was still running at the deadline
+        if (soas >= 2 || (status === 'deadline' && records > 1)) {
+          out += ';; XFR size: ' + records + ' records (messages ' + messages + ', bytes ' + size + ')' +
+            (soas >= 2 ? '' : ' (stopped after ' + Math.round(DEADLINE_MS / 1000) + 's)') + '\n';
+        } else {
+          out += '; Transfer failed (' + (status || 'connection closed') + ').\n';
+        }
+        return out;
+      }
+
+      let result;
+      try {
+        result = axfr(Nameserver.replace(/\.$/, ''), Domain.replace(/\.$/, ''));
+      } catch (e) {
+        result = '; Transfer failed (' + e + ').';
+      }
+      result;
+
+    args:
+      Domain: "{{Host}}"
+      Nameserver: "{{ns}}"
+
+    matchers:
+      - type: regex
+        regex:
+          - 'XFR size: [1-9][0-9]* records?'
+        condition: and
+
+    extractors:
+      - type: regex
+        regex:
+          - 'SOA\s+([^\s]+)'
+        group: 1

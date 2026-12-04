@@ -1,0 +1,141 @@
+id: rdp-ntlm-info
+
+info:
+  name: RDP - NTLM Information Disclosure
+  author: matejsmycka
+  severity: info
+  description: |
+    The enumeration gathered NTLM-related information from remote RDP services with Network Level Authentication (NLA) enabled. By sending an incomplete authentication request, it disclosed details such as the target’s NetBIOS and DNS names, domain, product version, and system time, which proved useful for network reconnaissance and asset profiling.
+  reference:
+    - https://nmap.org/nsedoc/scripts/rdp-ntlm-info.html
+    - https://svn.nmap.org/nmap/scripts/rdp-ntlm-info.nse
+  metadata:
+    verified: true
+    max-request: 1
+    shodan-query: port:"3389"
+  tags: js,network,rdp,ntlm,info,enum,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, Port);
+    code: |
+      const net = require('nuclei/net');
+
+      const PROTOCOL_HYBRID = 0x02, PROTOCOL_HYBRID_EX = 0x08;
+      const AV_PAIRS = { 1: 'NetBIOS_ComputerName', 2: 'NetBIOS_DomainName', 3: 'DNS_ComputerName', 4: 'DNS_DomainName', 5: 'DNS_TreeName' };
+
+      // DER length prefix (short or long form)
+      function derLength(len) {
+        if (len < 0x80) return [len];
+        if (len < 0x100) return [0x81, len];
+        return [0x82, len >> 8, len & 0xff];
+      }
+      function der(tag, content) {
+        return bytes.Concat([tag], derLength(content.length), content);
+      }
+
+      // read one DER TLV (the TSRequest) from the connection
+      function recvDER(conn) {
+        const head = conn.RecvExactly(2);
+        let len = head[1], lenBytes = new Uint8Array(0);
+        if (len & 0x80) {
+          lenBytes = conn.RecvExactly(len & 0x7f);
+          len = 0;
+          for (const b of lenBytes) len = len * 256 + b;
+        }
+        return bytes.Concat(head, lenBytes, conn.RecvExactly(len));
+      }
+
+      function parseChallenge(blob) {
+        const idx = bytes.IndexOf(blob, 'NTLMSSP\x00');
+        if (idx < 0) return null;
+        const msg = blob.subarray(idx);
+        const r = new bytes.Reader(msg);
+        r.Skip(8);
+        if (r.ReadU32LE() !== 2) return null;
+        const info = {};
+        const [targetLen, , targetOff] = r.Unpack('<HHI');
+        const flags = r.ReadU32LE();
+        r.Skip(16); // server challenge + reserved
+        if (targetLen > 0 && targetOff + targetLen <= msg.length) {
+          info.Target_Name = new bytes.Reader(msg).Seek(targetOff).ReadString(targetLen, 'utf16le');
+        }
+        if (r.Remaining() >= 8) {
+          const [avLen, , avOff] = r.Unpack('<HHI');
+          if (avLen > 0 && avOff + avLen <= msg.length) {
+            const av = new bytes.Reader(msg.subarray(avOff, avOff + avLen));
+            while (av.Remaining() >= 4) {
+              const [id, len] = av.Unpack('<HH');
+              if (id === 0 || av.Remaining() < len) break;
+              if (id === 7 && len === 8) {
+                // FILETIME: 100ns intervals since 1601-01-01
+                const ft = BigInt(av.ReadU64LE());
+                info.System_Time = new Date(Number(ft / 10000n) - 11644473600000).toISOString();
+              } else if (AV_PAIRS[id]) {
+                info[AV_PAIRS[id]] = av.ReadString(len, 'utf16le');
+              } else {
+                av.Skip(len);
+              }
+            }
+          }
+        }
+        // NTLMSSP_NEGOTIATE_VERSION
+        if ((flags & 0x02000000) && r.Remaining() >= 4) {
+          const [major, minor, build] = r.Unpack('<BBH');
+          info.Product_Version = `${major}.${minor}.${build}`;
+        }
+        return info;
+      }
+
+      const conn = net.Open('tcp', `${Host}:${Port}`);
+      conn.SetTimeout(5);
+
+      // X.224 Connection Request + RDP_NEG_REQ asking for TLS | CredSSP(HYBRID).
+      // RDP_NEG_REQ: type=1, flags=0, length=8 (LE), requestedProtocols (LE).
+      const negReq = structs.Pack('<BBHI', [0x01, 0x00, 8, 0x01 | PROTOCOL_HYBRID]);
+      // X.224 CR: LI=14, CR(0xe0), DST-REF(0), SRC-REF(0), class(0), then NEG_REQ.
+      const x224 = bytes.Concat([0x0e, 0xe0, 0x00, 0x00, 0x00, 0x00, 0x00], negReq);
+      // TPKT: version 3, reserved 0, 16-bit total length including the 4-byte header.
+      conn.Send(bytes.Concat(structs.Pack('>BBH', [3, 0, 4 + x224.length]), x224));
+
+      // X.224 Connection Confirm with RDP_NEG_RSP
+      const cc = conn.RecvFrame('>H', { Offset: 2, HeaderSize: 4, IncludesHeader: true, Magic: [3, 0] });
+      let result = '';
+      if (cc.length >= 19 && (cc[5] & 0xf0) === 0xd0 && cc[11] === 0x02) {
+        const selected = new bytes.Reader(cc).Seek(15).ReadU32LE();
+        if (selected & (PROTOCOL_HYBRID | PROTOCOL_HYBRID_EX)) {
+          conn.UpgradeTLS();
+          // NTLM NEGOTIATE (flags 0xe20882b7, version 10.0.17763 / NTLMSSP rev 15)
+          const negotiate = new bytes.Buffer()
+            .WriteLatin1('NTLMSSP\x00')
+            .WriteU32LE(1)
+            .WriteU32LE(0xe20882b7)
+            .Fill(16)
+            .Pack('<BBHBBBB', [10, 0, 17763, 0, 0, 0, 15])
+            .Bytes();
+          // TSRequest ::= SEQUENCE { version [0] INTEGER, negoTokens [1] NegoData }
+          const tsRequest = der(0x30, bytes.Concat(
+            der(0xa0, der(0x02, [6])),
+            der(0xa1, der(0x30, der(0x30, der(0xa0, der(0x04, negotiate)))))
+          ));
+          conn.Send(tsRequest);
+          const info = parseChallenge(recvDER(conn));
+          if (info && Object.keys(info).length > 0) result = JSON.stringify(info);
+        }
+      }
+      conn.Close();
+      result;
+
+    args:
+      Host: "{{Host}}"
+      Port: 3389
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        dsl:
+          - response
