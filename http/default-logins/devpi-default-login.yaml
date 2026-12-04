@@ -18,22 +18,26 @@ info:
     max-request: 2
     vendor: devpi
     product: devpi-server
-  tags: devpi,pypi,default-login,vuln
+    fofa-query: header="X-Devpi-Server-Version"
+  tags: devpi,pypi,default-login
+
+variables:
+  username: "root"
+  password: ""
 
 flow: http(1) && http(2)
 
 http:
-  - method: GET
-    path:
-      - "{{BaseURL}}/"
-
-    headers:
-      Accept: application/json
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
 
     matchers:
       - type: dsl
         dsl:
-          - 'contains(tolower(header), "x-devpi-server-version")'
+          - 'contains(to_lower(header), "x-devpi-server-version")'
         internal: true
 
   - raw:
@@ -45,22 +49,10 @@ http:
 
         {"user":"{{username}}","password":"{{password}}"}
 
-    attack: pitchfork
-    payloads:
-      username:
-        - root
-      password:
-        - ""
-
     matchers:
       - type: dsl
         dsl:
           - 'status_code == 200'
-          - 'contains(content_type, "application/json")'
+          - 'contains(content_type, "json")'
           - 'contains_all(body, "login successful", "proxyauth")'
         condition: and
-
-    extractors:
-      - type: dsl
-        dsl:
-          - username + ":" + password
