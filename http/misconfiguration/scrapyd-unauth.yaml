@@ -18,36 +18,27 @@ info:
     max-request: 1
     vendor: scrapy
     product: scrapyd
+    shodan-query: http.title:"Scrapyd"
+    fofa-query: title="Scrapyd"
   tags: scrapyd,scrapy,exposure,misconfig,unauth
 
 http:
-  - method: GET
-    path:
-      - "{{BaseURL}}/daemonstatus.json"
+  - raw:
+      - |
+        GET /daemonstatus.json HTTP/1.1
+        Host: {{Hostname}}
 
-    matchers-condition: and
     matchers:
-      - type: word
-        part: body
-        words:
-          - '"node_name":'
-          - '"pending":'
-          - '"running":'
-          - '"finished":'
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains_all(body, "\"node_name\":", "\"pending\":", "\"running\":", "\"finished\":")'
         condition: and
-
-      - type: word
-        part: header
-        words:
-          - 'application/json'
-
-      - type: status
-        status:
-          - 200
 
     extractors:
       - type: regex
         part: body
         group: 1
         regex:
-          - '"node_name": ?"([^"]+)"'
+          - '"node_name":\s*"([^"]+)"'
