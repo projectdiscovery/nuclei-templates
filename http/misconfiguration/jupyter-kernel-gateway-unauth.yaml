@@ -1,0 +1,41 @@
+id: jupyter-kernel-gateway-unauth
+
+info:
+  name: Jupyter Kernel Gateway - Unauthenticated Access
+  author: franco944796
+  severity: critical
+  description: |
+    Jupyter Kernel Gateway does not require authentication unless an auth token is configured with KG_AUTH_TOKEN or --KernelGatewayApp.auth_token. An exposed gateway without a token lets anyone start kernels through its REST API, connect to them over the websocket API and run arbitrary code on the host as the gateway user.
+  remediation: |
+    Configure an auth token with KG_AUTH_TOKEN or --KernelGatewayApp.auth_token, bind the gateway to localhost or a private network, and put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/jupyter-server/kernel_gateway
+    - https://jupyter-kernel-gateway.readthedocs.io/en/latest/config-options.html
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: jupyter
+    product: kernel_gateway
+  tags: jupyter,kernel-gateway,unauth,misconfig,rce
+
+http:
+  - raw:
+      - |
+        GET /api/swagger.json HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/kernelspecs HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains(body_1, "Jupyter Kernel Gateway API")'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "json")'
+          - 'contains_all(body_2, "\"default\":", "\"kernelspecs\":")'
+        condition: and
