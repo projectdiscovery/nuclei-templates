@@ -111,80 +111,52 @@ class EnhancedKEVUpdater:
             return set()
 
         vkev_cves = set()
-        page = 1
-        total_pages = None
-        pages_fetched = 0
-
+        headers = {
+            'Authorization': f'Bearer {self.vulncheck_api_key}',
+            'Accept': 'application/json',
+        }
+        params = {'limit': VULNCHECK_PAGE_SIZE, 'start_cursor': 'true'}
+        seen_cursors = set()
         print("Fetching VulnCheck KEV catalog...")
 
         while True:
-            for attempt in range(MAX_RETRIES):
+            page = len(seen_cursors) + 1
+            for attempt in range(1, MAX_RETRIES + 1):
                 try:
-                    headers = {
-                        'Authorization': f'Bearer {self.vulncheck_api_key}',
-                        'Accept': 'application/json'
-                    }
-
-                    params = {
-                        'limit': VULNCHECK_PAGE_SIZE,
-                        'page': page
-                    }
-
-                    response = requests.get(VULNCHECK_KEV_API_URL, headers=headers, params=params, timeout=TIMEOUT)
+                    response = requests.get(VULNCHECK_KEV_API_URL, headers=headers,
+                                            params=params, timeout=TIMEOUT)
                     response.raise_for_status()
-
                     data = response.json()
-
-                    if 'data' in data and data['data']:
-                        for entry in data['data']:
-                            if 'cve' in entry and entry['cve']:
-                                for cve_id in entry['cve']:
-                                    if cve_id and cve_id.startswith('CVE-'):
-                                        vkev_cves.add(cve_id.upper())
-
-                        # Check pagination info
-                        meta = data.get('_meta', {})
-                        total_pages = meta.get('total_pages', 0)
-                        current_page = meta.get('page', page)
-
-                        pages_fetched += 1
-                        print(f"Fetched page {current_page}/{total_pages} ({len(data['data'])} entries, {len(vkev_cves)} unique CVEs so far)")
-
-                        # Check if we've reached the last page
-                        if current_page >= total_pages:
-                            print(f"Completed fetching all {pages_fetched} pages")
-                            return vkev_cves
-
-                        # Rate limiting: small delay between requests to avoid hitting API limits
-                        if pages_fetched % 10 == 0:  # Every 10 pages, longer delay
-                            print(f"Pausing for rate limiting after {pages_fetched} pages...")
-                            time.sleep(2)
-                        else:
-                            time.sleep(0.5)  # Small delay between requests
-
-                        page += 1
-                        break  # Break retry loop, continue to next page
-                    else:
-                        print("No more VulnCheck KEV data")
-                        return vkev_cves
-
+                    break
                 except requests.RequestException as e:
-                    print(f"VulnCheck KEV fetch failed (attempt {attempt + 1}/{MAX_RETRIES}, page {page}): {e}")
-                    if attempt == MAX_RETRIES - 1:
-                        print(f"Failed to fetch VulnCheck KEV data for page {page}")
-                        return vkev_cves  # Return what we have so far
-                    else:
-                        # Exponential backoff with rate limiting consideration
-                        delay = min(10, 2 * (attempt + 1))
-                        print(f"Retrying after {delay} seconds...")
-                        time.sleep(delay)
+                    print(f"VulnCheck KEV fetch failed (attempt {attempt}/{MAX_RETRIES}, page {page}): {e}")
+                    if attempt == MAX_RETRIES:
+                        raise
+                    time.sleep(min(10, 2 * attempt))
 
-                except Exception as e:
-                    print(f"Unexpected error fetching VulnCheck KEV: {e}")
-                    return vkev_cves  # Return what we have so far
+            if not isinstance(data, dict) or not isinstance(data.get('_meta'), dict):
+                raise ValueError(f"Missing VulnCheck KEV pagination metadata on page {page}")
+            entries = data.get('data')
+            if not isinstance(entries, list):
+                raise ValueError(f"Invalid VulnCheck KEV data on page {page}")
+            for entry in entries:
+                cves = entry.get('cve') if isinstance(entry, dict) else None
+                if not isinstance(cves, list) or not all(isinstance(cve, str) for cve in cves):
+                    raise ValueError(f"Invalid VulnCheck KEV record on page {page}")
+                vkev_cves.update(cve.upper() for cve in cves if cve.startswith('CVE-'))
 
-        print(f"Retrieved {len(vkev_cves)} CVEs from VulnCheck KEV catalog")
-        return vkev_cves
+            print(f"Fetched VulnCheck page {page} ({len(entries)} entries, {len(vkev_cves)} unique CVEs)")
+            meta = data['_meta']
+            cursor = meta.get('next_cursor')
+            if cursor is None or cursor == '':
+                if meta.get('truncated'):
+                    raise ValueError(f"Truncated VulnCheck KEV page {page} has no next cursor")
+                return vkev_cves
+            if not isinstance(cursor, str) or cursor in seen_cursors:
+                raise ValueError(f"Invalid or repeated VulnCheck KEV cursor on page {page}")
+            seen_cursors.add(cursor)
+            params = {'limit': VULNCHECK_PAGE_SIZE, 'cursor': cursor}
+            time.sleep(2 if page % 10 == 0 else 0.5)
 
     def has_tag(self, content: str, tag: str) -> bool:
         """Check if template already has specific tag in tags field."""
@@ -360,7 +332,10 @@ def main():
         root_dir = os.getcwd()
 
     updater = EnhancedKEVUpdater(root_dir)
-    updater.run()
+    try:
+        updater.run()
+    except (requests.RequestException, ValueError) as e:
+        sys.exit(f"KEV update aborted: {e}")
 
 if __name__ == "__main__":
     main()
