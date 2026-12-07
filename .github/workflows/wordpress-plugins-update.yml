@@ -1,0 +1,57 @@
+name: ✨ WordPress Plugins - Update Versions
+
+# Refreshes helpers/wordpress/plugins/*.txt, the latest-version data the
+# WordPress plugin detection templates use for outdated_version. Templates
+# themselves are never modified, so their signatures stay intact.
+
+on:
+  schedule:
+    # Weekly, Monday 04:00 UTC
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    if: github.repository == 'projectdiscovery/nuclei-templates'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Update plugin versions
+        run: python .github/scripts/wordpress-plugins-update.py
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if git diff --quiet -- helpers/wordpress/plugins; then
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Git
+        if: steps.changes.outputs.changes == 'true'
+        uses: projectdiscovery/actions/setup/git@v1
+
+      - name: Commit changes
+        if: steps.changes.outputs.changes == 'true'
+        uses: projectdiscovery/actions/commit@v1
+        with:
+          files: 'helpers/wordpress/plugins/*.txt'
+          message: 'chore: update WordPress plugin versions 🤖'
+
+      - name: Push changes
+        if: steps.changes.outputs.changes == 'true'
+        run: |
+          git pull origin "$GITHUB_REF" --rebase
+          git push origin "$GITHUB_REF"
