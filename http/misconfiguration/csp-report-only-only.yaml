@@ -1,0 +1,44 @@
+id: csp-report-only-only
+
+info:
+  name: Content-Security-Policy Report-Only Without Enforcing CSP - Detect
+  author: alok1upadhyay
+  severity: info
+  description: |
+    Detected a Content-Security-Policy-Report-Only header without an enforcing
+    Content-Security-Policy header on the same response. Report-Only mode logs
+    policy violations but does not block them, so CSP is not providing active
+    XSS mitigation until an enforcing CSP header is deployed.
+
+    Note: Report-Only is often used intentionally during staged CSP rollouts.
+    This template is an informational hygiene signal for responses that expose
+    Report-Only CSP with no enforcing CSP on the requested URL (single GET to
+    BaseURL; headers may differ on other paths).
+  reference:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy
+    - https://www.w3.org/TR/CSP3/
+  classification:
+    cwe-id: CWE-693
+  metadata:
+    max-request: 1
+  tags: csp,misconfig,headers,generic,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    host-redirects: true
+    max-redirects: 3
+
+    matchers-condition: and
+    matchers:
+      # Exact header-name checks (line-anchored). Do not use substring contains()
+      # for "Content-Security-Policy" — that also matches "...-Report-Only".
+      - type: dsl
+        name: report-only-without-enforcing-csp
+        dsl:
+          - 'regex("(?i)(^|[\\r\\n])content-security-policy-report-only\\s*:", header)'
+          - '!regex("(?i)(^|[\\r\\n])content-security-policy\\s*:", header)'
+        condition: and
