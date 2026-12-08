@@ -1,134 +1,64 @@
 #!/usr/bin/env python3
+"""
+Keep the WordPress plugin detection templates current.
 
-'''
-This script reads the URL https://wordpress.org/plugins/browse/popular/ until page 10, extract each plugin name and namespace,
-then in http://plugins.svn.wordpress.org/ website, looks for the "Stable tag" inside the readme.txt and extract the last version
-number from trunk branch. Finally generates a template and a payload file with last version number to be used during scan that
-compares the detect version with the payload version.
+1. Discovery: reads the 200 most popular plugins from the official
+   wordpress.org plugins API and creates a detection template, together with
+   its helpers/wordpress/plugins/<slug>.txt version file, for any plugin that
+   has no template yet. Existing templates are never rewritten, so manual
+   edits and signatures survive.
+2. Versions: refreshes helpers/wordpress/plugins/<slug>.txt for every plugin
+   referenced by a template, which the templates use for outdated_version.
 
-The generated template also includes the tags top-100 and top-200 allowing filtering.
+New template paths are written one per line to the file named by
+--new-list, so CI can validate them and open a pull request for review.
 
-e.g.
-nuclei -t http/technologies/wordpress/plugins -tags top-100 -u https://www.example.com
-'''
+Standard library only. Usage:
+  python3 .github/scripts/wordpress-plugins-update.py [--new-list FILE] [--no-discovery]
+"""
 
-__author__ = "ricardomaia"
-
-from time import sleep
-from bs4 import BeautifulSoup
-import requests
+import argparse
+import html
+import json
 import re
-from markdown import markdown
-import os
-from termcolor import colored, cprint
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-# Regex to extract the name of th plugin from the URL
-regex = r"https://wordpress.org/plugins/(\w.+)/"
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATES = ROOT / "http/technologies/wordpress/plugins"
+HELPERS = ROOT / "helpers/wordpress/plugins"
+HELPER_REF = re.compile(r"helpers/wordpress/plugins/([a-z0-9._-]+)\.txt")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+VERSION = re.compile(r"^[0-9][0-9A-Za-z.\-]*$")
+API = "https://api.wordpress.org/plugins/info/1.2/"
+POPULAR_PAGES = 2  # 100 per page -> top 200
+TOP_100_PAGES = 1
 
-ranking = 1
-
-# Top 200 Wordpress Plugins
-for page_number in range(1, 11):
-
-    html = requests.get(url=f"https://wordpress.org/plugins/browse/popular/page/{page_number}", headers={
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
-        "Connection": "keep-alive",
-        "Upgrade-Insecure-Requests": "1",
-        "Cache-Control": "max-age=0",
-        "Pragma": "no-cache",
-    }).content
-
-    # Parse HTML
-    soup = BeautifulSoup(html, 'html.parser')
-    results = soup.find(class_="plugin-cards")
-    articles = results.find_all("div", class_="plugin-card")
-
-    # Setting the top tag
-    top_tag = "top-100,top-200" if page_number <= 5 else "top-200"
-
-    # Get each plugin in the page
-    for article in articles:
-
-        full_title = article.find("h3", class_="entry-title").get_text()
-        regex_remove_quotes = r"[\"`:]"
-        subst_remove_quotes = "'"
-        title = re.sub(regex_remove_quotes, subst_remove_quotes, full_title)
-
-        link = article.find("a").get("href")
-        name = re.search(regex, link).group(1)
-
-        cprint(f"Title: {title}", "cyan")
-        cprint(f"Link: {link}", "yellow")
-        cprint(f"Name: {name} - Ranking: {ranking}", "green")
-        print(f"Page Number: {page_number}")
-        print(f"Top Tag: {top_tag}")
-        print(f"http://plugins.svn.wordpress.org/{name}/trunk/readme.txt")
-        ranking += 1
-
-        sleep(0.2)
-
-        # Get the readme.txt file from SVN
-        readme = requests.get(
-            url=f"http://plugins.svn.wordpress.org/{name}/trunk/readme.txt",
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.9",
-                "Accept-Encoding": "gzip, deflate",
-                "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7,es;q=0.6",
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "Host": "plugins.svn.wordpress.org",
-                "Pragma": "no-cache",
-                "Upgrade-Insecure-Requests": "1",
-                "Referer": "http://plugins.svn.wordpress.org/{name}/trunk/"}).content
-
-        # Extract the plugin version
-        try:
-            version = re.search(r"(?i)Stable.tag:\s+([\w.]+)",
-                                readme.decode("utf-8")).group(1)
-        except:
-            version = "N/A"
-
-        # Extract the plugin description
-        try:
-            description_markdown = re.search(
-                r"(?i)==.Description.==\W+\n?(.*)", readme.decode("utf-8")).group(1)
-            html = markdown(description_markdown)
-            full_description = BeautifulSoup(html, 'html.parser').get_text()
-            regex_max_length = r"(\b.{80}\b)"
-            subst_max_lenght = "\\g<1>\\n    "
-            description = re.sub(
-                regex_max_length, subst_max_lenght, full_description, 0, re.MULTILINE)
-        except:
-            description = "N/A"
-
-        print(f"Version: {version}")
-        print(f"Description: {description}")
-
-        # Write the plugin template to file
-        template = f'''id: wordpress-{name}
+TEMPLATE = """id: wordpress-{slug}
 
 info:
-  name: {title} Detection
+  name: {name}
   author: ricardomaia
   severity: info
   reference:
-    - https://wordpress.org/plugins/{name}/
+    - https://wordpress.org/plugins/{slug}/
   metadata:
-    plugin_namespace: {name}
-    wpscan: https://wpscan.com/plugin/{name}
-  tags: tech,wordpress,wp-plugin,{top_tag}
+    plugin_namespace: {slug}
+    wpscan: https://wpscan.com/plugin/{slug}
+  tags: tech,wordpress,wp-plugin,{top_tags},discovery
 
 http:
   - method: GET
     path:
-      - "{{{{BaseURL}}}}/wp-content/plugins/{name}/readme.txt"
+      - "{{{{BaseURL}}}}/wp-content/plugins/{slug}/readme.txt"
 
     payloads:
-      last_version: helpers/wordpress/plugins/{name}.txt
+      last_version: helpers/wordpress/plugins/{slug}.txt
 
     extractors:
       - type: regex
@@ -137,14 +67,14 @@ http:
         name: internal_detected_version
         group: 1
         regex:
-          - '(?i)Stable.tag:\s?([\w.]+)'
+          - '(?i)Stable.tag:\\s?([\\w.]+)'
 
       - type: regex
         part: body
         name: detected_version
         group: 1
         regex:
-          - '(?i)Stable.tag:\s?([\w.]+)'
+          - '(?i)Stable.tag:\\s?([\\w.]+)'
 
     matchers-condition: or
     matchers:
@@ -156,29 +86,150 @@ http:
       - type: regex
         part: body
         regex:
-          - '(?i)Stable.tag:\s?([\w.]+)'
-'''
+          - '(?i)Stable.tag:\\s?([\\w.]+)'
+"""
 
-        work_dir = os.getcwd()
-        print(f"Current working directory: {work_dir}")
-        helper_dir = f"{work_dir}/helpers/wordpress/plugins"
-        template_dir = f"{work_dir}/http/technologies/wordpress/plugins"
 
-        if not os.path.exists(helper_dir):
-            os.makedirs(helper_dir)
+def api_get(params):
+    url = f"{API}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": "nuclei-templates-ci"})
+    error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.load(resp), None
+        except urllib.error.HTTPError as err:
+            # Closed or removed plugins answer 404 with an error body.
+            if err.code == 404:
+                return None, "not found on wordpress.org (closed or removed)"
+            error = f"HTTP {err.code}"
+        except Exception as err:  # network hiccup, bad JSON
+            error = str(err)
+        time.sleep(2 * (attempt + 1))
+    return None, error
 
-        if not os.path.exists(template_dir):
-            os.makedirs(template_dir)
 
-        helper_path = f"{work_dir}/helpers/wordpress/plugins/{name}.txt"
-        version_file = open(helper_path, "w")
-        version_file.write(version)
-        version_file.close()
+def clean_version(value):
+    version = str(value or "").strip()
+    return version if VERSION.match(version) else None
 
-        template_path = f"http/technologies/wordpress/plugins/{name}.yaml"
-        template_file = open(template_path, "w")  # Dev environment
-        template_file.write(template)
-        template_file.close()
 
-        print("--------------------------------------------")
-        print("\n")
+def yaml_name(title):
+    """Template name as a YAML scalar, quoted only when it has to be."""
+    name = f"{' '.join(html.unescape(title).split())} Detection"
+    risky = name[0] in "!&*[]{}|>'\"%@`#,?:-" or ": " in name or " #" in name
+    return json.dumps(name, ensure_ascii=False) if risky else name
+
+
+def popular_plugins():
+    plugins = []
+    for page in range(1, POPULAR_PAGES + 1):
+        data, error = api_get({
+            "action": "query_plugins",
+            "request[browse]": "popular",
+            "request[per_page]": "100",
+            "request[page]": str(page),
+            "request[fields][description]": "0",
+            "request[fields][sections]": "0",
+            "request[fields][short_description]": "0",
+        })
+        if error or not data.get("plugins"):
+            raise RuntimeError(f"popular plugins page {page}: {error or 'empty response'}")
+        for plugin in data["plugins"]:
+            plugin["_top_tags"] = "top-100,top-200" if page <= TOP_100_PAGES else "top-200"
+            plugins.append(plugin)
+    return plugins
+
+
+def existing_ids():
+    ids = set()
+    for template in ROOT.glob("http/**/*.yaml"):
+        with template.open(encoding="utf-8", errors="ignore") as fh:
+            first = fh.readline()
+        if first.startswith("id: "):
+            ids.add(first[4:].strip())
+    return ids
+
+
+def discover(new_list):
+    created = []
+    ids = existing_ids()
+    for plugin in popular_plugins():
+        slug = str(plugin.get("slug", ""))
+        version = clean_version(plugin.get("version"))
+        template = TEMPLATES / f"{slug}.yaml"
+        if not SLUG.match(slug) or template.exists() or f"wordpress-{slug}" in ids:
+            continue
+        if not version:
+            print(f"skipped new plugin {slug}: no usable version ({plugin.get('version')!r})")
+            continue
+        template.write_text(TEMPLATE.format(
+            slug=slug, name=yaml_name(plugin.get("name") or slug), top_tags=plugin["_top_tags"],
+        ), encoding="utf-8")
+        (HELPERS / f"{slug}.txt").write_text(version, encoding="utf-8")
+        created.append(template.relative_to(ROOT).as_posix())
+        print(f"created {slug} ({version})")
+    if new_list:
+        Path(new_list).write_text("".join(f"{p}\n" for p in created), encoding="utf-8")
+    return created
+
+
+def latest_version(slug):
+    data, error = api_get({
+        "action": "plugin_information",
+        "request[slug]": slug,
+        "request[fields][sections]": "0",
+    })
+    if error:
+        return None, error
+    version = clean_version(data.get("version"))
+    return (version, None) if version else (None, f"unexpected version {data.get('version')!r}")
+
+
+def refresh_versions():
+    slugs = set()
+    for template in TEMPLATES.glob("*.yaml"):
+        slugs.update(HELPER_REF.findall(template.read_text(encoding="utf-8")))
+    slugs = sorted(slugs)
+    if not slugs:
+        print("no plugin templates found", file=sys.stderr)
+        return 0, 0, []
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = dict(zip(slugs, pool.map(latest_version, slugs)))
+
+    updated, skipped = 0, []
+    for slug, (version, error) in results.items():
+        if error:
+            skipped.append(f"{slug}: {error}")
+            continue
+        helper = HELPERS / f"{slug}.txt"
+        current = helper.read_text(encoding="utf-8").strip() if helper.exists() else None
+        if current != version:
+            helper.write_text(version, encoding="utf-8")
+            print(f"{slug}: {current} -> {version}")
+            updated += 1
+    return len(slugs), updated, skipped
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--new-list", help="write paths of newly created templates to this file")
+    parser.add_argument("--no-discovery", action="store_true", help="only refresh helper versions")
+    args = parser.parse_args()
+
+    HELPERS.mkdir(parents=True, exist_ok=True)
+    created = [] if args.no_discovery else discover(args.new_list)
+    checked, updated, skipped = refresh_versions()
+
+    print(f"\n{len(created)} templates created, {checked} plugins checked, "
+          f"{updated} helper files updated, {len(skipped)} skipped")
+    for line in skipped:
+        print(f"  skipped {line}")
+
+    # Fail loudly if the API is broadly unreachable rather than silently doing nothing.
+    return 1 if checked and len(skipped) > checked // 2 else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
