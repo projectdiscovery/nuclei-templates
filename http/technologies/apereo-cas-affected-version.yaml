@@ -1,0 +1,58 @@
+id: apereo-cas-affected-version
+
+info:
+  name: Apereo CAS 7.3.x Pre-7.3.8.3 Version Exposure
+  author: alex700
+  severity: info
+  description: |
+    Identifies a publicly displayed Apereo CAS 7.3.x version earlier than
+    7.3.8.3 on the standard login page. Apereo identifies these releases as
+    affected by unauthenticated theme-header expression injection. This is
+    a passive version observation, not a test of expression evaluation.
+    Privately patched builds can retain the same version string.
+  remediation: |
+    Verify the installed CAS and Thymeleaf versions and upgrade CAS to
+    7.3.8.3 or a later supported release where applicable.
+  reference:
+    - https://apereo.github.io/2026/09/08/vuln/
+    - https://github.com/thymeleaf/thymeleaf/security/advisories/GHSA-c9ph-gxww-7744
+  classification:
+    cpe: cpe:2.3:a:apereo:central_authentication_service:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apereo
+    product: central_authentication_service
+  tags: apereo,cas,passive,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cas/login"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - Apereo CAS
+
+      - type: dsl
+        dsl:
+          - "contains(to_lower(content_type), 'text/html')"
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)<code\s+class="version">[[:space:]]*(7\.3\.(?:[0-7](?:\.[0-9]+)?|8(?:\.[0-2])?))(?:[[:space:]]|<)'
+
+    extractors:
+      - type: regex
+        part: body
+        name: observed_version
+        group: 1
+        regex:
+          - '(?i)<code\s+class="version">[[:space:]]*(7\.3\.(?:[0-7](?:\.[0-9]+)?|8(?:\.[0-2])?))(?:[[:space:]]|<)'
