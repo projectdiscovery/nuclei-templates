@@ -1,0 +1,60 @@
+id: kedro-viz-exposure
+
+info:
+  name: Kedro-Viz - Pipeline Source Code Exposure
+  author: franco944796
+  severity: medium
+  description: |
+    A publicly accessible Kedro-Viz API can disclose a Kedro pipeline graph and Python source code for its task nodes without authentication.
+  impact: |
+    Anyone who can access the server can inspect pipeline structure, source code, file paths, and potentially sensitive processing logic.
+  remediation: |
+    Bind Kedro-Viz to localhost or restrict access with an authenticating reverse proxy and network controls.
+  reference:
+    - https://github.com/kedro-org/kedro-viz/wiki/Architecture
+    - https://docs.kedro.org/projects/kedro-viz/en/stable/
+  classification:
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    vendor: kedro-org
+    product: kedro-viz
+    shodan-query: 'http.title:"Kedro-Viz"'
+    fofa-query: 'title="Kedro-Viz"'
+  tags: kedro,kedro-viz,exposure,unauth
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/main"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "\"nodes\"", "\"edges\"", "\"selected_pipeline\"")'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: task_id
+        part: body
+        json:
+          - '.nodes | map(select(.type == "task")) | .[0].id'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/nodes/{{task_id}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"code\"\\s*:\\s*\".{10,}", body)'
+          - 'regex("\"filepath\"\\s*:\\s*\"[^\"]+\\.py\"", body)'
+        condition: and
+# digest: 4a0a004730450220676978b514ebc3af8d85511d0c1ec2a1f4e115acfb457cae9ceeff039ce22948022100c7090a186c14b8789ea4974307c74fd80d03aa69e80b5b45ad02a6bdd0f2c1e2:922c64590222798bb761d5b6d8e72950

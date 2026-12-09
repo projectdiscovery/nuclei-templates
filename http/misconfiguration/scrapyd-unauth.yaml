@@ -1,0 +1,45 @@
+id: scrapyd-unauth
+
+info:
+  name: Scrapyd - Unauthenticated API Access
+  author: franco944796
+  severity: high
+  description: |
+    Scrapyd, a service for deploying and running Scrapy spiders, only enables HTTP basic authentication when both the username and password options are set, and both are empty by default. An unauthenticated instance lets anyone list projects, spiders and jobs, read job logs, schedule or cancel crawls, and upload a new project version as a Python egg through addversion.json, which puts attacker-supplied code on the server that runs when one of its spiders is scheduled.
+  remediation: |
+    Set username and password in scrapyd.conf (or SCRAPYD_USERNAME and SCRAPYD_PASSWORD), keep bind_address on a trusted interface, and restrict network access to the Scrapyd port.
+  reference:
+    - https://scrapyd.readthedocs.io/en/latest/config.html
+    - https://scrapyd.readthedocs.io/en/latest/api.html
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: scrapy
+    product: scrapyd
+    shodan-query: http.title:"Scrapyd"
+    fofa-query: title="Scrapyd"
+  tags: scrapyd,scrapy,exposure,misconfig,unauth
+
+http:
+  - raw:
+      - |
+        GET /daemonstatus.json HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains_all(body, "\"node_name\":", "\"pending\":", "\"running\":", "\"finished\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"node_name":\s*"([^"]+)"'
+# digest: 490a0046304402202ed39ba3fb323e353a8f71bc2ed5e462ae532ef3b1f65ea65a14a6903b76615c02204d0675226146fa78d90859c7957df5ef73d41eb41d92703158346449d0f05e13:922c64590222798bb761d5b6d8e72950
