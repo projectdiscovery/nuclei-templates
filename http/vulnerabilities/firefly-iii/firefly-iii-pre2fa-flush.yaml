@@ -1,0 +1,61 @@
+id: firefly-iii-pre2fa-flush
+
+info:
+  name: Firefly III - Pre-2FA Session Can Invoke Global Flush
+  author: Hebing123
+  severity: medium
+  description: |
+    Firefly III routes GET /flush through the user-simple-auth middleware group, which only checks authentication and deliberately does not enforce the second factor. A session that has submitted a correct password but not yet a TOTP code can therefore call /flush, which deletes every row of the global period_statistics table, clears the application cache and recalculates liabilities for all users. Because the route is a GET, CSRF protection does not apply. This template identifies instances in the affected 6.4.3-6.7.15 range and confirms the route is registered and gated by authentication only.
+  reference:
+    - https://github.com/advisories/GHSA-x5w6-8w2p-cv9w
+    - https://github.com/Hebing123/cve/issues/100
+    - https://github.com/firefly-iii/firefly-iii
+  classification:
+    cwe-id: CWE-287,CWE-352,CWE-863
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:L
+    cvss-score: 5.4
+  metadata:
+    max-request: 2
+    vendor: firefly-iii
+    product: firefly_iii
+    verified: true
+    shodan-query: 'html:"Firefly III"'
+  tags: firefly-iii,2fa,bypass,csrf,flush,vuln
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'name="x-firefly-iii-version" content="([0-9]+\.[0-9]+\.[0-9]+)'
+        internal: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - "compare_versions(version, '>= 6.4.3')"
+          - "compare_versions(version, '<= 6.7.15')"
+        condition: and
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/flush"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 302
+      - type: regex
+        part: header
+        regex:
+          - "(?i)location:.*/login"
