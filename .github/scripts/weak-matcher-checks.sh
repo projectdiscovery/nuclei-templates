@@ -3,11 +3,19 @@
 set -uo pipefail
 
 OUTPUT="/tmp/nuclei-result-${GITHUB_SHA}.out"
-CHANGED_FILES="$(sed 's/ / -t /g' <<< "${CHANGED_FILES}")"
 WEAK=false
 COMMENT=""
 
-eval "nuclei -duc -silent -ud ${GITHUB_WORKSPACE} -u ${HONEYPOT_URL} -o ${OUTPUT} -t ${CHANGED_FILES}"
+# CHANGED_FILES is a JSON array of filenames (paths-filter list-files: json).
+# Build the nuclei arguments with an array: the previous sed+eval construction
+# inserted " -t " inside quoted filenames and reopened command injection for
+# PR-controlled filenames containing spaces.
+TEMPLATE_ARGS=()
+while IFS= read -r file; do
+	TEMPLATE_ARGS+=(-t "$file")
+done < <(jq -r '.[]' <<< "${CHANGED_FILES}")
+
+nuclei -duc -silent -ud "${GITHUB_WORKSPACE}" -u "${HONEYPOT_URL}" -o "${OUTPUT}" "${TEMPLATE_ARGS[@]}"
 
 if [[ "$(wc -l < $OUTPUT)" -gt 0 ]]; then
 	COMMENT+="**:warning: Weak matcher detected**\n\n"
