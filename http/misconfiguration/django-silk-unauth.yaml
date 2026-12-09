@@ -5,19 +5,22 @@ info:
   author: franco944796
   severity: high
   description: |
-    Silk, a live profiling and inspection tool for Django, lets anybody open its user interface at /silk/ unless SILKY_AUTHENTICATION and SILKY_AUTHORISATION are enabled. Silk stores every intercepted request with its headers and bodies and the SQL queries it ran, so an unauthenticated interface exposes other users' session cookies, authorization headers, submitted form data and application data.
+    An internet-accessible Django Silk profiler without authentication exposes recorded requests, response bodies, and SQL queries through its web interface.
+  impact: |
+    Unauthenticated visitors can inspect application traffic and may obtain session cookies, submitted data, or other sensitive values recorded by Silk.
   remediation: |
-    Set SILKY_AUTHENTICATION = True and SILKY_AUTHORISATION = True, or remove silk from INSTALLED_APPS, MIDDLEWARE and urls.py on production deployments.
+    Enable SILKY_AUTHENTICATION and SILKY_AUTHORISATION, remove Silk from production, or restrict the profiler to trusted users and networks.
   reference:
     - https://silk.readthedocs.io/en/latest/configuration.html
-    - https://pypi.org/project/django-silk/
+    - https://github.com/jazzband/django-silk
   classification:
     cwe-id: CWE-306
   metadata:
     verified: true
-    max-request: 1
     vendor: jazzband
     product: django-silk
+    shodan-query: 'http.title:"Silky - Summary"'
+    fofa-query: 'title="Silky - Summary"'
   tags: django,silk,django-silk,exposure,misconfig,unauth
 
 http:
@@ -25,15 +28,9 @@ http:
     path:
       - "{{BaseURL}}/silk/"
 
-    matchers-condition: and
     matchers:
-      - type: word
-        part: body
-        words:
-          - '<title>Silky - Summary</title>'
-          - 'Most Time Overall'
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "<title>Silky - Summary</title>", "Most Time Overall")'
         condition: and
-
-      - type: status
-        status:
-          - 200
