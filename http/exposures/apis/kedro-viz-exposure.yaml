@@ -5,33 +5,55 @@ info:
   author: franco944796
   severity: medium
   description: |
-    Kedro-Viz has no authentication. An exposed Kedro-Viz server lets anyone read the full Kedro pipeline graph from /api/main, including node, dataset and parameter names, and the Python source code and file path of every node function from /api/nodes/<id>.
+    A publicly accessible Kedro-Viz API can disclose a Kedro pipeline graph and Python source code for its task nodes without authentication.
+  impact: |
+    Anyone who can access the server can inspect pipeline structure, source code, file paths, and potentially sensitive processing logic.
   remediation: |
-    Run kedro viz on localhost (the default) and do not expose it to untrusted networks, or put it behind an authenticating reverse proxy.
+    Bind Kedro-Viz to localhost or restrict access with an authenticating reverse proxy and network controls.
   reference:
-    - https://github.com/kedro-org/kedro-viz
+    - https://github.com/kedro-org/kedro-viz/wiki/Architecture
     - https://docs.kedro.org/projects/kedro-viz/en/stable/
   classification:
     cwe-id: CWE-200
   metadata:
     verified: true
-    max-request: 1
     vendor: kedro-org
     product: kedro-viz
-    shodan-query: http.title:"Kedro-Viz"
-    fofa-query: title="Kedro-Viz"
+    shodan-query: 'http.title:"Kedro-Viz"'
+    fofa-query: 'title="Kedro-Viz"'
   tags: kedro,kedro-viz,exposure,unauth
 
+flow: http(1) && http(2)
+
 http:
-  - raw:
-      - |
-        GET /api/main HTTP/1.1
-        Host: {{Hostname}}
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/main"
 
     matchers:
       - type: dsl
         dsl:
           - 'status_code == 200'
-          - 'contains(content_type, "json")'
-          - 'contains_all(body, "\"nodes\":", "\"edges\":", "\"modular_pipelines\":", "\"selected_pipeline\":")'
+          - 'contains_all(body, "\"nodes\"", "\"edges\"", "\"selected_pipeline\"")'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: task_id
+        part: body
+        json:
+          - '.nodes | map(select(.type == "task")) | .[0].id'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/nodes/{{task_id}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"code\"\\s*:\\s*\".{10,}", body)'
+          - 'regex("\"filepath\"\\s*:\\s*\"[^\"]+\\.py\"", body)'
         condition: and
