@@ -1,0 +1,74 @@
+id: langfuse-pending-invite-claim
+
+info:
+  name: Langfuse - Pending Invitation Takeover via Unverified Signup
+  author: Hebing123
+  severity: high
+  description: |
+    Langfuse accepts unauthenticated email/password signups for any address when
+    email verification is not required, which is the default in the official
+    deployment. Account creation then accepts every pending organization invitation
+    whose email matches the new account, using only the email string as the
+    authorization factor. A member who can list pending invitations, or an attacker
+    who knows an invited address, can create an account with that address and
+    receive the invited role (including ADMIN) without mailbox ownership.
+    This template checks that the instance is Langfuse and that direct signup is
+    not blocked by the email verification requirement. It submits an invalid body
+    and does not create a user.
+  reference:
+    - https://github.com/Hebing123/cve/issues/103
+    - https://github.com/langfuse/langfuse
+  classification:
+    cwe-id: CWE-862
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 8.1
+    cpe: cpe:2.3:a:langfuse:langfuse:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: langfuse
+    product: langfuse
+    verified: false
+    shodan-query: 'http.title:"Langfuse"'
+  tags: langfuse,invite,takeover,signup,vuln
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/public/health"
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"status"'
+          - '"version"'
+        condition: and
+        internal: true
+
+  - method: POST
+    path:
+      - "{{BaseURL}}/api/auth/signup"
+
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+
+    body: "{}"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 422
+      - type: word
+        part: body
+        words:
+          - "$ZodError"
+      - type: word
+        part: body
+        words:
+          - "Direct signup is disabled"
+          - "Sign up is disabled"
+        negative: true
