@@ -1,0 +1,59 @@
+id: flask-monitoringdashboard-default-login
+
+info:
+  name: Flask-MonitoringDashboard - Default Login
+  author: franco944796
+  severity: high
+  description: |
+    Flask-MonitoringDashboard ships with the built-in credentials admin:admin, which stay active unless USERNAME and PASSWORD are set in the [authentication] section of its configuration. Logging in gives access to the monitored application's endpoints, request outliers with stack traces and request details, and the dashboard settings.
+  remediation: |
+    Set USERNAME and PASSWORD in the [authentication] section of the Flask-MonitoringDashboard configuration, or restrict access to the /dashboard path.
+  reference:
+    - https://github.com/flask-dashboard/Flask-MonitoringDashboard
+    - https://flask-monitoringdashboard.readthedocs.io/en/latest/configuration.html
+  classification:
+    cwe-id: CWE-1393
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: flask-dashboard
+    product: flask-monitoringdashboard
+    shodan-query: http.html:"fmdApp"
+    fofa-query: body="ng-app=\"fmdApp\""
+  tags: flask,flask-monitoringdashboard,default-login
+
+variables:
+  username: "admin"
+  password: "admin"
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /dashboard/login HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "ng-app=\"fmdApp\"")'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        POST /dashboard/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+
+        name={{username}}&password={{password}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 302'
+          - 'contains(location, "/dashboard/")'
+          - 'contains(to_lower(header), "set-cookie: session=")'
+        condition: and
