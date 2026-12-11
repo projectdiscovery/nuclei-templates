@@ -1,0 +1,58 @@
+id: hedgedoc-svg-upload-heap-oom
+
+info:
+  name: HedgeDoc - Unauthenticated SVG Upload Heap Exhaustion
+  author: Hebing123
+  severity: high
+  description: |
+    HedgeDoc 1.x accepts unauthenticated uploads when enableUploads resolves to "all", which is the default when anonymous access is allowed. The SVG path reads the whole uploaded file and runs is-svg with fullScan and then DOMPurify/jsdom synchronously with no size or element budget, so a single 10-20 MB SVG upload exhausts the Node.js heap and crashes the process. This template checks the public /config endpoint for a vulnerable 1.x version with anonymous uploads enabled; it does not upload any file.
+  reference:
+    - https://github.com/hedgedoc/hedgedoc/security/advisories/GHSA-hpfr-fv7x-8rm3
+    - https://github.com/Hebing123/cve/issues/102
+    - https://github.com/hedgedoc/hedgedoc
+  classification:
+    cwe-id: CWE-400,CWE-770
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H
+    cvss-score: 7.5
+    cpe: cpe:2.3:a:hedgedoc:hedgedoc:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hedgedoc
+    product: hedgedoc
+    verified: true
+    shodan-query: 'html:"HedgeDoc"'
+  tags: hedgedoc,dos,svg,upload,oom,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - "window\\.version = '([0-9]+\\.[0-9]+\\.[0-9]+)"
+        internal: true
+      - type: regex
+        name: uploads
+        part: body
+        group: 1
+        regex:
+          - "window\\.enableUploads = '([a-z]+)'"
+        internal: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - "compare_versions(version, '>= 1.0.0')"
+          - "compare_versions(version, '<= 1.12.3')"
+          - "uploads == 'all'"
+        condition: and
+      - type: regex
+        part: body
+        regex:
+          - "window\\.enableUploads = 'all'"
