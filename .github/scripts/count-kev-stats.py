@@ -18,8 +18,11 @@ def has_tag_in_file(file_path: Path, tag: str) -> bool:
         with open(file_path, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # Look for tags field and check if tag is present
-        tags_match = re.search(r'tags:\s*([^\n]+)', content)
+        # Look for tags field and check if tag is present. The value may be
+        # inline (tags: kev,cve) or a block list (tags:\n  - kev), so gather
+        # the inline text plus any following "- item" lines.
+        tags_match = re.search(
+            r'tags:[ \t]*([^\n]*(?:\n[ \t]+-[^\n]*)*)', content)
         if tags_match:
             tags_str = tags_match.group(1)
             # Check for tag as a standalone tag (not part of another word)
