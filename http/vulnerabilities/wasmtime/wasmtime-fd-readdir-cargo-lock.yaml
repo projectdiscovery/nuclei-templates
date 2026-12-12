@@ -1,0 +1,51 @@
+id: wasmtime-fd-readdir-cargo-lock
+
+info:
+  name: Wasmtime - fd_readdir Host Work Amplification (Cargo.lock Exposure)
+  author: Hebing123
+  severity: medium
+  description: |
+    Wasmtime's WASI preview1 fd_readdir enumerates and stats every entry of the
+    preopened directory before honoring the guest-supplied cookie or buffer
+    length, and the work is not charged to hostcall fuel. A guest can repeat the
+    call to multiply host syscalls and host memory use. The issue affects releases
+    through 51.0.1 and was still present on main when reported. This template only
+    detects deployments that expose a Cargo.lock containing the wasmtime crate; it
+    does not execute or interact with any guest.
+  reference:
+    - https://github.com/bytecodealliance/wasmtime/security/advisories/GHSA-chmx-r697-x53w
+    - https://github.com/Hebing123/cve/issues/105
+  classification:
+    cwe-id: CWE-400
+    cvss-metrics: CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H
+    cvss-score: 5.5
+    cpe: cpe:2.3:a:bytecodealliance:wasmtime:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: bytecodealliance
+    product: wasmtime
+    verified: false
+  tags: wasmtime,wasi,dos,exposure,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Cargo.lock"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "[[package]]"
+          - 'name = "wasmtime"'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '(?s)name = "wasmtime"\s*\nversion = "[0-9]+\.[0-9]+\.[0-9]+[^"]*"'
