@@ -1,0 +1,41 @@
+id: litellm-api-key-detect
+
+info:
+  name: LiteLLM API Key - Exposure
+  author: pussycat0x
+  severity: high
+  description: |
+    Detects LiteLLM proxy master keys and virtual keys (sk-...) exposed in HTTP responses (HTML, JavaScript bundles, JSON, exposed .env/config files), assigned to LITELLM_API_KEY / LITELLM_MASTER_KEY (and the common misspelling LIGHTLLM_API_KEY), or sent in LiteLLM-specific headers and config.
+  reference:
+    - https://docs.litellm.ai/docs/proxy/virtual_keys
+    - https://docs.litellm.ai/docs/proxy/configs
+  metadata:
+    verified: false
+    max-request: 1
+    vendor: litellm
+    product: litellm
+  tags: exposure,token,keys,litellm,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: litellm-api-key
+        part: body
+        group: 1
+        regex:
+          # Env vars / .env / JS config objects
+          #   LITELLM_API_KEY=sk-xxxx   LITELLM_MASTER_KEY: "sk-xxxx"   LIGHTLLM_API_KEY='sk-xxxx'
+          - '(?i)\b(?:LITELLM|LIGHTLLM|LITE_LLM)_(?:MASTER_|PROXY_|API_|VIRTUAL_)*KEY\b["''`]?\s*(?:=|:|:=|=>)\s*["''`]?(sk-[A-Za-z0-9_\-]{8,})'
+
+          # LiteLLM proxy config.yaml -> general_settings: master_key: sk-xxxx
+          - '(?i)\bmaster_key["'']?\s*:\s*["'']?(sk-[A-Za-z0-9_\-]{8,})'
+
+          # LiteLLM-specific auth header used in client-side code: x-litellm-api-key: sk-xxxx
+          - '(?i)x-litellm-api-key["'']?\s*[:=,]\s*["'']?(?:Bearer\s+)?(sk-[A-Za-z0-9_\-]{8,})'
+
+          # Code: litellm.api_key = "sk-xxxx" / litellm_api_key: "sk-xxxx"
+          - '(?i)\blitellm[._](?:master_)?api_key["'']?\s*[:=]\s*["''`](sk-[A-Za-z0-9_\-]{8,})["''`]'
