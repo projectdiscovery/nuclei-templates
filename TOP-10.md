@@ -1,12 +1,12 @@
-|    TAG    | COUNT |    AUTHOR     | COUNT | DIRECTORY  | COUNT | SEVERITY | COUNT | TYPE | COUNT |
-|-----------|-------|---------------|-------|------------|-------|----------|-------|------|-------|
-| vuln      |  6614 | dhiyaneshdk   |  2088 | http       | 10727 | info     |  4890 | file |   446 |
-| cve       |  4175 | daffainfo     |   949 | cloud      |   663 | high     |  2871 | dns  |    33 |
-| discovery |  3639 | princechaddha |   867 | file       |   446 | medium   |  2771 |      |       |
-| vkev      |  1753 | dwisiswant0   |   806 | code       |   284 | critical |  1766 |      |       |
-| wordpress |  1630 | pussycat0x    |   781 | network    |   281 | low      |   498 |      |       |
-| wp-plugin |  1447 | ritikchaddha  |   770 | dast       |   249 | unknown  |    58 |      |       |
-| panel     |  1431 | rxerium       |   567 | workflows  |   206 |          |       |      |       |
-| exposure  |  1426 | 0x_akoko      |   386 | javascript |   112 |          |       |      |       |
-| xss       |  1401 | pikpikcu      |   353 | ssl        |    38 |          |       |      |       |
-| osint     |  1130 | theamanrawat  |   333 | dns        |    30 |          |       |      |       |
+|    TAG    | COUNT |    AUTHOR     | COUNT | DIRECTORY  | COUNT | SEVERITY | COUNT |  TYPE   | COUNT |
+|:----------|:------|:--------------|:------|:-----------|:------|:---------|:------|:--------|:------|
+| vuln      | 7253  | dhiyaneshdk   | 2271  | http       | 12229 | info     | 5427  | file    | 448   |
+| cve       | 5023  | rxerium       | 973   | cloud      | 663   | high     | 3235  | dns     | 34    |
+| discovery | 3903  | daffainfo     | 950   | file       | 447   | medium   | 2987  | network | 1     |
+| vkev      | 2297  | princechaddha | 872   | code       | 306   | critical | 2196  |         |       |
+| wordpress | 1862  | ritikchaddha  | 811   | network    | 294   | low      | 522   |         |       |
+| wp-plugin | 1663  | dwisiswant0   | 807   | dast       | 251   | unknown  | 59    |         |       |
+| panel     | 1652  | pussycat0x    | 802   | workflows  | 207   |          |       |         |       |
+| exposure  | 1589  | 0x_akoko      | 545   | javascript | 137   |          |       |         |       |
+| xss       | 1469  | theamanrawat  | 372   | ssl        | 41    |          |       |         |       |
+| tech      | 1240  | s4e-io        | 363   | dns        | 31    |          |       |         |       |
