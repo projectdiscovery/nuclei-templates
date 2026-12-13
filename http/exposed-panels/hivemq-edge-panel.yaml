@@ -1,0 +1,49 @@
+id: hivemq-edge-panel
+
+info:
+  name: HiveMQ Edge Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    HiveMQ Edge web console was detected through its /app/ login page or its unauthenticated frontend configuration API, with the version extracted.
+    The console listens on 8080 by default.
+  reference:
+    - https://github.com/hivemq/hivemq-edge
+    - https://github.com/hivemq/hivemq-edge/blob/master/hivemq-edge-frontend/index.html
+    - https://docs.hivemq.com/hivemq-edge/index.html
+  metadata:
+    max-request: 2
+    vendor: hivemq
+    product: hivemq_edge
+    shodan-query: http.title:"HiveMQ Edge"
+    fofa-query: title="HiveMQ Edge"
+  tags: panel,hivemq,hivemq-edge,mqtt,iot,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/app/"
+      - "{{BaseURL}}/api/v1/frontend/configuration"
+
+    # the UI matcher waits for the second response so the version is extracted
+    req-condition: true
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: frontend-config
+        dsl:
+          - 'contains(body_2, "\"environment\"") && contains(body_2, "https://github.com/hivemq/hivemq-edge") && contains(body_2, "HiveMQ Edge Documentation")'
+
+      - type: dsl
+        name: ui
+        dsl:
+          - 'status_code_2 > 0 && contains(body_1, "<title>HiveMQ Edge</title>") && contains(body_1, "hivemq-edge.svg")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]{4}\.[0-9]+[0-9A-Za-z.-]*)"'

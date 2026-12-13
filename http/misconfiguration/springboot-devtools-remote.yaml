@@ -1,0 +1,50 @@
+id: springboot-devtools-remote
+
+info:
+  name: Spring Boot DevTools Remote Support - Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Spring Boot DevTools remote support is enabled (spring.devtools.remote.secret is set and devtools is packaged in the application), so the application accepts remote restart and class-file updates on /.~~spring-boot!~/restart for anyone who holds the shared secret.
+    Detected without side effects: a GET to the restart URL without the X-AUTH-TOKEN header is rejected by DevTools with an empty 403, while a sibling path falls through to Spring's 404; with DevTools property defaults active every error response also carries a stack trace through the DevTools DispatcherFilter.
+  impact: |
+    The remote restart endpoint loads class files uploaded by the client, so a guessed or leaked secret gives remote code execution; DevTools also enables verbose error stack traces.
+  remediation: |
+    Never enable DevTools remote support on a deployed application: remove spring.devtools.remote.secret and exclude spring-boot-devtools from production builds (the default for repackaged jars).
+  reference:
+    - https://docs.spring.io/spring-boot/reference/using/devtools.html#using.devtools.remote-applications
+    - https://github.com/spring-projects/spring-boot/blob/main/module/spring-boot-devtools/src/main/java/org/springframework/boot/devtools/autoconfigure/RemoteDevToolsAutoConfiguration.java
+    - https://github.com/spring-projects/spring-boot/blob/main/module/spring-boot-devtools/src/main/java/org/springframework/boot/devtools/remote/server/HttpHeaderAccessManager.java
+    - https://github.com/spring-projects/spring-boot/blob/main/module/spring-boot-devtools/src/main/java/org/springframework/boot/devtools/env/DevToolsPropertyDefaultsPostProcessor.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_boot:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vmware
+    product: spring_boot
+    shodan-query: html:"Whitelabel Error Page"
+  tags: misconfig,debug,springboot,spring,devtools,java,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.~~spring-boot!~/restart"
+      - "{{BaseURL}}/.~~spring-boot!~/{{randstr}}"
+
+    req-condition: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: restart-endpoint-403
+        dsl:
+          - 'status_code_1 == 403 && len(body_1) == 0'
+          - 'status_code_2 == 404'
+          - 'contains(body_2, "<h1>Whitelabel Error Page</h1>") || regex("\"timestamp\":\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[^\"]*\",\"status\":404,\"error\":\"Not Found\"", body_2)'
+        condition: and
+
+      - type: dsl
+        name: devtools-dispatcher-filter-trace
+        dsl:
+          - 'status_code_1 == 403'
+          - 'contains(body_2, "at org.springframework.boot.devtools.remote.server.DispatcherFilter.doFilter(")'
+        condition: and

@@ -1,0 +1,47 @@
+id: redpanda-console-unauth
+
+info:
+  name: Redpanda Console - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Redpanda Console API is reachable without authentication. Login (SSO/basic) is an Enterprise feature that is off unless configured with a license, so a default Console gives every visitor its full Kafka access. The template loads the Console page and lists topics (GET /api/topics).
+  impact: |
+    An unauthenticated attacker can browse topics and read message contents, view broker and cluster configuration, and, with the Console's Kafka credentials, produce or delete records, edit topic configuration and manage consumer groups, ACLs and Kafka Connect.
+  remediation: |
+    Enable Console authentication and RBAC, put the Console behind an authenticating reverse proxy, or restrict network access to it; give its Kafka service account the least privilege it needs.
+  reference:
+    - https://github.com/redpanda-data/console
+    - https://github.com/redpanda-data/console/blob/aa66754e7f802a3fb616830a15f1d5286125bbca/backend/pkg/api/routes.go
+  classification:
+    cpe: cpe:2.3:a:redpanda:redpanda:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: redpanda
+    product: redpanda
+    shodan-query: http.title:"Redpanda Console"
+    fofa-query: title="Redpanda Console"
+  tags: redpanda,console,kafka,streaming,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/topics"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && contains(body_1, "<title>Redpanda Console</title>")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\{\"topics\":\\[", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: topics
+        group: 1
+        regex:
+          - '"topicName":"([^"]+)"'

@@ -1,0 +1,46 @@
+id: drupal-backup-migrate-exposure
+
+info:
+  name: Drupal Backup and Migrate - Backup Directory Web-Readable
+  author: pdneo
+  severity: medium
+  description: |
+    The backup destination directory of the Drupal Backup and Migrate module was readable over the web. The module writes the canary file test.txt ("this file should not be publicly accessible") into each server-side backup directory and relies on an .htaccess deny rule; the canary being served means that rule is ignored (nginx, AllowOverride None) and the full database dumps saved next to it can be downloaded by anyone who knows or can list their names.
+    Covers the Drupal 7 private-files layout probed by snallygaster and OpenVAS (sites/default/private/files) and the Drupal 6 public-files layout.
+  remediation: |
+    Move the private file system path outside the web root, or deny web access to the backup_migrate directories in the web server configuration (nginx ignores .htaccess). Delete the backups stored there and rotate credentials contained in them.
+  reference:
+    - https://www.drupal.org/project/backup_migrate
+    - https://git.drupalcode.org/project/backup_migrate/-/blob/7.x-3.x/includes/destinations.file.inc
+    - https://git.drupalcode.org/project/backup_migrate/-/blob/6.x-2.x/includes/destinations.file.inc
+    - https://github.com/hannob/snallygaster
+  classification:
+    cpe: cpe:2.3:a:drupal:drupal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: drupal
+    product: drupal
+    shodan-query: http.component:"Drupal"
+  tags: exposure,backup,drupal,backup-migrate,misconfig
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/sites/default/private/files/backup_migrate/manual/test.txt"
+      - "{{BaseURL}}/sites/default/private/files/backup_migrate/scheduled/test.txt"
+      - "{{BaseURL}}/sites/default/files/backup_migrate/manual/test.txt"
+      - "{{BaseURL}}/sites/default/files/backup_migrate/scheduled/test.txt"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      # the canary is the whole file, written without a trailing newline
+      - type: regex
+        part: body
+        regex:
+          - '^\s*this file should not be publicly accessible\s*$'
+
+      - type: status
+        status:
+          - 200

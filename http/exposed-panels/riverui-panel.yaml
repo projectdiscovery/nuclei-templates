@@ -1,0 +1,43 @@
+id: riverui-panel
+
+info:
+  name: River UI Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    River UI, the web dashboard for the River Postgres job queue for Go, was detected through its single-page app shell or its basic-auth realm. It runs as a container on port 8080 or is embedded in an application under a prefix such as /riverui.
+  reference:
+    - https://riverqueue.com/docs/river-ui
+    - https://github.com/riverqueue/riverui
+    - https://github.com/riverqueue/riverui/blob/master/public/index.html
+  metadata:
+    max-request: 2
+    vendor: riverqueue
+    product: riverui
+  tags: panel,riverqueue,riverui,river,queue,postgres,golang,dashboard,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/riverui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: ui
+        part: body
+        words:
+          - "<title>River</title>"
+          - 'id="config__json"'
+          - '"apiUrl":"'
+        condition: and
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401'
+          - 'regex("(?i)www-authenticate:\\s*basic realm=\"riverui\"", header)'
+        condition: and

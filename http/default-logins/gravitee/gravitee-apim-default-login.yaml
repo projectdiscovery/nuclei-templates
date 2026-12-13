@@ -1,0 +1,48 @@
+id: gravitee-apim-default-login
+
+info:
+  name: Gravitee APIM Management API - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    The Gravitee API Management REST API ships an in-memory identity provider in gravitee.yml whose user admin / admin holds ORGANIZATION:ADMIN and ENVIRONMENT:ADMIN. These credentials were accepted, giving control over every API, plan, application, subscription and API key in the organization. The management API listens on port 8083 by default.
+  reference:
+    - https://github.com/gravitee-io/gravitee-api-management/blob/master/gravitee-apim-distribution/gravitee-apim-distribution-standalone/gravitee-apim-distribution-standalone-rest-api/src/main/resources/config/gravitee.yml
+    - https://documentation.gravitee.io/apim/4.3/getting-started/configuration/production-ready-apim-environment/authentication
+    - https://community.gravitee.io/t/changing-default-admin-password/1301
+  classification:
+    cpe: cpe:2.3:a:gravitee:api_management:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: gravitee
+    product: api_management
+    shodan-query: http.html:"gravitee-logo-cyan.svg"
+    fofa-query: body="gravitee"
+  tags: gravitee,apim,default-login
+
+variables:
+  username: admin
+  password: admin
+
+http:
+  - raw:
+      - |
+        POST /management/organizations/DEFAULT/user/login HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ":" + password)}}
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"type\"\\s*:\\s*\"BEARER\"", body)'
+          - 'regex("\"token\"\\s*:\\s*\"eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\"", body)'
+          - 'regex("(?i)set-cookie:\\s*Auth-Graviteeio-APIM=", header)'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

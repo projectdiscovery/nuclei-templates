@@ -1,0 +1,59 @@
+id: elsa-workflows-default-login
+
+info:
+  name: Elsa Workflows - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Elsa Workflows 3 accepted the built-in administrator admin / password. Elsa 3.0-3.5 hard-codes it in AdminUserProvider, the Elsa Server and Studio Docker images shipped it in appsettings.json, and the 3.10 Server + Studio image still enables it when run in the Development environment. The administrator holds the "*" permission and can author and run workflows, which execute HTTP calls and C# / JavaScript expressions on the server.
+  reference:
+    - https://docs.elsaworkflows.io/getting-started/containers/docker
+    - https://docs.elsaworkflows.io/guides/authentication/elsa-identity
+    - https://github.com/elsa-workflows/elsa-studio/issues/142
+    - https://github.com/elsa-workflows/elsa-core/blob/3.5.0/src/modules/Elsa.Identity/Providers/AdminUserProvider.cs
+  metadata:
+    max-request: 2
+    vendor: elsaworkflows
+    product: elsa
+    shodan-query: http.title:"Elsa Studio"
+    fofa-query: title="Elsa Studio"
+  tags: elsa,elsa-workflows,default-login,workflow
+
+variables:
+  username: admin
+  password: password
+
+http:
+  - raw:
+      - |
+        POST /elsa/api/identity/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"username":"{{username}}","password":"{{password}}"}
+      - |
+        GET /elsa/api/features/installed HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Bearer {{access_token}}
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'regex("\"isAuthenticated\"\\s*:\\s*true", body_1)'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'regex("\"fullName\"\\s*:\\s*\"Elsa\\.[A-Za-z]+", body_2)'
+          - 'contains(body_2, "\"namespace\":\"Elsa\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: access_token
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '"accessToken"\s*:\s*"(eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*)"'

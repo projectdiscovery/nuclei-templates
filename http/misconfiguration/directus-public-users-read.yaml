@@ -1,0 +1,122 @@
+id: directus-public-users-read
+
+info:
+  name: Directus - Public Role Can Read Users
+  author: pdneo
+  severity: high
+  description: |
+    The Directus Public role (Public policy in Directus 11+) has read permission on directus_users, so anyone can list the project's users and the fields the permission allows (names, emails, roles, avatars) through /users.
+    The Directus URL is taken from the page or bundle (createDirectus("...") including minified x("...").with(rest()), new Directus("..."), DIRECTUS_URL-style env values, *.directus.app), or the target itself is the Directus server. The check uses limit=0 with meta=filter_count, so only the number of readable users comes back.
+  remediation: |
+    In Settings > Access Policies > Public (Settings > Roles & Permissions > Public before Directus 11), remove read access to directus_users, or restrict it with a filter and field list that exposes no user data.
+  reference:
+    - https://directus.com/docs/guides/auth/access-control
+    - https://directus.com/docs/guides/connect/query-parameters
+    - https://directus.com/docs/api/users
+  classification:
+    cpe: cpe:2.3:a:monospace:directus:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 3
+    vendor: monospace
+    product: directus
+    shodan-query: 'X-Powered-By: Directus'
+    fofa-query: 'header="X-Powered-By: Directus"'
+  tags: directus,monospace,baas,misconfig,unauth,exposure
+
+flow: |
+  if (http(1)) {
+    let n = 0;
+    for (let u of iterate(template["directus_url"])) {
+      if (n++ >= 2) { break; }
+      set("directus_base", u);
+      if (http(2)) { break; }
+    }
+  } else {
+    http(3);
+  }
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: directus_url
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '\b(?:createDirectus|new\s+Directus)\(\s*["''`](https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?(?:/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?)/?["''`]'
+          - '(?i)\b[a-z_]*directus_?(?:api_?)?(?:url|host|endpoint|base_?url)["'']?\s*[:=]\s*["''`](https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?(?:/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?)/?["''`]'
+          - '\b[A-Za-z_$][A-Za-z0-9_$]{0,30}\(\s*["''`](https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?(?:/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?)/?["''`]\s*\)\s*\.with\(\s*[A-Za-z_$][A-Za-z0-9_$.]{0,30}\('
+          - '["''`](https://[a-z0-9][a-z0-9-]{1,62}\.directus\.app)/?["''`]'
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'len(directus_url) > 0'
+
+  - raw:
+      - |
+        @Host: {{replace_regex(directus_base, "^(https?://[^/]+).*$", "$1")}}
+        GET {{replace_regex(directus_base, "^https?://[^/]+", "")}}/users?limit=0&meta=filter_count HTTP/1.1
+        Host: {{replace_regex(directus_base, "^https?://([^/]+).*$", "$1")}}
+        Accept: application/json
+
+    disable-path-automerge: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"filter_count"\s*:\s*[1-9][0-9]*'
+
+      - type: word
+        part: body
+        words:
+          - '"data":['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: user_count
+        part: body
+        group: 1
+        regex:
+          - '"filter_count"\s*:\s*([0-9]+)'
+
+  - method: GET
+    path:
+      - "{{RootURL}}/users?limit=0&meta=filter_count"
+
+    headers:
+      Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"filter_count"\s*:\s*[1-9][0-9]*'
+
+      - type: word
+        part: body
+        words:
+          - '"data":['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: user_count
+        part: body
+        group: 1
+        regex:
+          - '"filter_count"\s*:\s*([0-9]+)'

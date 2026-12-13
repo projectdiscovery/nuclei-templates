@@ -1,0 +1,51 @@
+id: jenkinsfile-exposure
+
+info:
+  name: Jenkinsfile - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Jenkins Pipeline definition (Jenkinsfile, Declarative or Scripted) is served from the web root. It maps the build and deploy stages, agents, credential IDs, registries and deploy targets, and shows that the source repository was deployed into the document root.
+  remediation: |
+    Remove the Jenkinsfile and the other repository files from the web root, or deny access to them in the web server configuration. Review the pipeline for hardcoded credentials and rotate them.
+  reference:
+    - https://www.jenkins.io/doc/book/pipeline/jenkinsfile/
+    - https://www.jenkins.io/doc/book/pipeline/syntax/
+    - https://github.com/jenkins-docs/simple-java-maven-app/blob/master/jenkins/Jenkinsfile
+    - https://www.tenable.com/plugins/was/113140
+  metadata:
+    max-request: 4
+    vendor: jenkins
+    product: jenkins
+  tags: exposure,config,cicd,jenkins,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Jenkinsfile"
+      - "{{BaseURL}}/jenkins/Jenkinsfile"
+      - "{{BaseURL}}/ci/Jenkinsfile"
+      - "{{BaseURL}}/.jenkins/Jenkinsfile"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # Declarative Pipeline: pipeline { agent ... stages { ... } }
+          - 'regex("(?m)^[ \\t]*pipeline[ \\t]*\\{", body) && regex("(?m)^[ \\t]*agent[ \\t]+(any|none|\\{)", body) && regex("(?m)^[ \\t]*stages[ \\t]*\\{", body)'
+          # Scripted Pipeline: node { stage(...) { ... } }
+          - 'regex("(?m)^[ \\t]*node[ \\t]*(\\(|\\{)", body) && regex("(?m)^[ \\t]*stage[ \\t]*\\(", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

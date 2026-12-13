@@ -1,0 +1,51 @@
+id: xhprof-unauth
+
+info:
+  name: XHProf Viewer - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The XHProf report viewer (xhprof_html) was reachable without authentication. It has no access control of its own; with no run in the URL it lists every saved profiling run, and each run shows the application's full function call graph with timings and memory use.
+  remediation: |
+    Remove xhprof_html from production web roots, or restrict the /xhprof alias to trusted addresses or behind authentication in the web server configuration.
+  reference:
+    - https://github.com/longxinH/xhprof/blob/master/xhprof_html/index.php
+    - https://github.com/longxinH/xhprof/blob/master/xhprof_lib/display/xhprof.php
+    - https://github.com/phacility/xhprof
+  metadata:
+    max-request: 3
+    vendor: facebook
+    product: xhprof
+    shodan-query: 'http.title:"XHProf: Hierarchical Profiler Report"'
+    fofa-query: 'title="XHProf: Hierarchical Profiler Report"'
+  tags: misconfig,unauth,exposure,xhprof,php,profiler,debug
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/xhprof_html/index.php"
+      - "{{BaseURL}}/xhprof/index.php"
+      - "{{BaseURL}}/xhprof/xhprof_html/index.php"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>XHProf: Hierarchical Profiler Report</title>"
+          - "No XHProf runs specified in the URL."
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: run
+        group: 1
+        regex:
+          - '<li><a href="[^"]*index\.php\?run=([0-9a-zA-Z]+&(?:amp;)?source=[^"&]+)">'

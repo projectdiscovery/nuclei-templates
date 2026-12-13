@@ -1,0 +1,74 @@
+id: java-jmx-rmi-detect
+
+info:
+  name: Java JMX RMI Connector - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A Java RMI registry publishes a JMX RMI connector under the name "jmxrmi": Registry.lookup("jmxrmi") returned a javax.management.remote.rmi.RMIServer stub. This is the out-of-the-box JMX agent (com.sun.management.jmxremote.port), also used by Tomcat, Kafka, Cassandra, ActiveMQ and GlassFish.
+    The check does not test whether the connector requires credentials.
+  reference:
+    - https://docs.oracle.com/en/java/javase/21/management/monitoring-and-management-using-jmx-technology.html
+    - https://github.com/openjdk/jdk/blob/master/src/java.rmi/share/classes/sun/rmi/registry/RegistryImpl_Stub.java
+    - https://github.com/nmap/nmap/blob/master/scripts/rmi-dumpregistry.nse
+    - https://github.com/google/tsunami-security-scanner-plugins/tree/master/google/detectors/rce/java_jmx
+  classification:
+    cpe: cpe:2.3:a:oracle:jdk:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: oracle
+    product: jdk
+    shodan-query: port:1099 "jmxrmi"
+    fofa-query: protocol="java-rmi"
+  tags: network,oracle,jdk,java,rmi,jmx,detect,detection,discovery,tcp
+
+tcp:
+  - inputs:
+      # JRMP handshake: "JRMI", version 2, StreamProtocol; the server answers ProtocolAck (0x4e)
+      - data: "4a524d4900024b"
+        type: hex
+        read: 128
+        name: ack
+      # client endpoint (empty host, port 0), then a Call to the registry (ObjID 0):
+      # operation 2 (lookup), RegistryImpl_Stub interface hash, argument TC_STRING "jmxrmi"
+      - data: "00000000000050aced00057722000000000000000000000000000000000000000000000000000244154dc9d4e63bdf7400066a6d78726d69"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 1099,9010,9999,7199,8686
+    read-size: 4096
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: ack
+        regex:
+          - '^N\x00[\x07-\x40][0-9A-Fa-f.:]{7,45}(%[0-9A-Za-z_.-]{1,16})?\x00\x00'
+
+      # ReturnData (0x51), stream header, block data with a normal return (0x01)
+      - type: dsl
+        dsl:
+          - 'contains(hex_encode(raw), "51aced0005770f01")'
+
+      # RMIServerImpl_Stub (static stub) or a dynamic proxy for javax.management.remote.rmi.RMIServer
+      - type: word
+        part: raw
+        words:
+          - "javax.management.remote.rmi.RMIServer"
+
+    extractors:
+      # host the stub advertises (java.rmi.server.hostname or the JVM's own address)
+      - type: regex
+        name: stub-host
+        part: raw
+        group: 1
+        regex:
+          - '(?s)UnicastRef2?[\x00\x01]?\x00.([A-Za-z0-9._:%-]{1,255})\x00\x00'
+
+      # the connector's RMI port uses SSL (com.sun.management.jmxremote.ssl=true)
+      - type: regex
+        name: ssl
+        part: raw
+        regex:
+          - 'SslRMIClientSocketFactory'

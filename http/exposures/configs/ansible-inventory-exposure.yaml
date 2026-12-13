@@ -1,0 +1,55 @@
+id: ansible-inventory-exposure
+
+info:
+  name: Ansible Inventory File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An Ansible inventory (INI or YAML) is served from the web root. It maps the internal hosts and groups the project manages and often carries connection variables such as ansible_user, ansible_ssh_private_key_file, ansible_password or ansible_become_password in plain text.
+  remediation: |
+    Remove the inventory and the rest of the Ansible project from the web root, or deny access to it in the web server configuration. Move connection secrets into Ansible Vault and rotate any credentials found in the file.
+  reference:
+    - https://docs.ansible.com/ansible/latest/inventory_guide/intro_inventory.html
+    - https://docs.ansible.com/ansible/latest/tips_tricks/sample_setup.html
+  metadata:
+    max-request: 8
+    vendor: redhat
+    product: ansible
+  tags: exposure,config,ansible,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/inventory"
+      - "{{BaseURL}}/inventory.ini"
+      - "{{BaseURL}}/inventory.yml"
+      - "{{BaseURL}}/hosts"
+      - "{{BaseURL}}/hosts.ini"
+      - "{{BaseURL}}/hosts.yml"
+      - "{{BaseURL}}/inventory/hosts"
+      - "{{BaseURL}}/inventories/production/hosts"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # INI: a host line carrying an ansible_* connection variable
+          - 'regex("(?m)^[^#;\\s\\[][^\\n]*[ \\t]ansible_[a-z_]+=\\S", body)'
+          # INI: [group:vars] or [group:children] section
+          - 'regex("(?m)^\\[[A-Za-z0-9_.-]+:(vars|children)\\][ \\t]*$", body)'
+          # YAML: group -> hosts:/children: mapping, with host keys under hosts: or ansible_* variables
+          - 'regex("(?m)^[A-Za-z0-9_.-]+:[ \\t]*\\n[ \\t]+(hosts|children):[ \\t]*$", body) && (regex("(?m)^[ \\t]+hosts:[ \\t]*\\n[ \\t]+[A-Za-z0-9_.:\\[\\]-]+:[ \\t]*$", body) || regex("(?m)^[ \\t]+ansible_[a-z_]+:", body))'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

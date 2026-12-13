@@ -1,0 +1,53 @@
+id: aws-cloudformation-template-exposure
+
+info:
+  name: AWS CloudFormation / SAM Template - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An AWS CloudFormation or SAM template (template.yaml, cloudformation.yaml, a CDK-synthesized template.json, or the SAM build copy under .aws-sam/build/) is served from the web root. It describes the whole stack: resource names, IAM policies, network layout and parameters whose defaults sometimes hold secrets.
+  remediation: |
+    Deploy only the site's build output, not the infrastructure sources, or deny template.*, cloudformation.* and .aws-sam/ in the web server configuration. Move secret parameter defaults to Secrets Manager or SSM SecureString references.
+  reference:
+    - https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-anatomy.html
+    - https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-specification-template-anatomy.html
+    - https://github.com/aws-cloudformation/aws-cloudformation-templates
+  metadata:
+    max-request: 7
+    vendor: amazon
+    product: cloudformation
+  tags: exposure,config,aws,amazon,cloudformation,sam,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/template.yaml"
+      - "{{BaseURL}}/template.yml"
+      - "{{BaseURL}}/template.json"
+      - "{{BaseURL}}/cloudformation.yaml"
+      - "{{BaseURL}}/cloudformation.yml"
+      - "{{BaseURL}}/cloudformation.json"
+      - "{{BaseURL}}/.aws-sam/build/template.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # YAML: top-level Resources whose entries have an AWS:: resource type
+          - 'regex("(?m)^Resources:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+Type:[ \\t]*[\"\\x27]?AWS::[A-Za-z0-9]+::[A-Za-z0-9:]+", body)'
+          # JSON (hand-written, CDK synth or Serverless output)
+          - 'regex("\"Resources\"\\s*:\\s*\\{", body) && regex("\"Type\"\\s*:\\s*\"AWS::[A-Za-z0-9]+::[A-Za-z0-9:]+\"", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

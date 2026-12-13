@@ -1,0 +1,44 @@
+id: karma-alertmanager-unauth
+
+info:
+  name: karma Alertmanager Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    karma, the alert dashboard for Prometheus Alertmanager, is reachable without authentication. Authentication (basic auth or a trusted header) is opt-in, so the dashboard and its JSON API answer anonymous requests. The template loads the dashboard page and reads /labelNames.json, both read-only GET requests.
+  impact: |
+    Anyone can browse every firing and silenced alert with its labels and annotations (clusters, namespaces, hosts, pods, receivers), the list of upstream Alertmanager URIs, and use the UI to manage silences on Alertmanagers that karma proxies or that are reachable.
+  remediation: |
+    Enable karma authentication (authentication.basicAuth or authentication.header behind an authenticating proxy), or place the dashboard behind an SSO proxy and do not expose it publicly.
+  reference:
+    - https://github.com/prymitive/karma
+    - https://github.com/prymitive/karma/blob/main/docs/CONFIGURATION.md#authentication
+    - https://github.com/prymitive/karma/blob/main/cmd/karma/main.go
+  metadata:
+    max-request: 2
+    vendor: prymitive
+    product: karma
+    shodan-query: http.title:"karma"
+    fofa-query: title="karma"
+  tags: misconfig,unauth,exposure,prymitive,karma,alertmanager,prometheus,monitoring
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/labelNames.json"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && contains_all(body_1, "data-default-filters-base64=", "<script type=\"text/plain\" id=\"defaults\">")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\s*\\[\\s*(\"[^\"]*\"\\s*(,\\s*\"[^\"]*\"\\s*)*)?\\]\\s*$", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: label_names
+        part: body_2
+        regex:
+          - '^\s*\[[^\]]+\]'

@@ -1,0 +1,67 @@
+id: sonatype-iq-server-detect
+
+info:
+  name: Sonatype IQ Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Sonatype IQ Server (Lifecycle) was detected through its unauthenticated /rest/product/version endpoint, the NexusIQ Server header or the CLM-CSRF-TOKEN cookie set by its web UI.
+    The web UI and API listen on TCP 8070 by default (admin port 8071).
+  reference:
+    - https://support.sonatype.com/hc/en-us/articles/24740665491731-Lifecycle-How-to-Find-the-IQ-Server-Product-Version
+    - https://help.sonatype.com/en/rest-apis-307236.html
+    - https://hub.docker.com/r/sonatype/nexus-iq-server
+  classification:
+    cpe: cpe:2.3:a:sonatype:nexus_iq_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: sonatype
+    product: nexus_iq_server
+    shodan-query: "Server: NexusIQ"
+    fofa-query: header="NexusIQ"
+  tags: tech,sonatype,nexus_iq_server,lifecycle,sca,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/rest/product/version"
+      - "{{BaseURL}}/assets/index.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: version-api
+        part: body
+        words:
+          - '"name":"sonatype-clm-server"'
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?i)Server:\s*NexusIQ/[0-9]'
+
+      - type: dsl
+        name: web-ui
+        dsl:
+          - 'contains(body, "<title>Sonatype</title>")'
+          - 'contains(body, "<div id=\"react-root\"></div>")'
+          - 'contains(header, "CLM-CSRF-TOKEN=")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"name":"sonatype-clm-server"[^}]*"version":"([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]+)?)"'
+
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?i)Server:\s*NexusIQ/([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9]+)?)'

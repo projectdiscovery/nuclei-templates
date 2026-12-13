@@ -1,0 +1,41 @@
+id: delayed-job-web-unauth
+
+info:
+  name: Delayed Job Web - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The delayed_job_web dashboard (a Sinatra app for the delayed_job queue) is reachable without authentication at its documented /delayed_job mount and shows the queue overview.
+    delayed_job_web has no authentication of its own; anonymous users can read job handlers with their serialized arguments and last errors, and can requeue or delete jobs.
+  impact: |
+    Anyone can read job payloads and error backtraces and retry, requeue or remove jobs.
+  remediation: |
+    Protect the DelayedJobWeb route with authentication (Rack::Auth::Basic or a Rails routes constraint such as authenticate :admin) or do not expose it outside trusted networks.
+  reference:
+    - https://github.com/ejschmitt/delayed_job_web
+    - https://github.com/ejschmitt/delayed_job_web/blob/master/lib/delayed_job_web/application/views/layout.erb
+    - https://github.com/ejschmitt/delayed_job_web/blob/master/lib/delayed_job_web/application/views/overview.erb
+  metadata:
+    max-request: 1
+    vendor: ejschmitt
+    product: delayed_job_web
+    shodan-query: http.title:"Delayed Job Web"
+  tags: misconfig,unauth,delayed_job_web,delayed_job,ejschmitt,rails,ruby,queue,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/delayed_job/overview"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Delayed Job Web</title>"
+          - "The list below shows an overview of the jobs in the delayed_job queue."
+        condition: and
+
+      - type: status
+        status:
+          - 200

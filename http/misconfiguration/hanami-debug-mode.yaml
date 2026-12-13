@@ -1,0 +1,52 @@
+id: hanami-debug-mode
+
+info:
+  name: Hanami Development Mode - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Hanami 2.x/3.x application runs in the development environment. Hanami raises Hanami::Router::NotFoundError for unknown paths in development so that hanami-webconsole can render it; for clients outside the web console's allowed IPs the exception reaches Puma, whose development error handler returns the full Ruby backtrace. Clients inside the allowed range get the better_errors page instead.
+  remediation: |
+    Run Hanami applications with HANAMI_ENV=production (which also sets Puma's environment), and keep hanami-webconsole in the development group with its default local-only IP allow list.
+  reference:
+    - https://github.com/hanami/hanami/blob/main/lib/hanami/slice.rb
+    - https://github.com/hanami/webconsole
+    - https://github.com/puma/puma/blob/master/lib/puma/server.rb
+  metadata:
+    max-request: 1
+    vendor: hanamirb
+    product: hanami
+    shodan-query: 'http.html:"Hanami::Router::NotFoundError"'
+  tags: misconfig,debug,hanami,hanamirb,ruby,puma,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: puma-backtrace
+        part: body
+        words:
+          - "Puma caught this error: "
+          - "(Hanami::Router::NotFoundError)"
+          - "/lib/hanami/"
+        condition: and
+
+      - type: word
+        name: webconsole
+        part: body
+        words:
+          - "<title>Hanami::Router::NotFoundError at "
+          - '<header class="exception">'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'gems(?:/|%2F)hanami-([0-9]+\.[0-9]+\.[0-9]+)(?:/|%2F)lib(?:/|%2F)hanami'

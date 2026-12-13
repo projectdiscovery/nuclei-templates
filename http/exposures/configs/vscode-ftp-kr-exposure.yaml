@@ -1,0 +1,56 @@
+id: vscode-ftp-kr-exposure
+
+info:
+  name: VS Code ftp-kr Config (.vscode/ftp-kr.json) - Credentials Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The configuration file of the ftp-kr extension for Visual Studio Code (.vscode/ftp-kr.json) is served from the web root with a saved password or key passphrase. The extension keeps the FTP/SFTP host, user name and password in clear text in this file.
+  remediation: |
+    Remove the .vscode directory from the web root, deny access to dot-folders in the web server configuration, and change the FTP/SFTP password stored in the file.
+  reference:
+    - https://github.com/karikera/ftp-kr
+    - https://github.com/karikera/ftp-kr/blob/master/schema/ftp-kr.md
+    - https://github.com/karikera/ftp-kr/blob/master/src/util/ftpkr_config.ts
+  metadata:
+    max-request: 1
+    vendor: karikera
+    product: ftp-kr
+    github-query: path:.vscode filename:ftp-kr.json
+  tags: exposure,config,vscode,ftp,sftp,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vscode/ftp-kr.json"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"remotePath"\s*:'
+          - '"(?:autoUpload|fileNameEncoding|autoDelete|autoDownload)"\s*:'
+          - '"host"\s*:\s*"[^"\s]+"'
+          - '"(?:password|passphrase)"\s*:\s*"[^"]+"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: host
+        group: 1
+        regex:
+          - '"host"\s*:\s*"([^"\s]+)"'

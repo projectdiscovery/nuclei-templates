@@ -1,0 +1,50 @@
+id: flagr-unauth
+
+info:
+  name: Flagr - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    OpenFlagr feature flag service is reachable without authentication. Flagr ships with JWT and basic authentication disabled, so anonymous users can list every flag with its segments, constraints and variants through the management API and can create, change or delete flags that control application behaviour.
+  impact: |
+    An attacker can read feature flag rules (customer segments, rollout constraints, variant attachments) and toggle or rewrite flags used by production services.
+  remediation: |
+    Enable authentication with FLAGR_JWT_AUTH_ENABLED or FLAGR_BASIC_AUTH_ENABLED, upgrade past 1.1.18 (CVE-2026-0650), and restrict network access to the management API.
+  reference:
+    - https://github.com/openflagr/flagr/blob/main/pkg/config/env.go
+    - https://openflagr.github.io/flagr/api_docs/
+    - https://github.com/advisories/GHSA-rwp9-5g7q-73q3
+  metadata:
+    max-request: 2
+    vendor: openflagr
+    product: flagr
+    shodan-query: http.title:"Flagr"
+    fofa-query: title="Flagr"
+  tags: misconfig,unauth,exposure,openflagr,flagr,feature-flags
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/v1/flags HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Flagr</title>")'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'regex("^\\[\\s*\\]\\s*$", body_2) || contains_all(body_2, "\"dataRecordsEnabled\":", "\"key\":", "\"variants\":", "\"segments\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: flag-keys
+        part: body_2
+        group: 1
+        regex:
+          - '"id":[0-9]+,"key":"([^"]+)"'

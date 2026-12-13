@@ -1,0 +1,82 @@
+id: crystalquartz-panel-unauth
+
+info:
+  name: CrystalQuartz Panel - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The CrystalQuartz panel for a Quartz.NET scheduler is reachable without authentication. CrystalQuartz has no authentication of its own, and anyone who can open it can view jobs and triggers and pause, resume, trigger or delete them or stop the scheduler.
+    The check sends the panel's read-only get_env command (a form POST, the same call the panel UI makes on load) to the default mounts (/quartz for ASP.NET Core and OWIN, /CrystalQuartzPanel.axd for System.Web) and falls back to the panel HTML.
+  impact: |
+    Unauthenticated users can control the application's scheduled jobs (run, pause, delete) and read job and trigger details.
+  remediation: |
+    Wrap the CrystalQuartz path in the host application's authentication and authorization (for example an authorized branch with app.Map or an IIS location rule), or remove the panel from production.
+  reference:
+    - https://github.com/guryanovev/CrystalQuartz
+    - https://www.nuget.org/packages/CrystalQuartz.AspNetCore
+  metadata:
+    max-request: 4
+    vendor: crystalquartz
+    product: crystalquartz
+  tags: misconfig,unauth,exposure,crystalquartz,quartz,scheduler,dotnet,panel
+
+flow: http(1) || http(2)
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/quartz"
+      - "{{BaseURL}}/CrystalQuartzPanel.axd"
+
+    headers:
+      Content-Type: application/x-www-form-urlencoded; charset=UTF-8
+      X-Requested-With: XMLHttpRequest
+    body: "command=get_env&minEventId=0"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: regex
+        name: get-env
+        part: body
+        regex:
+          - '"_ok"\s*:\s*1'
+          - '"sv"\s*:\s*"v?[0-9]+\.[0-9]+'
+          - '"qv"\s*:\s*"v?[0-9]+\.[0-9]+'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"sv"\s*:\s*"v?([0-9]+(?:\.[0-9]+){1,3})"'
+
+      - type: regex
+        part: body
+        name: quartz_version
+        group: 1
+        regex:
+          - '"qv"\s*:\s*"v?([0-9]+(?:\.[0-9]+){1,3})"'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/quartz"
+      - "{{BaseURL}}/CrystalQuartzPanel.axd"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        name: panel
+        part: body
+        words:
+          - "<li>Loading quartz panel</li>"
+          - 'src="?path=application.js"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

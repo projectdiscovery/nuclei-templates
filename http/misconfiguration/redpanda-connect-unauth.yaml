@@ -1,0 +1,44 @@
+id: redpanda-connect-unauth
+
+info:
+  name: Redpanda Connect / Benthos Streams API - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Redpanda Connect (formerly Benthos) streams-mode management API is reachable without authentication. In streams mode the API was registered by default up to 4.110.0 (and in all Benthos releases), and http.basic_auth is off by default. Anyone who can reach it can read stream configurations and create or replace pipelines, which can run OS commands through the command processor. The template reads the endpoint map (GET /endpoints), which lists the streams CRUD routes only when that API is registered, and the stream list (GET /streams); it never creates a stream.
+  impact: |
+    An unauthenticated attacker can read pipeline configurations and register new pipelines, leading to data theft, data injection and command execution on the host.
+  remediation: |
+    Upgrade to Redpanda Connect 4.111.0 or later and do not pass --bind-http unless needed; enable http.basic_auth, bind http.address to a trusted interface, or disable the HTTP server (http.enabled false).
+  reference:
+    - https://docs.redpanda.com/connect/guides/streams_mode/about/
+    - https://github.com/redpanda-data/benthos/blob/main/internal/stream/manager/api.go
+    - https://nvd.nist.gov/vuln/detail/CVE-2026-123270
+  metadata:
+    max-request: 2
+    vendor: redpanda
+    product: redpanda-connect
+  tags: redpanda,redpanda-connect,benthos,streaming,rce,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/endpoints"
+      - "{{BaseURL}}/streams"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && status_code_2 > 0'
+          - 'contains(body_1, "\"/endpoints\":\"Returns this map of endpoints.\"")'
+          - 'contains(body_1, "\"/streams/{id}\":\"Perform CRUD operations on streams")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: streams
+        group: 1
+        regex:
+          - '"([^"/]+)":\{"active":'

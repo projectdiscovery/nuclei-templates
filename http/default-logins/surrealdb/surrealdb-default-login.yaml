@@ -1,0 +1,51 @@
+id: surrealdb-default-login
+
+info:
+  name: SurrealDB - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    SurrealDB accepted the root user root / root, the credentials used by the documented "surreal start --user root --pass root" command and Docker examples. A root user has full access to every namespace and database on the server, including users, data and server-wide settings.
+  reference:
+    - https://surrealdb.com/docs/surrealdb/installation/running/docker
+    - https://surrealdb.com/docs/surrealdb/integration/http#signin
+    - https://github.com/surrealdb/surrealdb/blob/main/surrealdb/server/src/ntw/signin.rs
+  classification:
+    cpe: cpe:2.3:a:surrealdb:surrealdb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: surrealdb
+    product: surrealdb
+    shodan-query: '"surreal-version"'
+  tags: surrealdb,default-login,database
+
+variables:
+  username: root
+  password: root
+
+http:
+  - raw:
+      - |
+        POST /signin HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Content-Type: application/json
+
+        {"user":"{{username}}","pass":"{{password}}"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"code\"\\s*:\\s*200\\s*,\\s*\"details\"\\s*:\\s*\"Authentication succeeded\"", body)'
+          - 'regex("\"token\"\\s*:\\s*\"eyJ", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?i)surreal-version:\s*surrealdb[-/]v?([0-9]+\.[0-9]+\.[0-9]+[^\s]*)'

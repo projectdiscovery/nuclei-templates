@@ -1,0 +1,56 @@
+id: privategpt-unauth
+
+info:
+  name: PrivateGPT - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A PrivateGPT API server answers its document API without authentication, which is the default (server.auth.enabled: false). The template lists the ingested documents with a read-only GET (/v1/artifacts/list?collection=pgpt_collection in 1.x, the default ingest collection; /v1/ingest/list in 0.x).
+  impact: |
+    Remote attackers can enumerate the ingested documents and their metadata, query and chat over the private knowledge base with the operator's models, and ingest or delete documents through the same open API.
+  remediation: |
+    Enable server.auth (PGPT auth secret) or put the API behind an authenticating reverse proxy, and do not expose it to untrusted networks.
+  reference:
+    - https://github.com/zylon-ai/private-gpt/blob/main/settings.yaml
+    - https://github.com/zylon-ai/private-gpt/blob/main/private_gpt/server/utils/auth.py
+    - https://github.com/zylon-ai/private-gpt/blob/main/private_gpt/server/ingest/ingest_router.py
+  classification:
+    cpe: cpe:2.3:a:zylon:privategpt:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: zylon
+    product: privategpt
+    shodan-query: html:"private gpt"
+  tags: misconfig,unauth,exposure,privategpt,zylon,llm,ai,rag
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/artifacts/list?collection=pgpt_collection"
+      - "{{BaseURL}}/v1/ingest/list"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"object":"list","model":"private-gpt","data":\['
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: file_name
+        group: 1
+        regex:
+          - '"file_name":"([^"]+)"'

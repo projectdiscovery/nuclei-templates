@@ -1,0 +1,55 @@
+id: grafana-alloy-unauth
+
+info:
+  name: Grafana Alloy / Grafana Agent - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Grafana Alloy (or Grafana Agent) HTTP API answered without authentication. The HTTP server has no authentication unless an http auth block is configured, so anyone who reaches it can list the running pipeline components with their arguments (remote endpoints, usernames, file paths, scrape targets), download support bundles and stream live debugging data.
+  impact: |
+    Unauthenticated users learn the telemetry pipeline configuration and internal topology, including remote-write/OTLP endpoints, credentials usernames and scrape targets; secret values are shown as (secret).
+  remediation: |
+    Keep --server.http.listen-addr on 127.0.0.1 or a private interface, or configure the http block with auth (basic) or TLS client authentication, and do not expose port 12345 to untrusted networks.
+  reference:
+    - https://grafana.com/docs/alloy/latest/reference/config-blocks/http/
+    - https://grafana.com/docs/alloy/latest/troubleshoot/debug/
+  classification:
+    cpe: cpe:2.3:a:grafana:agent:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: grafana
+    product: agent
+    shodan-query:
+      - http.title:"Grafana Alloy"
+      - http.title:"Grafana Agent"
+    fofa-query:
+      - title="Grafana Alloy"
+      - title="Grafana Agent"
+  tags: misconfig,unauth,grafana,agent,alloy,observability,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/api/v0/web/components"
+      - "{{BaseURL}}/agent/api/v1/metrics/targets"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_3 > 0 && regex("(?m)^(?:alloy|agent)_build_info\\{", body_1)'
+
+      - type: dsl
+        dsl:
+          - 'contains(body_2, "\"localID\":\"") && contains(body_2, "\"referencedBy\":[") && contains(body_2, "\"health\":{\"state\":\"")'
+          - 'contains(body_3, "\"target_group\":\"") && contains(body_3, "\"discovered_labels\":{")'
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: components
+        group: 1
+        regex:
+          - '"localID":"([^"]+)"'

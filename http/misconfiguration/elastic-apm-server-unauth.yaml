@@ -1,0 +1,49 @@
+id: elastic-apm-server-unauth
+
+info:
+  name: Elastic APM Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Elastic APM Server accepts requests to its backend intake API without a secret token or API key, which is the default when apm-server.auth is not configured. The template sends a GET to /intake/v2/events, which reaches the intake handler and gets "only POST requests are supported" instead of a 401 authentication error. No events are sent.
+  impact: |
+    Remote attackers can write arbitrary traces, errors, metrics and logs into the Elasticsearch APM data streams, poisoning observability data and alerting and consuming storage.
+  remediation: |
+    Set apm-server.auth.secret_token or enable apm-server.auth.api_key, use TLS, and only expose the RUM intake endpoint publicly when the RUM agent needs it.
+  reference:
+    - https://www.elastic.co/guide/en/observability/current/apm-secret-token.html
+    - https://github.com/elastic/apm-server/blob/main/internal/beater/api/intake/handler.go
+    - https://github.com/elastic/apm-server/blob/main/internal/beater/api/mux.go
+  classification:
+    cpe: cpe:2.3:a:elastic:apm_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: elastic
+    product: apm_server
+    shodan-query: port:8200 "build_sha" "publish_ready"
+    fofa-query: body="build_sha" && body="publish_ready"
+  tags: misconfig,unauth,exposure,elastic,apm-server,apm,observability
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/intake/v2/events"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - 'only POST requests are supported'
+          - '"error'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 400
+          - 405

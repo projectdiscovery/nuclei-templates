@@ -1,0 +1,45 @@
+id: crushftp-patch-date-detect
+
+info:
+  name: CrushFTP Last Patch Date - Detect
+  author: pdneo
+  severity: info
+  description: |
+    CrushFTP was detected and the Last-Modified date of WebInterface/CrushTunnel.jar was extracted. Every CrushFTP update (automatic or manual) replaces the jars in the WebInterface folder, so this date tracks when the server was last updated even where the login page hides the version.
+  reference:
+    - https://www.crushftp.com/wiki/CrushFTP11/Update
+    - https://github.com/OWASP/Nettacker/blob/master/nettacker/modules/scan/crushftp_lastpatcheddate.yaml
+  classification:
+    cpe: cpe:2.3:a:crushftp:crushftp:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: crushftp
+    product: crushftp
+    shodan-query:
+      - http.title:"CrushFTP WebInterface"
+      - http.html:"crushftp"
+    fofa-query: title="CrushFTP WebInterface"
+  tags: tech,crushftp,version,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET /WebInterface/login.html HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        HEAD /WebInterface/CrushTunnel.jar HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 == 200 && regex("(?mi)^last-modified:\\s*\\S", header_2) && !contains(tolower(content_type_2), "html") && (contains(body_1, "<title>CrushFTP WebInterface</title>") || contains(body_1, "<title>CrushFTP - Login</title>") || contains(body_1, "/WebInterface/Resources/js/crushftp.customize.js") || regex("(?mi)^server:\\s*CrushFTP HTTP Server", header_1))'
+
+    extractors:
+      - type: regex
+        name: patch_date
+        part: header_2
+        group: 1
+        regex:
+          - '(?mi)^last-modified:\s*([^\r\n]+)'

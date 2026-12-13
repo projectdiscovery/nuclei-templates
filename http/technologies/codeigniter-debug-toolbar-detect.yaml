@@ -1,0 +1,82 @@
+id: codeigniter-debug-toolbar-detect
+
+info:
+  name: CodeIgniter 4 Debug Toolbar - Detect
+  author: pdneo
+  severity: info
+  description: |
+    CodeIgniter 4 Debug Toolbar was detected; it is only active when the application runs with CI_ENVIRONMENT=development (CI_DEBUG).
+  reference:
+    - https://codeigniter.com/user_guide/testing/debugging.html
+    - https://github.com/codeigniter4/CodeIgniter4/blob/develop/system/Debug/Toolbar.php
+    - https://github.com/codeigniter4/CodeIgniter4/blob/develop/system/Debug/Toolbar/Views/toolbarloader.js
+  classification:
+    cpe: cpe:2.3:a:codeigniter:codeigniter:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: codeigniter
+    product: codeigniter
+    shodan-query: http.html:"debugbar_loader"
+    fofa-query: body="debugbar_loader"
+  tags: tech,codeigniter,php,debug,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET /?debugbar HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+      - |
+        GET /?debugbar_time={{dbtime}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        name: injected-loader
+        dsl:
+          - 'contains_all(body_2, "id=\"debugbar_loader\"", "id=\"debugbar_dynamic_script\"") && status_code_3 > 0'
+
+      - type: dsl
+        name: debugbar-headers
+        dsl:
+          - 'regex("(?mi)^Debugbar-Time:\\s*[0-9]+", header_2) && regex("(?mi)^Debugbar-Link:\\s*\\S+\\?debugbar_time=[0-9]", header_2) && status_code_3 > 0'
+
+      - type: dsl
+        name: loader-script
+        dsl:
+          - 'contains_all(body_1, "getElementById(\"debugbar_loader\")", "toolbarContainer", "debugbar-time")'
+          - '!contains(body_2, "id=\"debugbar_loader\"")'
+          - '!regex("(?mi)^Debugbar-Time:", header_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: dbtime
+        internal: true
+        group: 1
+        part: body_2
+        regex:
+          - 'id="debugbar_loader"\s+data-time="([0-9]+(?:\.[0-9]+)?)"'
+
+      - type: regex
+        name: dbtime
+        internal: true
+        group: 1
+        part: header_2
+        regex:
+          - '(?mi)^Debugbar-Time:\s*([0-9]+(?:\.[0-9]+)?)'
+
+      - type: regex
+        name: version
+        group: 1
+        part: body_3
+        regex:
+          - '"CI_VERSION":\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

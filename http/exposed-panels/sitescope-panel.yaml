@@ -1,0 +1,73 @@
+id: sitescope-panel
+
+info:
+  name: OpenText SiteScope Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenText (formerly Micro Focus / HPE / Mercury) SiteScope agentless monitoring login panel was detected.
+    The web UI listens on TCP 8080 by default.
+  reference:
+    - https://www.microfocus.com/en-us/products/sitescope-application-monitoring/overview
+    - https://github.com/urbanadventurer/WhatWeb/blob/master/plugins/hp-sitescope.rb
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/exploits/multi/http/hp_sitescope_issuesiebelcmd.rb
+  classification:
+    cpe: cpe:2.3:a:hp:sitescope:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: hp
+    product: sitescope
+    shodan-query:
+      - '"Server: SiteScope"'
+      - http.title:"Login - SiteScope"
+    fofa-query:
+      - server="SiteScope"
+      - title="Login - SiteScope"
+  tags: panel,hp,sitescope,microfocus,opentext,monitoring,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/SiteScope/"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: login-page
+        part: body
+        words:
+          - ">Login - SiteScope<"
+          - "HostedSiteScopeMessage.jsp?messageSeverity="
+
+      - type: word
+        name: legacy-login-page
+        part: body
+        words:
+          - "<H2>SiteScope Login</H2>"
+        case-insensitive: true
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server: SiteScope(?:/|\s*$)'
+          - '(?mi)^WWW-Authenticate: Basic realm="SiteScope'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server: SiteScope/([0-9]+(?:\.[0-9]+)+)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?s)header-login".{0,400}?SiteScope ([0-9]+(?:\.[0-9]+)+)'
+          - '<p class=fine align=center><small>SiteScope ([0-9]+(?:\.[0-9]+)+)'

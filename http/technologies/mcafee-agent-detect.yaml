@@ -1,0 +1,73 @@
+id: mcafee-agent-detect
+
+info:
+  name: McAfee/Trellix Agent - Detect
+  author: pdneo
+  severity: info
+  description: |
+    McAfee (Trellix) Agent, the ePolicy Orchestrator managed-host agent, was detected through its HTTP listener (Agent-ListenServer / McAfee-Agent-HttpSvr), its SPIPE authentication challenge or its activity log page.
+    The agent wake-up and log listener uses port 8081 by default.
+  reference:
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+    - https://github.com/rapid7/recog/blob/main/xml/http_servers.xml
+    - https://www.trellix.com/products/epo/
+  classification:
+    cpe: cpe:2.3:a:mcafee:mcafee_agent:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: mcafee
+    product: mcafee_agent
+    shodan-query:
+      - "\"Server: McAfee-Agent-HttpSvr\""
+      - "\"Agent-ListenServer-HttpSvr\""
+    fofa-query: body="Agent-ListenServer"
+  tags: tech,mcafee,trellix,mcafee-agent,epo,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*(?:Agent-ListenServer-HttpSvr|McAfee-Agent-HttpSvr)/[0-9]'
+
+      - type: regex
+        name: spipe-auth
+        part: header
+        regex:
+          - '(?mi)^SPIPE-Authenticate:\s*\{[0-9A-Fa-f-]+\}'
+
+      - type: word
+        name: activity-log
+        part: body
+        words:
+          - '<script src="js/AgentLog.js">'
+
+      - type: word
+        name: agent-log-xml
+        part: body
+        words:
+          - "naLog>"
+          - "<ComputerName>"
+          - "FrameworkLog"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<ComputerName>[^<]+</ComputerName>\s*<version>([0-9]+(?:\.[0-9]+)+)</version>'
+
+      - type: regex
+        name: computer_name
+        part: body
+        group: 1
+        regex:
+          - '<ComputerName>([^<]+)</ComputerName>'

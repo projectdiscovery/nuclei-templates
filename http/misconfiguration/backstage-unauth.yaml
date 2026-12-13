@@ -1,0 +1,60 @@
+id: backstage-unauth
+
+info:
+  name: Backstage - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Backstage backend API is reachable without authentication. Legacy-backend installs, installs that set `backend.auth.dangerouslyDisableDefaultAuthPolicy`, and installs that allow the guest sign-in provider outside development let anyone read the software catalog (every service, owner, repository URL and API definition) and call the scaffolder and proxy endpoints. The template reads the catalog kind counts, then checks whether the guest provider issues an identity; neither request changes state.
+  impact: |
+    An unauthenticated attacker can enumerate the organisation's internal software inventory and reach backend plugins such as the scaffolder and the proxy routes, which often inject upstream credentials.
+  remediation: |
+    Run the new backend system with the default auth policy (remove `backend.auth.dangerouslyDisableDefaultAuthPolicy`), configure a real sign-in provider, and remove `auth.providers.guest.dangerouslyAllowOutsideDevelopment` (or the guest provider) from production configuration.
+  reference:
+    - https://backstage.io/docs/auth/
+    - https://backstage.io/docs/overview/threat-model/
+    - https://github.com/backstage/backstage/tree/master/plugins/auth-backend-module-guest-provider
+    - https://github.com/openchoreo/openchoreo/security/advisories/GHSA-v7qx-mqhq-grvh
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:backstage:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: linuxfoundation
+    product: backstage
+    shodan-query: http.html:"Backstage is an open platform for building developer portals"
+    fofa-query: body="Backstage is an open platform for building developer portals"
+  tags: backstage,linuxfoundation,developer-portal,devops,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/catalog/entity-facets?facet=kind"
+      - "{{BaseURL}}/api/auth/guest/refresh"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: open-catalog
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"facets\":\\{\"kind\":\\[", body)'
+        condition: and
+
+      - type: dsl
+        name: guest-signin
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"backstageIdentity\":{\"token\":\"", "\"identity\":{\"type\":\"user\"", "\"userEntityRef\":\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: kinds
+        part: body
+        group: 1
+        regex:
+          - '\{"value":"([^"]+)","count":[0-9]+\}'

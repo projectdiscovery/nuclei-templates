@@ -1,0 +1,132 @@
+id: supabase-auth-self-registration
+
+info:
+  name: Supabase Auth - Open Sign-Up with Email Auto-Confirm
+  author: pdneo
+  severity: medium
+  description: |
+    The page or JavaScript bundle ships a Supabase project URL and its public key (legacy anon JWT or sb_publishable_ key), and the project's Auth (GoTrue) settings show that email sign-up is open and email confirmation is off: disable_signup is false, mailer_autoconfirm is true and the email provider is on. Anyone can create an account for any email address and get a session for the authenticated role straight away.
+    The proof is a read-only GET of /auth/v1/settings with the public key; no account is created.
+  impact: |
+    Row Level Security policies that trust any signed-in user (auth.role() = 'authenticated' or TO authenticated) are open to anyone who signs up, and accounts can be registered for email addresses the attacker does not own.
+  remediation: |
+    In the Supabase dashboard (Authentication > Sign In / Providers) turn off "Allow new users to sign up" if the app is not meant for public sign-up, and turn "Confirm email" back on (GOTRUE_DISABLE_SIGNUP=true / GOTRUE_MAILER_AUTOCONFIRM=false when self-hosted). Write RLS policies that check the user's ownership or role instead of only the authenticated role.
+  reference:
+    - https://supabase.com/docs/guides/auth/general-configuration
+    - https://supabase.com/docs/guides/auth/auth-email-passwordless
+    - https://github.com/supabase/auth/blob/master/internal/api/settings.go
+    - https://medium.com/@cyberrado57/exploiting-supabase-misconfigurations-authentication-bypass-and-privilege-escalation-for-1-800-f20d02557e47
+  metadata:
+    max-request: 3
+    vendor: supabase
+    product: auth
+    shodan-query: http.html:"supabase.co"
+    fofa-query: body="supabase.co"
+  tags: misconfig,registration,supabase,auth,gotrue,baas,sign-up
+
+flow: |
+  http("page");
+  if (!(template["sb_ref"] && template["sb_key"]) && template["sb_bundle"]) {
+    set("bundle_path", iterate(template["sb_bundle"]).sort()[0]);
+    http("bundle");
+  }
+  if (template["sb_ref"] && template["sb_key"]) {
+    set("ref", iterate(template["sb_ref"]).sort()[0]);
+    set("key", iterate(template["sb_key"]).sort()[0]);
+    http("settings");
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+      - type: regex
+        name: sb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+  - id: settings
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{ref}}.supabase.co:443
+        GET /auth/v1/settings HTTP/1.1
+        Host: {{ref}}.supabase.co
+        apikey: {{key}}
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"external"\s*:\s*\{[^{}]*"email"\s*:\s*true'
+
+      - type: regex
+        part: body
+        regex:
+          - '"disable_signup"\s*:\s*false'
+
+      - type: regex
+        part: body
+        regex:
+          - '"mailer_autoconfirm"\s*:\s*true'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: settings_url
+        dsl:
+          - 'concat("https://", ref, ".supabase.co/auth/v1/settings")'

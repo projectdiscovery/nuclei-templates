@@ -1,0 +1,67 @@
+id: perplexica-unauth
+
+info:
+  name: Perplexica - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Perplexica has no authentication, and its settings API GET /api/config returns the full configuration, including the model provider settings with their API keys in clear text. The template confirms the Perplexica page and reads /api/config (1.11+ format with modelProviders, and the 1.10 format with openaiApiKey/ollamaApiUrl).
+  impact: |
+    Anyone can read the configured LLM provider API keys and endpoints, change the configuration through the same API, and use the search and chat features with the owner's models.
+  remediation: |
+    Do not expose Perplexica directly; publish it only through an authenticating reverse proxy or VPN.
+  reference:
+    - https://github.com/ItzCrazyKns/Perplexica
+    - https://github.com/ItzCrazyKns/Perplexica/blob/master/src/app/api/config/route.ts
+  metadata:
+    max-request: 2
+    vendor: perplexica
+    product: perplexica
+    shodan-query: 'http.title:"Perplexica"'
+  tags: misconfig,unauth,exposure,perplexica,llm,ai
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '<title>[^<]*Perplexica[^<]*</title>'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: config-v1-11
+        part: body
+        words:
+          - '"values":{'
+          - '"modelProviders":['
+          - '"searxngURL":'
+        condition: and
+
+      - type: word
+        name: config-v1-10
+        part: body
+        words:
+          - '"chatModelProviders":'
+          - '"openaiApiKey":'
+          - '"ollamaApiUrl":'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: providers
+        part: body
+        group: 1
+        regex:
+          - '"name":"[^"]+","type":"([a-z0-9_-]+)","chatModels"'

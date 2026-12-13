@@ -1,0 +1,56 @@
+id: seaweedfs-master-unauth
+
+info:
+  name: SeaweedFS Master - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The SeaweedFS master API is reachable without authentication. The master protects its API only with an optional IP whitelist, so an anonymous GET /dir/status returns the full cluster topology (data centers, racks, volume server URLs and volume ids).
+    The same unauthenticated API assigns file ids for uploads (/dir/assign, /submit), grows volumes and deletes collections (/col/delete). The master listens on TCP 9333 by default.
+  remediation: |
+    Set guard.white_list in security.toml (or -whiteList) to the hosts that need master access, configure JWT signing keys for volume writes, and keep the master port on a private network.
+  reference:
+    - https://github.com/seaweedfs/seaweedfs/wiki/Master-Server-API
+    - https://github.com/seaweedfs/seaweedfs/wiki/Security-Overview
+    - https://github.com/seaweedfs/seaweedfs/blob/master/weed/server/master_server.go
+  classification:
+    cpe: cpe:2.3:a:seaweedfs:seaweedfs:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: seaweedfs
+    product: seaweedfs
+    shodan-query: http.title:"SeaweedFS"
+    fofa-query: title="SeaweedFS"
+  tags: misconfig,unauth,seaweedfs,storage,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dir/status"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"Topology":{'
+          - '"DataCenters":'
+          - '"Version":"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: volume_servers
+        group: 1
+        regex:
+          - '"Url":"([^"]+)"'

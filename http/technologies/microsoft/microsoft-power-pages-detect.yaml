@@ -1,0 +1,48 @@
+id: microsoft-power-pages-detect
+
+info:
+  name: Microsoft Power Pages - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A Microsoft Power Pages site (formerly Power Apps portals / Dynamics 365 portals) was detected. Sites run on *.powerappsportals.com, *.powerpagesites.com and on customer domains.
+  reference:
+    - https://learn.microsoft.com/en-us/power-pages/admin/cookies
+    - https://learn.microsoft.com/en-us/power-pages/configure/create-code-sites
+    - https://github.com/amervitz/xRM-Portals-Community-Edition/blob/dev/Samples/MasterPortal/Areas/Portal/PortalAreaRegistration.cs
+  classification:
+    cpe: cpe:2.3:a:microsoft:power_pages:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: microsoft
+    product: power_pages
+    shodan-query:
+      - '"Dynamics365PortalAnalytics"'
+      - http.html:"powerappsportals"
+    fofa-query: header="Dynamics365PortalAnalytics"
+  tags: tech,microsoft,power-pages,powerapps,dynamics365,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/_layout/tokenhtml"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # documented Power Pages cookie, set on anonymous visits
+      - type: regex
+        name: analytics-cookie
+        part: header
+        regex:
+          - '(?im)^set-cookie:\s*Dynamics365PortalAnalytics='
+
+      # anti-forgery endpoint used by every Power Pages Web API client: the whole body is one hidden input
+      - type: dsl
+        name: tokenhtml
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\s*<input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"[A-Za-z0-9_-]{40,}\"\\s*/?>\\s*$", body)'
+        condition: and

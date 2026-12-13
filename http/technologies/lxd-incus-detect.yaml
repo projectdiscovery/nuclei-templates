@@ -1,0 +1,65 @@
+id: lxd-incus-detect
+
+info:
+  name: Canonical LXD / Incus API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    The REST API of a Canonical LXD or Incus container and virtual machine manager was detected from its GET /1.0 server document, which the daemon returns to untrusted clients as well. The API listens on 8443 over TLS when core.https_address is set.
+  reference:
+    - https://documentation.ubuntu.com/lxd/en/latest/rest-api/
+    - https://github.com/canonical/lxd/blob/main/lxd/api_1.0.go
+    - https://linuxcontainers.org/incus/docs/main/rest-api/
+  classification:
+    cpe: cpe:2.3:a:canonical:lxd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: canonical
+    product: lxd
+    shodan-query:
+      - '"api_extensions" "untrusted"'
+      - '"api_extensions" port:8443'
+    fofa-query: body="api_extensions" && port="8443"
+  tags: tech,canonical,lxd,incus,linuxcontainers,container,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/1.0"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"type"\s*:\s*"sync"'
+          - '"auth"\s*:\s*"(?:untrusted|trusted)"'
+          - '"api_status"\s*:\s*"[a-z]+"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"api_extensions":['
+
+    extractors:
+      - type: regex
+        name: auth
+        part: body
+        group: 1
+        regex:
+          - '"auth"\s*:\s*"((?:un)?trusted)"'
+
+      - type: regex
+        name: flavor
+        part: body
+        group: 1
+        regex:
+          - '"(devlxd|dev_incus)_events"'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"server_version"\s*:\s*"([0-9][^"]*)"'

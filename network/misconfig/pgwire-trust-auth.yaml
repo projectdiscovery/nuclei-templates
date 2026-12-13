@@ -1,0 +1,171 @@
+id: pgwire-trust-auth
+
+info:
+  name: PostgreSQL-Wire Database - Trust Authentication
+  author: pdneo
+  severity: high
+  description: |
+    A database that speaks the PostgreSQL wire protocol on its own port (CockroachDB, YugabyteDB, RisingWave, Materialize) answered a StartupMessage for its built-in superuser with AuthenticationOk, without asking for a password, so anyone can connect and run SQL.
+    CockroachDB started with --insecure, YugabyteDB with ysql_enable_auth=false (the default) and RisingWave and Materialize in their default configuration accept these logins. Only the StartupMessage is sent; no query is run.
+  remediation: |
+    CockroachDB: run in secure mode (certificates, --insecure off) and set passwords; YugabyteDB: start with --ysql_enable_auth=true (yugabyted --secure) and set passwords; RisingWave and Materialize: set passwords or enable authentication for the superuser. Restrict the SQL ports (26257, 5433, 4566, 6875) to trusted networks.
+  reference:
+    - https://www.postgresql.org/docs/current/protocol-flow.html#PROTOCOL-FLOW-START-UP
+    - https://www.cockroachlabs.com/docs/stable/cockroach-start-single-node
+    - https://docs.yugabyte.com/stable/secure/enable-authentication/authentication-ysql/
+    - https://docs.risingwave.com/integrations/visualization/dbeaver
+    - https://materialize.com/docs/self-managed/
+  metadata:
+    max-request: 4
+    vendor: cockroachlabs
+    product: cockroachdb
+    shodan-query: port:26257
+    fofa-query: protocol="postgresql" && port="5433"
+  tags: network,postgresql,pgwire,cockroachdb,yugabytedb,risingwave,materialize,database,tcp,unauth,misconfig
+
+flow: tcp(1) || tcp(2) || tcp(3) || tcp(4)
+
+tcp:
+  # CockroachDB started with --insecure: user root, database defaultdb
+  - inputs:
+      - data: "00000026000300007573657200726f6f740064617461626173650064656661756c7464620000"
+        type: hex
+        read: 2048
+        name: auth
+
+    host:
+      - "{{Hostname}}"
+    port: 26257
+    # CockroachDB flushes AuthenticationOk on its own: the ParameterStatus messages arrive in the final read
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # first message is AuthenticationOk: 'R', length 8, code 0 (password methods answer code 3, 5 or 10, errors start with 'E')
+          - 'starts_with(hex_encode(auth), "520000000800000000")'
+
+      # no ErrorResponse after it (PostgreSQL trust auth sends AuthenticationOk, then FATAL if the role does not exist)
+      - type: regex
+        part: raw
+        negative: true
+        regex:
+          - 'S(FATAL|ERROR)\x00'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?:crdb_version|mz_version)\x00([^\x00]{1,120})'
+          - 'server_version\x00([^\x00]{1,80})'
+
+  # YugabyteDB YSQL (ysql_enable_auth=false, the default): user yugabyte
+  - inputs:
+      - data: "0000002900030000757365720079756761627974650064617461626173650079756761627974650000"
+        type: hex
+        read: 2048
+        name: auth
+
+    host:
+      - "{{Hostname}}"
+    port: 5433
+    # CockroachDB flushes AuthenticationOk on its own: the ParameterStatus messages arrive in the final read
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # first message is AuthenticationOk: 'R', length 8, code 0 (password methods answer code 3, 5 or 10, errors start with 'E')
+          - 'starts_with(hex_encode(auth), "520000000800000000")'
+
+      # no ErrorResponse after it (PostgreSQL trust auth sends AuthenticationOk, then FATAL if the role does not exist)
+      - type: regex
+        part: raw
+        negative: true
+        regex:
+          - 'S(FATAL|ERROR)\x00'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?:crdb_version|mz_version)\x00([^\x00]{1,120})'
+          - 'server_version\x00([^\x00]{1,80})'
+
+  # RisingWave frontend: user root, database dev
+  - inputs:
+      - data: "00000020000300007573657200726f6f74006461746162617365006465760000"
+        type: hex
+        read: 2048
+        name: auth
+
+    host:
+      - "{{Hostname}}"
+    port: 4566
+    # CockroachDB flushes AuthenticationOk on its own: the ParameterStatus messages arrive in the final read
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # first message is AuthenticationOk: 'R', length 8, code 0 (password methods answer code 3, 5 or 10, errors start with 'E')
+          - 'starts_with(hex_encode(auth), "520000000800000000")'
+
+      # no ErrorResponse after it (PostgreSQL trust auth sends AuthenticationOk, then FATAL if the role does not exist)
+      - type: regex
+        part: raw
+        negative: true
+        regex:
+          - 'S(FATAL|ERROR)\x00'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?:crdb_version|mz_version)\x00([^\x00]{1,120})'
+          - 'server_version\x00([^\x00]{1,80})'
+
+  # Materialize: user materialize
+  - inputs:
+      - data: "0000002f0003000075736572006d6174657269616c697a65006461746162617365006d6174657269616c697a650000"
+        type: hex
+        read: 2048
+        name: auth
+
+    host:
+      - "{{Hostname}}"
+    port: 6875
+    # CockroachDB flushes AuthenticationOk on its own: the ParameterStatus messages arrive in the final read
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # first message is AuthenticationOk: 'R', length 8, code 0 (password methods answer code 3, 5 or 10, errors start with 'E')
+          - 'starts_with(hex_encode(auth), "520000000800000000")'
+
+      # no ErrorResponse after it (PostgreSQL trust auth sends AuthenticationOk, then FATAL if the role does not exist)
+      - type: regex
+        part: raw
+        negative: true
+        regex:
+          - 'S(FATAL|ERROR)\x00'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?:crdb_version|mz_version)\x00([^\x00]{1,120})'
+          - 'server_version\x00([^\x00]{1,80})'

@@ -1,0 +1,55 @@
+id: gitiles-unauth
+
+info:
+  name: Gitiles - Unauthenticated Access
+  author: pdneo
+  severity: low
+  description: |
+    Gitiles (standalone or the Gerrit gitiles plugin) returns its repository list with clone URLs to anonymous users. Gerrit grants Anonymous Users read access to refs/heads/* in All-Projects by default, so every repository's source code is browsable without logging in.
+    Public open-source Gerrit hosts expose this on purpose; on an internal code review server it is a source code leak.
+  impact: |
+    Anonymous users can enumerate repositories and read their source code, history and descriptions.
+  remediation: |
+    Remove the Read permission for Anonymous Users (and Registered Users where appropriate) on refs/* and refs/heads/* in All-Projects, or restrict network access to the Gerrit/Gitiles server.
+  reference:
+    - https://github.com/GerritCodeReview/gitiles/blob/master/java/com/google/gitiles/HostIndexServlet.java
+    - https://github.com/GerritCodeReview/gitiles/blob/master/Documentation/api-reference.md
+    - https://gerrit-review.googlesource.com/Documentation/access-control.html
+  metadata:
+    max-request: 2
+    vendor: google
+    product: gitiles
+    shodan-query: http.html:"Footer-poweredBy"
+    fofa-query: body="gerrit.googlesource.com/gitiles/"
+  tags: misconfig,unauth,exposure,google,gitiles,gerrit,git
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/plugins/gitiles/?format=JSON"
+      - "{{BaseURL}}/?format=JSON"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "^\\)\\]\\}'\\s*\\{"
+          - '"clone_url":\s*"'
+          - '"name":\s*"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+    extractors:
+      - type: regex
+        name: repository
+        part: body
+        group: 1
+        regex:
+          - '"name":\s*"([^"]+)"'

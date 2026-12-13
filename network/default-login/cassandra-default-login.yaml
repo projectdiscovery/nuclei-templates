@@ -1,0 +1,45 @@
+id: cassandra-default-login
+
+info:
+  name: Apache Cassandra - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Apache Cassandra with PasswordAuthenticator enabled accepts the default superuser cassandra/cassandra, which Cassandra creates when password authentication is first switched on. The superuser can read and change every keyspace, table and role. The check sends a CQL protocol v4 STARTUP, and only when the server asks for authentication, one SASL PLAIN AUTH_RESPONSE with the default pair; it sends no query.
+  remediation: |
+    Create a new superuser role with a strong password, log in with it, and then disable or drop the default cassandra role (ALTER ROLE cassandra WITH SUPERUSER = false AND LOGIN = false).
+  reference:
+    - https://cassandra.apache.org/doc/latest/cassandra/managing/operating/security.html
+    - https://github.com/apache/cassandra/blob/trunk/doc/native_protocol_v4.spec
+  classification:
+    cpe: cpe:2.3:a:apache:cassandra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: cassandra
+    shodan-query: product:"Cassandra"
+  tags: network,cassandra,apache,default-login,tcp,cql
+
+tcp:
+  - inputs:
+      - data: "0400000001000000160001000b43514c5f56455253494f4e0005332e302e30"
+        type: hex
+        read: 1024
+        name: startup
+      - data: "040000000f00000018000000140063617373616e6472610063617373616e647261"
+        type: hex
+        read: 1024
+        name: auth
+
+    host:
+      - "{{Hostname}}"
+    port: 9042
+    read-size: 1024
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'starts_with(hex_encode(startup), "8400000003")'
+          - 'contains(startup, "Authenticator")'
+          - 'starts_with(hex_encode(auth), "8400000010")'
+        condition: and

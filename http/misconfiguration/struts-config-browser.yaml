@@ -1,0 +1,52 @@
+id: struts-config-browser
+
+info:
+  name: Apache Struts 2 Config Browser Plugin - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Apache Struts 2 Config Browser plugin (struts2-config-browser-plugin) is reachable without authentication. It is a development aid that lists every namespace, action, action class, result and interceptor, all Struts constants (devMode, OGNL settings), beans and jars of the application.
+  impact: |
+    An unauthenticated attacker gets a complete map of the application's Struts actions and framework settings, which makes OGNL injection and other Struts attacks much easier to aim.
+  remediation: |
+    Remove struts2-config-browser-plugin from production builds, or restrict the /config-browser namespace to administrators.
+  reference:
+    - https://struts.apache.org/plugins/config-browser/
+    - https://github.com/apache/struts/tree/main/plugins/config-browser/src/main/resources/config-browser
+    - https://www.invicti.com/web-application-vulnerabilities/struts-2-config-browser-plugin-enabled
+  classification:
+    cpe: cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: struts
+  tags: misconfig,exposure,unauth,apache,struts,config-browser
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config-browser/actionNames.action"
+      - "{{BaseURL}}/config-browser/actionNames"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Struts Configuration Browser >"
+          - "config-browser/showConstants"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: namespace
+        part: body
+        group: 1
+        regex:
+          - 'actionNames\.action\?namespace=[^"]*">\s*([^<]+?)\s*</a>'

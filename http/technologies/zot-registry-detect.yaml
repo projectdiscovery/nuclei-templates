@@ -1,0 +1,64 @@
+id: zot-registry-detect
+
+info:
+  name: zot OCI Registry - Detect
+  author: pdneo
+  severity: info
+  description: |
+    zot OCI-native container image registry was detected through its management extension endpoint, web UI or OCI extension discovery document.
+    The /v2/_zot/ext/mgmt endpoint stays public when authentication is enabled and exposes the release tag.
+  reference:
+    - https://zotregistry.dev/
+    - https://github.com/project-zot/zot/blob/main/pkg/extensions/_zot.md
+    - https://github.com/project-zot/zot
+  classification:
+    cpe: cpe:2.3:a:zotregistry:zot:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: zotregistry
+    product: zot
+    shodan-query: http.title:"zot OCI-native Container Image Registry"
+    fofa-query: title="zot OCI-native Container Image Registry"
+  tags: tech,zotregistry,zot,registry,oci,docker,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v2/_zot/ext/mgmt"
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/v2/_oci/ext/discover"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: mgmt-extension
+        part: body
+        words:
+          - '"distSpecVersion"'
+          - '"releaseTag"'
+          - '"binaryType"'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>zot OCI-native Container Image Registry</title>"
+
+      - type: word
+        name: extension-discovery
+        part: body
+        words:
+          - '"name":"_zot"'
+          - '"zot registry extensions"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"releaseTag"\s*:\s*"v?([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

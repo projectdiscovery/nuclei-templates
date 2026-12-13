@@ -1,0 +1,61 @@
+id: seldon-mlserver-unauth
+
+info:
+  name: Seldon MLServer - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Seldon MLServer lists its model repository to an anonymous client. MLServer has no authentication of its own. The template confirms MLServer through GET /v2, then reads the repository index with POST /v2/repository/index, a read-only listing call of the Open Inference Protocol model repository extension.
+  impact: |
+    Anyone who can reach the REST port can enumerate the served models and versions, read their metadata, run inference on them at the owner's compute cost, and load or unload models through the unauthenticated repository extension.
+  remediation: |
+    Do not expose the MLServer HTTP (8080) and gRPC (8081) ports. Put the server behind an authenticating gateway or service mesh policy, as Seldon Core and KServe deployments do.
+  reference:
+    - https://mlserver.readthedocs.io/en/latest/
+    - https://github.com/SeldonIO/MLServer/blob/master/mlserver/rest/app.py
+    - https://github.com/kserve/kserve/blob/master/docs/predict-api/v2/required_api.md
+  metadata:
+    max-request: 2
+    vendor: seldon
+    product: mlserver
+    shodan-query: 'http.title:"MLServer API Docs"'
+  tags: misconfig,unauth,seldon,mlserver,ai,ml,exposure
+
+http:
+  - raw:
+      - |
+        GET /v2 HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+      - |
+        POST /v2/repository/index HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {}
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^\\s*\\{\\s*\"name\"\\s*:\\s*\"mlserver\"\\s*,\\s*\"version\"\\s*:", body_1)'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\[\\s*\\{\\s*\"name\"\\s*:\\s*\"[^\"]+\"\\s*,\\s*\"version\"\\s*:[^\\]]*\"state\"\\s*:", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: model
+        group: 1
+        regex:
+          - '\{"name"\s*:\s*"([^"]+)"\s*,\s*"version"'
+
+      - type: regex
+        part: body_1
+        name: version
+        group: 1
+        regex:
+          - '"name"\s*:\s*"mlserver"\s*,\s*"version"\s*:\s*"([0-9][^"]*)"'

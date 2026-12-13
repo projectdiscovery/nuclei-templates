@@ -1,0 +1,40 @@
+id: openfga-unauth
+
+info:
+  name: OpenFGA - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    OpenFGA authorization server HTTP API is reachable without authentication. OpenFGA's default configuration binds the HTTP API on 0.0.0.0:8080 with authentication method "none", so anyone who reaches it can list stores, read and write authorization models and relationship tuples, and run permission checks.
+    The template lists stores filtered by a random store name, so the read-only request returns an empty list and no store data.
+  impact: |
+    Attackers can read the authorization data of every application that uses this server and write relationship tuples that grant themselves any permission.
+  remediation: |
+    Enable authentication with --authn-method=preshared (and --authn-preshared-keys) or --authn-method=oidc, and keep the HTTP (8080) and gRPC (8081) APIs on an internal network.
+  reference:
+    - https://github.com/openfga/openfga/blob/v1.23.0/pkg/server/config/config.go
+    - https://openfga.dev/docs/getting-started/setup-openfga/configure-openfga
+    - https://openfga.dev/docs/best-practices/running-in-production
+  classification:
+    cpe: cpe:2.3:a:openfga:openfga:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: openfga
+    product: openfga
+    shodan-query: '"continuation_token" "stores"'
+    fofa-query: body="continuation_token" && body="stores"
+  tags: misconfig,unauth,exposure,openfga,authorization,fga
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/stores?page_size=1&name=nuclei-{{randstr}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\s*\\{\"stores\":\\[", body)'
+          - 'contains(body, "\"continuation_token\":\"")'
+        condition: and

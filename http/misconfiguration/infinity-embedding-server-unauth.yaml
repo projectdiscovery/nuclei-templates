@@ -1,0 +1,50 @@
+id: infinity-embedding-server-unauth
+
+info:
+  name: Infinity Embedding Inference Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Infinity embedding server lists its served models at GET /models without credentials, which means it runs without --api-key (the default). Its embeddings, rerank and classify endpoints are then open to anyone.
+  impact: |
+    Anyone who can reach the port can enumerate the served embedding, reranking and CLIP models and use them at the owner's compute cost. Image and audio embedding endpoints also fetch caller-supplied URLs.
+  remediation: |
+    Start Infinity with --api-key (or INFINITY_API_KEY), bind it to an internal interface, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/michaelfeil/infinity
+    - https://michaelfeil.github.io/infinity/
+    - https://github.com/michaelfeil/infinity/blob/main/libs/infinity_emb/infinity_emb/infinity_server.py
+  metadata:
+    max-request: 2
+    vendor: michaelfeil
+    product: infinity
+    shodan-query: 'http.title:"Infinity - Embedding Inference Server"'
+  tags: misconfig,unauth,michaelfeil,infinity,embedding,ai,ml,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/models"
+      - "{{BaseURL}}/v1/models"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"owned_by":"infinity"'
+          - '"stats":{"queue_fraction":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: model
+        group: 1
+        regex:
+          - '\{"id":"([^"]+)","stats":\{"queue_fraction"'

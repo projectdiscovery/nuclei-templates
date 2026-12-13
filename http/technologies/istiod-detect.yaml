@@ -1,0 +1,54 @@
+id: istiod-detect
+
+info:
+  name: Istio istiod Control Plane - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Istio control plane (istiod / Pilot) was detected through its monitoring port, which serves the istio_build metric for the pilot component and the Pilot Debug Console index without authentication.
+    The monitoring and debug server listens on 15014 (debug also on 8080 inside the pod).
+  reference:
+    - https://istio.io/latest/docs/ops/deployment/application-requirements/#ports-used-by-istio
+    - https://github.com/istio/istio/blob/master/pilot/pkg/xds/debug.go
+    - https://github.com/istio/istio/blob/master/pilot/pkg/bootstrap/monitoring.go
+  classification:
+    cpe: cpe:2.3:a:istio:istio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: istio
+    product: istio
+    shodan-query: http.title:"Pilot Debug Console"
+    fofa-query: title="Pilot Debug Console"
+  tags: tech,istio,istiod,pilot,service-mesh,kubernetes,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/debug"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: metrics
+        part: body
+        regex:
+          - '(?m)^istio_build\{component="pilot",tag="[^"]+"\} 1'
+
+      - type: word
+        name: debug-console
+        part: body
+        words:
+          - "<title>Pilot Debug Console</title>"
+          - "Status and debug interface for ADS"
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'istio_build\{component="pilot",tag="([^"]+)"\}'

@@ -1,0 +1,53 @@
+id: supervisord-panel
+
+info:
+  name: Supervisor (supervisord) Web Interface - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Supervisor (supervisord) inet_http_server web interface / XML-RPC endpoint was detected.
+    The web UI and XML-RPC API listen on TCP 9001 by default; when HTTP authentication is configured only the Medusa 401 response is visible.
+  reference:
+    - http://supervisord.org/configuration.html#inet-http-server-section-settings
+    - https://github.com/Supervisor/supervisor/blob/main/supervisor/ui/status.html
+    - https://github.com/Supervisor/supervisor/blob/main/supervisor/medusa/http_server.py
+  classification:
+    cpe: cpe:2.3:a:supervisord:supervisor:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: supervisord
+    product: supervisor
+    shodan-query: http.title:"Supervisor Status"
+    fofa-query: title="supervisor status"
+  tags: panel,supervisord,supervisor,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: status-page
+        part: body
+        words:
+          - "<title>Supervisor Status</title>"
+          - "supervisor.css"
+        condition: and
+
+      - type: dsl
+        name: auth-required
+        dsl:
+          - "status_code == 401"
+          - "regex('(?mi)^Server: Medusa/[0-9.]+', header)"
+          - "regex('(?mi)^WWW-Authenticate: Basic realm=.default.', header)"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<a href="http://supervisord\.org">Supervisor</a>\s*<span>([0-9][0-9a-z.]*)</span>'

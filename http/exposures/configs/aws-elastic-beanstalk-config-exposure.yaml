@@ -1,0 +1,67 @@
+id: aws-elastic-beanstalk-config-exposure
+
+info:
+  name: AWS Elastic Beanstalk Configuration Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    AWS Elastic Beanstalk project configuration is served from the web root: .ebextensions/*.config files (option_settings with environment properties, container_commands, files written to the instance, sometimes an inline TLS private key) or the EB CLI .elasticbeanstalk/config.yml (application, environment, region, platform and EC2 key pair names). On the PHP platform the application root is the document root, so a committed .ebextensions directory is deployed next to index.php.
+  remediation: |
+    Deny access to .ebextensions/, .platform/ and .elasticbeanstalk/ in the web server configuration or point the document root at a public sub-directory, keep secrets out of option_settings (use Secrets Manager or SSM Parameter Store), and rotate any credential or private key the files contained.
+  reference:
+    - https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/ebextensions.html
+    - https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/ebextensions-optionsettings.html
+    - https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/https-singleinstance-php.html
+    - https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/eb-cli3-configuration.html
+    - https://github.com/awsdocs/elastic-beanstalk-samples
+  metadata:
+    max-request: 16
+    vendor: amazon
+    product: elastic_beanstalk
+  tags: exposure,config,aws,amazon,elasticbeanstalk,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.elasticbeanstalk/config.yml"
+      - "{{BaseURL}}/.ebextensions/"
+      - "{{BaseURL}}/.ebextensions/01_setup.config"
+      - "{{BaseURL}}/.ebextensions/setup.config"
+      - "{{BaseURL}}/.ebextensions/01_files.config"
+      - "{{BaseURL}}/.ebextensions/files.config"
+      - "{{BaseURL}}/.ebextensions/app.config"
+      - "{{BaseURL}}/.ebextensions/env.config"
+      - "{{BaseURL}}/.ebextensions/environment.config"
+      - "{{BaseURL}}/.ebextensions/options.config"
+      - "{{BaseURL}}/.ebextensions/django.config"
+      - "{{BaseURL}}/.ebextensions/python.config"
+      - "{{BaseURL}}/.ebextensions/nginx.config"
+      - "{{BaseURL}}/.ebextensions/proxy.config"
+      - "{{BaseURL}}/.ebextensions/https-instance.config"
+      - "{{BaseURL}}/.ebextensions/https-instance-single.config"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # EB CLI .elasticbeanstalk/config.yml (written by ebcli fileoperations.create_config_file)
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^global:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+application_name:[ \\t]*\\S", body) && regex("(?m)^[ \\t]+(default_region|default_platform|workspace_type|platform_name):", body)'
+          # .ebextensions: option_settings with an EB / AWS namespace
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^option_settings:", body) && regex("(?m)^[ \\t]+(-[ \\t]+)?(namespace:[ \\t]*)?[\"\\x27]?aws:(elasticbeanstalk|autoscaling|elb|elbv2|ec2|rds|cloudformation)[a-z0-9:-]*", body)'
+          # .ebextensions: container_commands
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^container_commands:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+command:[ \\t]*\\S", body)'
+          # .ebextensions: files written to the instance
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^files:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+[\"\\x27]?/[^\\s\"\\x27:]+[\"\\x27]?[ \\t]*:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+(content|source):", body)'
+          # .ebextensions: packages
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^packages:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+(yum|rpm|rubygems|python|msi):[ \\t]*\\r?$", body)'
+          # .ebextensions: Resources that reference the environment's AWSEB* resources
+          - '!regex("^\\s*<", body) && !regex("(?i)<(!doctype\\s+html|html[\\s>])", body) && regex("(?m)^Resources:[ \\t]*\\r?$", body) && regex("AWSEB[A-Za-z0-9]+", body)'
+          # directory listing of .ebextensions/ (nginx autoindex, Apache mod_autoindex)
+          - 'regex("(?i)<title>Index of /\\.ebextensions/?</title>", body) && regex("href=\"[^\"/]+\\.config\"", body)'
+        condition: or
+
+      - type: status
+        status:
+          - 200

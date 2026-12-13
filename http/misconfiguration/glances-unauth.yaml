@@ -1,0 +1,59 @@
+id: glances-unauth
+
+info:
+  name: Glances - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Glances web server (glances -w) runs without --password, which is the default, so its REST API answers anonymously. The template reads the top process from /api/4/processlist/top/1 (Glances 4.x) or /api/5/processlist/top/1 (Glances 5.x), or the process list from /api/3/processlist (Glances 3.x), which include full command lines, user names and resource usage of the host's processes.
+  impact: |
+    Remote attackers can read process command lines (which often contain passwords, tokens and API keys), host details, network, filesystem and container information of the monitored host.
+  remediation: |
+    Start the web server with --password (and a user name), bind it to localhost or a management network, and restrict access to port 61208.
+  reference:
+    - https://github.com/nicolargo/glances/security/advisories/GHSA-wvxv-4j8q-4wjq
+    - https://glances.readthedocs.io/en/latest/quickstart.html
+    - https://glances.readthedocs.io/en/latest/api/restful.html
+  classification:
+    cpe: cpe:2.3:a:nicolargo:glances:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: nicolargo
+    product: glances
+    shodan-query: http.title:"Glances"
+    fofa-query: title="Glances"
+  tags: misconfig,unauth,exposure,nicolargo,glances,monitoring
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/4/processlist/top/1"
+      - "{{BaseURL}}/api/5/processlist/top/1"
+      - "{{BaseURL}}/api/3/processlist"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"cmdline"'
+          - '"memory_info"'
+          - '"cpu_times"'
+          - '"pid"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200

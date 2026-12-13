@@ -1,0 +1,57 @@
+id: gatsby-develop-exposure
+
+info:
+  name: Gatsby Development Server - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    A Gatsby site is served by the development server (gatsby develop) instead of a production build. The dev-only 404 page data (/page-data/dev-404-page/page-data.json) answered, or the request returned the development HTML shell that gatsby develop serves for unknown paths.
+    gatsby develop listens on port 8000 by default, lists every site page and function in its development 404 page, and exposes the site's GraphQL data layer (site metadata, file nodes with absolute paths, data from source plugins) through GraphiQL.
+  impact: |
+    Disclosure of unpublished pages, the full GraphQL data layer and internal file paths, plus unminified development bundles.
+  remediation: |
+    Deploy the output of gatsby build (public/) behind a web server or use gatsby serve only for local previews; never expose gatsby develop -H 0.0.0.0 to untrusted networks.
+  reference:
+    - https://www.gatsbyjs.com/docs/reference/gatsby-cli/#develop
+    - https://www.gatsbyjs.com/docs/how-to/querying-data/running-queries-with-graphiql/
+    - https://github.com/gatsbyjs/gatsby/blob/master/packages/gatsby/cache-dir/develop-static-entry.js
+  classification:
+    cpe: cpe:2.3:a:gatsbyjs:gatsby:*:*:*:*:*:node.js:*:*
+  metadata:
+    max-request: 1
+    vendor: gatsbyjs
+    product: gatsby
+    shodan-query: http.html:"environment=development" http.html:"___gatsby"
+  tags: misconfig,exposure,debug,devserver,gatsby,gatsbyjs,graphql,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/page-data/dev-404-page/page-data.json"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dev-404-page-data
+        part: body
+        words:
+          - '"componentChunkName":"component---cache-dev-404-page-js"'
+          - '"allSitePage":{"nodes":['
+        condition: and
+
+      - type: word
+        name: develop-html
+        part: body
+        words:
+          - '<meta name="note" content="environment=development"/>'
+          - '<div id="___gatsby"></div>'
+          - '<script src="/socket.io/socket.io.js"></script>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: pages
+        part: body
+        group: 1
+        regex:
+          - '\{"path":"(/[^"]*)"\}'

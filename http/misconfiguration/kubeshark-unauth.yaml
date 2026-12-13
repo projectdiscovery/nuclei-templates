@@ -1,0 +1,50 @@
+id: kubeshark-unauth
+
+info:
+  name: Kubeshark - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Kubeshark hub API is reachable without authentication. Authentication (`tap.auth.enabled`) is off by default, so anyone who reaches the dashboard can browse cluster-wide L4 and L7 traffic captured by Kubeshark, including request headers, tokens and payloads, and control capture, snapshots and scripts. The template reads the hub's MCP tool catalogue through the front end's /api proxy, a read-only endpoint that the hub only serves to authenticated sessions when authentication is enabled.
+  impact: |
+    An unauthenticated attacker can read live and recorded API traffic between the cluster's workloads, including credentials and personal data carried in it.
+  remediation: |
+    Enable authentication (`tap.auth.enabled: true` with SAML or OIDC), or keep the dashboard reachable only through `kubeshark proxy` or kubectl port-forward and do not expose it through an Ingress or public Service.
+  reference:
+    - https://docs.kubeshark.com/en/security
+    - https://github.com/kubeshark/kubeshark/blob/master/helm-chart/values.yaml
+    - https://github.com/kubeshark/kubeshark/blob/master/cmd/mcpRunner.go
+  metadata:
+    max-request: 2
+    vendor: kubeshark
+    product: kubeshark
+    shodan-query: http.title:"Kubeshark"
+    fofa-query: title="Kubeshark"
+  tags: kubeshark,kubernetes,network,monitoring,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/mcp"
+      - "{{BaseURL}}/mcp"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"name":"Kubeshark MCP Server"'
+          - '"tools":['
+          - '"name":"list_workloads"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200

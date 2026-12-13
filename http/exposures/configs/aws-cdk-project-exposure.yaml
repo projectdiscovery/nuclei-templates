@@ -1,0 +1,61 @@
+id: aws-cdk-project-exposure
+
+info:
+  name: AWS CDK Project Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    AWS CDK project files are served from the web root: cdk.json (app command and feature flags), cdk.context.json (cached context lookups keyed by AWS account id: VPC, subnet, AMI, hosted zone and availability-zone data) or the cdk.out cloud assembly (manifest.json with account, region, bootstrap role ARNs and asset buckets; tree.json with the construct tree).
+  remediation: |
+    Deploy only the site's build output, not the CDK project, or deny cdk.json, cdk.context.json and cdk.out/ in the web server configuration.
+  reference:
+    - https://docs.aws.amazon.com/cdk/v2/guide/context.html
+    - https://docs.aws.amazon.com/cdk/v2/guide/projects.html
+    - https://github.com/aws/aws-cdk-cli
+  metadata:
+    max-request: 4
+    vendor: amazon
+    product: aws_cdk
+  tags: exposure,config,aws,amazon,cdk,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cdk.json"
+      - "{{BaseURL}}/cdk.context.json"
+      - "{{BaseURL}}/cdk.out/manifest.json"
+      - "{{BaseURL}}/cdk.out/tree.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # cdk.json
+          - 'regex("\"app\"\\s*:\\s*\"[^\"]+\"", body) && (contains(body, "\"@aws-cdk") || contains(body, "\"aws-cdk:") || (contains(body, "\"watch\"") && contains(body, "cdk*.json")))'
+          # cdk.context.json: "<provider>:account=<12 digits>:..." keys
+          - 'regex("\"[a-z-]+:account=[0-9]{12}:", body)'
+          # cdk.out/manifest.json
+          - 'regex("\"artifacts\"\\s*:\\s*\\{", body) && regex("\"type\"\\s*:\\s*\"(aws:cloudformation:stack|cdk:asset-manifest|cdk:tree)\"", body)'
+          # cdk.out/tree.json
+          - 'regex("\"version\"\\s*:\\s*\"tree-0\\.1\"", body) && regex("\"tree\"\\s*:\\s*\\{", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '(?:account=|aws://)([0-9]{12})'

@@ -1,0 +1,66 @@
+id: rasa-unauth
+
+info:
+  name: Rasa - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Rasa HTTP API (rasa run --enable-api) is reachable without an auth token or JWT. Rasa enables no authentication by default. The template reads the read-only /status endpoint. It returns the loaded model file and id, or a 409 'No agent loaded' when no model is loaded; both answers mean the auth check passed.
+    The same unauthenticated API reads and rewrites conversation trackers (chat history), trains models, and replaces or unloads the running model.
+  impact: |
+    An unauthenticated attacker can read users' conversation history, inject events, train and replace the assistant's model, and change the bot's behaviour.
+  remediation: |
+    Start Rasa with --auth-token or --jwt-secret when the HTTP API is enabled, do not use --enable-api on internet-facing servers unless needed, and restrict access to the API with a reverse proxy or firewall.
+  reference:
+    - https://rasa.com/docs/rasa/http-api/#security-considerations
+    - https://github.com/RasaHQ/rasa/blob/3.6.x/rasa/server.py
+  classification:
+    cpe: cpe:2.3:a:rasa:rasa:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: rasa
+    product: rasa
+    shodan-query: 'html:"Hello from Rasa"'
+  tags: rasa,unauth,misconfig,exposure,ai,chatbot
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '^(?i)hello from rasa(?: core)?: [0-9]'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/status"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: model-loaded
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "\"model_file\":", "\"model_id\":", "\"num_active_training_jobs\":")'
+        condition: and
+
+      - type: dsl
+        name: no-model-loaded
+        dsl:
+          - 'status_code == 409'
+          - 'contains(body, "No agent loaded. To continue processing, a model of a trained agent needs to be loaded.")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: model_file
+        part: body
+        group: 1
+        regex:
+          - '"model_file":"([^"]+)"'

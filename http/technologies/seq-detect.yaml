@@ -1,0 +1,54 @@
+id: seq-detect
+
+info:
+  name: Datalust Seq - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Datalust Seq structured log server was detected through its HTTP API root or web UI. The API root answers without credentials even when authentication is enabled.
+    The datalust/seq container serves the UI and API on port 80 (commonly published as 5341).
+  reference:
+    - https://datalust.co/docs/using-the-http-api
+    - https://github.com/datalust/seq-api/blob/main/src/Seq.Api/Model/Root/RootEntity.cs
+  classification:
+    cpe: cpe:2.3:a:datalust:seq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: datalust
+    product: seq
+    shodan-query: http.title:"Seq"
+    fofa-query: title="Seq"
+  tags: tech,datalust,seq,logs,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api-root
+        dsl:
+          - 'regex("\"Product\"\\s*:\\s*\"Seq\\b", body)'
+          - 'contains_all(body, "\"Version\":", "\"Links\":", "Resources\":\"api/")'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Seq</title>"
+          - 'ng-app="seq-ui"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"Version"\s*:\s*"([0-9]+\.[0-9.]+)"'

@@ -1,0 +1,60 @@
+id: pingidm-detect
+
+info:
+  name: Ping Identity PingIDM / ForgeRock IDM (OpenIDM) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Ping Identity PingIDM (formerly ForgeRock Identity Management / OpenIDM) was detected through its anonymous REST health check or its admin UI.
+  reference:
+    - https://support.pingidentity.com/s/article/How-do-I-perform-an-anonymous-health-check-on-the-PingIDM-server
+    - https://docs.pingidentity.com/pingidm/8.1/rest-api-reference/endpoints/rest-info.html
+    - https://github.com/OpenIdentityPlatform/OpenIDM
+  classification:
+    cpe: cpe:2.3:a:pingidentity:pingidm:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: pingidentity
+    product: pingidm
+    shodan-query: http.html:"OpenIDM ready"
+  tags: tech,pingidentity,pingidm,forgerock,openidm,iam,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openidm/info/ping"
+      - "{{BaseURL}}/openidm/info/version"
+      - "{{BaseURL}}/admin/"
+
+    headers:
+      X-OpenIDM-Username: anonymous
+      X-OpenIDM-Password: anonymous
+      X-OpenIDM-NoSession: "true"
+
+    req-condition: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: health-check
+        dsl:
+          - 'status_code_3 > 0 && regex("\"shortDesc\"\\s*:\\s*\"OpenIDM ", body_1) && regex("\"state\"\\s*:\\s*\"[A-Z_]+\"", body_1)'
+
+      - type: dsl
+        name: admin-ui
+        dsl:
+          - 'status_code_3 > 0 && contains(body_3, "window.__openidm_context_path")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '"productVersion"\s*:\s*"([0-9][^"]*)"'
+
+      - type: regex
+        name: ui_version
+        part: body_3
+        group: 1
+        regex:
+          - 'urlArgs\s*:\s*"v=([0-9][0-9.]*)"'

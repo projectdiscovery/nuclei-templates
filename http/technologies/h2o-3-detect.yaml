@@ -1,0 +1,52 @@
+id: h2o-3-detect
+
+info:
+  name: H2O-3 - Detect
+  author: pdneo
+  severity: info
+  description: |
+    H2O-3 machine learning platform (H2O Flow web UI and REST API) was detected.
+    The service listens on TCP 54321 by default; clusters started with -hash_login, -ldap_login or similar answer 401 from the H2O RequestServer.
+  reference:
+    - https://github.com/h2oai/h2o-3/blob/master/h2o-core/src/main/java/water/server/ServletUtils.java
+    - https://github.com/h2oai/h2o-3/blob/master/h2o-core/src/main/java/water/api/RequestServer.java
+    - https://docs.h2o.ai/h2o/latest-stable/h2o-docs/security.html
+  classification:
+    cpe: cpe:2.3:a:h2o:h2o:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: h2o
+    product: h2o
+    shodan-query: "\"X-h2o-build-project-version\""
+    fofa-query: header="X-h2o-build-project-version" || title="H2O Flow"
+  tags: tech,h2o,h2o-3,ml,ai,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: h2o-headers
+        part: header
+        regex:
+          - '(?mi)^X-h2o-build-project-version: [0-9]'
+          - '(?mi)^X-h2o-cluster-id: [0-9]+'
+        condition: and
+
+      - type: dsl
+        name: auth-required
+        dsl:
+          - "status_code == 401"
+          - "contains(body, 'water.api.RequestServer')"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-h2o-build-project-version: ([0-9][0-9.]*)'

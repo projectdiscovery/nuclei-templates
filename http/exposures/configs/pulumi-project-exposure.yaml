@@ -1,0 +1,54 @@
+id: pulumi-project-exposure
+
+info:
+  name: Pulumi Project and Stack Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Pulumi project files are served from the web root: Pulumi.yaml (project name and runtime) or a stack settings file Pulumi.<stack>.yaml, whose config section holds per-environment values in plain text unless marked secret, plus the encryptionsalt / secretsprovider lines that reveal the secrets backend.
+  remediation: |
+    Deploy only the site's build output, not the Pulumi project, or deny Pulumi.*.yaml in the web server configuration. Store sensitive values with `pulumi config set --secret` or an ESC environment and rotate anything stored in plain text.
+  reference:
+    - https://www.pulumi.com/docs/iac/concepts/projects/project-file/
+    - https://www.pulumi.com/docs/iac/concepts/projects/stack-settings-file/
+    - https://www.pulumi.com/docs/iac/concepts/secrets/
+  metadata:
+    max-request: 8
+    vendor: pulumi
+    product: pulumi
+  tags: exposure,config,pulumi,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Pulumi.yaml"
+      - "{{BaseURL}}/Pulumi.dev.yaml"
+      - "{{BaseURL}}/Pulumi.prod.yaml"
+      - "{{BaseURL}}/Pulumi.production.yaml"
+      - "{{BaseURL}}/Pulumi.staging.yaml"
+      - "{{BaseURL}}/infra/Pulumi.yaml"
+      - "{{BaseURL}}/infra/Pulumi.dev.yaml"
+      - "{{BaseURL}}/infra/Pulumi.prod.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # Pulumi.yaml: name + runtime (string or object form)
+          - 'regex("(?m)^name:[ \\t]*\\S", body) && (regex("(?m)^runtime:[ \\t]*[\"\\x27]?(nodejs|python|go|dotnet|java|yaml)[\"\\x27]?[ \\t]*\\r?$", body) || (regex("(?m)^runtime:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+name:[ \\t]*[\"\\x27]?(nodejs|python|go|dotnet|java|yaml)[\"\\x27]?[ \\t]*\\r?$", body)))'
+          # Pulumi.<stack>.yaml: config with namespaced keys, or the secrets-provider header
+          - 'regex("(?m)^config:[ \\t]*\\r?$", body) && (regex("(?m)^[ \\t]+[A-Za-z0-9_-]+:[A-Za-z0-9_.-]+:", body) || regex("(?m)^(encryptionsalt:[ \\t]*v1:|secretsprovider:|encryptedkey:)", body))'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

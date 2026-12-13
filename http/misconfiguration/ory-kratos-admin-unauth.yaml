@@ -1,0 +1,47 @@
+id: ory-kratos-admin-unauth
+
+info:
+  name: Ory Kratos Admin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Ory Kratos admin API is reachable without authentication. The open-source Kratos admin API (port 4434 by default) has no authentication of its own; anyone who reaches it can list, create, change or delete identities, read their credentials metadata, and create recovery links or sessions for any user.
+    The template lists identities filtered by a random credentials identifier, so the read-only request returns an empty list and no identity data.
+  impact: |
+    Attackers can take over any account managed by this Kratos instance and read or change the whole user base.
+  remediation: |
+    Do not expose the Kratos admin port (4434) or the /admin path to untrusted networks. Bind it to an internal interface and put any remote access behind an authenticating proxy or network policy.
+  reference:
+    - https://www.ory.com/docs/kratos/guides/production
+    - https://github.com/ory/kratos/issues/2553
+    - https://github.com/ory/kratos/blob/v1.3.1/identity/handler.go
+  classification:
+    cpe: cpe:2.3:a:ory:kratos:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ory
+    product: kratos
+    shodan-query: http.html:"No valid session credentials found in the request."
+    fofa-query: body="No valid session credentials found in the request."
+  tags: misconfig,unauth,exposure,ory,kratos,identity
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/identities?credentials_identifier=nuclei-{{randstr}}@example.invalid&page_size=1"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\]\s*$'
+
+      - type: regex
+        part: header
+        regex:
+          - '(?i)link:\s*<[^>]*/identities\?[^>]*page_token=(?:00000000-0000-0000-0000-000000000000|eyJvZmZzZXQi)'
+
+      - type: status
+        status:
+          - 200

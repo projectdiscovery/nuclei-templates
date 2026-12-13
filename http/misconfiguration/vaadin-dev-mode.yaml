@@ -1,0 +1,54 @@
+id: vaadin-dev-mode
+
+info:
+  name: Vaadin Development Mode - Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    A Vaadin Flow application is running in development mode (productionMode=false): its bootstrap page sets window.Vaadin.developmentMode and, with dev tools enabled, injects the vaadin-dev-tools element and its configuration.
+    In development mode Vaadin lists all available routes when navigation fails, shows exception details in the browser and publishes the framework, Java and Spring versions in the page.
+  impact: |
+    Attackers learn the application's views and routes, exception details and the exact framework versions, and a development build runs without the production hardening.
+  remediation: |
+    Build and run the application in production mode (vaadin.productionMode=true / the production Maven profile) and do not ship the vaadin-dev dependency.
+  reference:
+    - https://vaadin.com/docs/latest/flow/production
+    - https://github.com/vaadin/flow/blob/main/flow-server/src/main/java/com/vaadin/flow/server/communication/IndexHtmlRequestHandler.java
+    - https://github.com/vaadin/flow/blob/main/flow-server/src/main/resources/com/vaadin/flow/router/RouteNotFoundError_dev.html
+  classification:
+    cpe: cpe:2.3:a:vaadin:vaadin:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: vaadin
+    product: vaadin
+    shodan-query: http.html:"window.Vaadin.developmentMode"
+  tags: misconfig,debug,devmode,vaadin,java,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: development-mode-flag
+        part: body
+        words:
+          - "window.Vaadin.developmentMode = true;"
+
+      - type: word
+        name: dev-tools
+        part: body
+        words:
+          - "window.Vaadin.devToolsConf = {"
+          - "<vaadin-dev-tools></vaadin-dev-tools>"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '\{"is":"(?:routing/server|flow/[A-Za-z-]+)","version":"([0-9]+\.[0-9]+\.[0-9]+)"\}'

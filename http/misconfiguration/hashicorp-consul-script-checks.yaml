@@ -1,0 +1,60 @@
+id: hashicorp-consul-script-checks
+
+info:
+  name: HashiCorp Consul - Remote Script Checks Enabled
+  author: pdneo
+  severity: critical
+  description: |
+    The HashiCorp Consul agent HTTP API is readable without a token and the agent runs with enable_script_checks = true, which lets checks registered through the HTTP API run shell commands (DebugConfig.EnableRemoteScriptChecks is true). With ACLs disabled (the default) or a permissive anonymous token, anyone who reaches port 8500 can register a service check whose script runs on the agent host.
+    The template reads GET /v1/agent/self only; it never registers a service or a check.
+  impact: |
+    Unauthenticated remote command execution on every Consul agent that accepts the registration, as the user running Consul.
+  remediation: |
+    Set enable_script_checks = false (use enable_local_script_checks = true if script checks defined in local configuration files are needed), enable ACLs with default_policy = "deny", and do not expose the Consul HTTP API to untrusted networks.
+  reference:
+    - https://www.hashicorp.com/blog/protecting-consul-from-rce-risk-in-specific-configurations
+    - https://developer.hashicorp.com/consul/docs/agent/config/config-files#enable_script_checks
+    - https://github.com/hashicorp/consul/blob/main/agent/config/runtime.go
+    - https://www.rapid7.com/db/modules/exploit/multi/misc/consul_service_exec/
+  classification:
+    cpe: cpe:2.3:a:hashicorp:consul:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hashicorp
+    product: consul
+    shodan-query:
+      - product:"Consul"
+      - http.title:"Consul by HashiCorp"
+    fofa-query: app="HashiCorp-Consul"
+  tags: hashicorp,consul,misconfig,unauth,exposure,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/agent/self"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"Config"\s*:\s*\{\s*"Datacenter"\s*:'
+          - '"DebugConfig"\s*:\s*\{'
+          - '"EnableRemoteScriptChecks"\s*:\s*true'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: version
+        part: body
+        json:
+          - '.Config.Version'

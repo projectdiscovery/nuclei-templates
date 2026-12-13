@@ -1,0 +1,46 @@
+id: sanic-debug-mode
+
+info:
+  name: Sanic Debug Mode Error Page - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Sanic application runs in debug mode: its HTML error page for a missing route contains the "Details for developers (Sanic debug mode only)" section with the traceback, source lines and request headers (Sanic 23.3 and later).
+  impact: |
+    Tracebacks reveal source code, file system paths and library versions that help attackers plan further attacks.
+  remediation: |
+    Run Sanic without debug mode in production (app.run(debug=False), no --debug or --dev CLI flags).
+  reference:
+    - https://sanic.dev/en/guide/running/development.html
+    - https://sanic.dev/en/guide/best-practices/exceptions.html
+    - https://github.com/sanic-org/sanic/blob/main/sanic/pages/error.py
+  metadata:
+    max-request: 1
+    vendor: sanic-org
+    product: sanic
+    shodan-query: http.html:"Sanic debug mode only"
+  tags: misconfig,debug,sanic,python,exposure,sanic-org
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Details for developers (Sanic debug mode only)"
+          - 'class="exception-wrapper"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: exception
+        part: body
+        group: 1
+        regex:
+          - '<h2>Exception in ([^<]{1,120}):</h2>'

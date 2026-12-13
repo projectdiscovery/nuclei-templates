@@ -1,0 +1,62 @@
+id: springboot-error-stacktrace
+
+info:
+  name: Spring Boot Error Page - Stack Trace Disclosure
+  author: pdneo
+  severity: low
+  description: |
+    Spring Boot returned a Java stack trace in its default error response (the Whitelabel Error Page or the JSON error body), because include-stacktrace is set to always or to on_param (trace shown when the request carries ?trace=true), or because DevTools property defaults are active.
+    The trace discloses the exception message, internal class and package names, the servlet container and the filter chain of the application.
+  impact: |
+    Stack traces reveal application internals, libraries and their versions, which helps attackers target further attacks.
+  remediation: |
+    Leave server.error.include-stacktrace (Spring Boot 4: spring.web.error.include-stacktrace) at its default "never" in production, and do not ship spring-boot-devtools in production builds.
+  reference:
+    - https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.error-handling
+    - https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+    - https://github.com/spring-projects/spring-boot/blob/main/module/spring-boot-webmvc/src/main/java/org/springframework/boot/webmvc/autoconfigure/error/ErrorMvcAutoConfiguration.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_boot:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vmware
+    product: spring_boot
+    shodan-query: html:"Whitelabel Error Page"
+    fofa-query: body="Whitelabel Error Page" && body="white-space:pre-wrap"
+  tags: misconfig,debug,springboot,spring,java,exposure,stacktrace
+
+flow: http(1) || http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}?trace=true"
+
+    headers:
+      Accept: application/json
+
+    matchers:
+      - type: regex
+        name: json-error-trace
+        part: body
+        regex:
+          - '"timestamp":"[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+          - '"status":[1-5][0-9]{2},"error":"'
+          - '"trace":"[a-zA-Z0-9_.$]+(?:Exception|Error)\b[^"]{0,500}?\\n\\tat (?:org\.springframework|org\.apache|jakarta|javax|java|io\.undertow|org\.eclipse|reactor)\.'
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}?trace=true"
+
+    headers:
+      Accept: text/html
+
+    matchers:
+      - type: regex
+        name: whitelabel-trace
+        part: body
+        regex:
+          - '<h1>Whitelabel Error Page</h1>'
+          - "<div style='white-space:pre-wrap;'>[a-zA-Z0-9_.$]+(?:Exception|Error)\\b[^<]{0,500}?\\n\\tat (?:org\\.springframework|org\\.apache|jakarta|javax|java|io\\.undertow|org\\.eclipse|reactor)\\."
+        condition: and

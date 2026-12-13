@@ -1,0 +1,67 @@
+id: caucho-resin-detect
+
+info:
+  name: Caucho Resin - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Caucho Resin application server was detected through its "Server: Resin/<version>" header, its default home page or the version footer of its error pages, with the Resin version extracted.
+  reference:
+    - https://caucho.com/products/resin
+    - https://github.com/l2dy/resin-src-4.0.x/blob/main/modules/resin/src/com/caucho/server/cluster/ServletService.java
+    - https://github.com/l2dy/resin-src-4.0.x/blob/main/modules/resin/src/com/caucho/server/webapp/ErrorPageManager.java
+    - https://github.com/l2dy/resin-src-4.0.x/blob/main/webapps/ROOT/index.jsp
+    - https://github.com/rapid7/recog/blob/main/xml/http_servers.xml
+  classification:
+    cpe: cpe:2.3:a:caucho:resin:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: caucho
+    product: resin
+    shodan-query: "\"Server: Resin\""
+    fofa-query: server="Resin"
+  tags: tech,caucho,resin,java,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/{{randstr}}"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*Resin/[0-9][-.\w]*\s*$'
+
+      - type: word
+        name: default-page
+        part: body
+        words:
+          - '<title>Resin&#174; Default Home Page</title>'
+
+      # ErrorPageManager footer: <p /><hr />\n<small>\nResin/x.y.z
+      - type: regex
+        name: error-page
+        part: body
+        regex:
+          - '<hr />\s*<small>\s*Resin/[0-9][-.\w]*'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*Resin/([0-9][-.\w]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<small>\s*Resin/([0-9][-.\w]*)'

@@ -1,0 +1,41 @@
+id: kubernetes-dashboard-skip-login
+
+info:
+  name: Kubernetes Dashboard - Skip Login Enabled
+  author: pdneo
+  severity: high
+  description: |
+    Kubernetes Dashboard (v1.x/v2.x) runs with --enable-skip-login, so its login page offers a Skip button and anyone who reaches it can use the dashboard with the dashboard's own service account, without a token or kubeconfig. The template reads the dashboard page and the GET /api/v1/login/skippable setting only.
+  impact: |
+    Anonymous users get every permission of the kubernetes-dashboard service account; with the common cluster-admin binding that is full cluster control (read secrets, deploy workloads).
+  remediation: |
+    Remove --enable-skip-login (and --enable-insecure-login) from the dashboard arguments, do not bind the dashboard service account to cluster-admin, and do not expose the dashboard outside the cluster (use kubectl proxy or port-forward). Upgrade to Dashboard v3, which has no skip-login mode.
+  reference:
+    - https://github.com/kubernetes/dashboard/blob/v2.7.0/docs/common/dashboard-arguments.md
+    - https://github.com/kubernetes/dashboard/blob/v2.7.0/src/app/backend/auth/handler.go
+    - https://github.com/kubernetes/dashboard/blob/v2.7.0/docs/user/access-control/README.md
+    - https://www.wired.com/story/cryptojacking-tesla-amazon-cloud/
+  classification:
+    cpe: cpe:2.3:a:kubernetes:dashboard:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: kubernetes
+    product: dashboard
+    shodan-query: http.title:"Kubernetes Dashboard"
+    fofa-query: title="Kubernetes Dashboard"
+  tags: kubernetes,k8s,dashboard,misconfig,unauth,exposure,devops
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/login/skippable"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Kubernetes Dashboard</title>") || contains(body_1, "<html ng-app=\"kubernetesDashboard\"")'
+          - 'status_code_2 == 200 && contains(to_lower(header_2), "application/json")'
+          - 'regex("^\\s*\\{\\s*\"skippable\"\\s*:\\s*true\\s*\\}\\s*$", body_2)'
+        condition: and

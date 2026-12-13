@@ -1,0 +1,93 @@
+id: cacti-default-login
+
+info:
+  name: Cacti - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Cacti accepted the default admin/admin credentials seeded by cacti.sql. Cacti forces a password change only after the first successful login, so installs that were set up from the CLI installer or a container image and never logged into keep the default. The template reads the CSRF token from the login page, logs in once, and confirms with one GET of index.php: a redirect to the forced password change page, or the console showing "Logged in as admin".
+  impact: |
+    An attacker gets the Cacti admin account, which exposes the monitored network inventory and SNMP credentials and unlocks Cacti's authenticated remote code execution bugs (for example package or template import).
+  remediation: |
+    Log in and change the admin password, or disable the admin account and use individual accounts.
+  reference:
+    - https://github.com/Cacti/cacti/blob/develop/cacti.sql
+    - https://github.com/Cacti/cacti/blob/develop/auth_login.php
+    - https://github.com/nmap/nmap/blob/master/nselib/data/http-default-accounts-fingerprints.lua
+  classification:
+    cpe: cpe:2.3:a:cacti:cacti:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: cacti
+    product: cacti
+    shodan-query:
+      - http.title:"Login to Cacti"
+      - http.favicon.hash:"-1797138069"
+    fofa-query:
+      - title="Login to Cacti"
+      - icon_hash="-1797138069"
+  tags: default-login,cacti
+
+variables:
+  username: admin
+  password: admin
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/cacti/"
+
+    stop-at-first-match: true
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'contains(body, "<title>Login to Cacti")'
+          - 'contains_all(body, "login_username", "csrfMagicToken")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: csrf_token
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - "var csrfMagicToken\\s*=\\s*['\"]([a-z0-9,:;]+)['\"]"
+
+      - type: regex
+        name: cacti_path
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - "src=['\"](/[^'\"]*?)include/(?:vendor/)?csrf/csrf-magic\\.js"
+
+  - raw:
+      - |
+        POST {{cacti_path}}index.php HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+
+        __csrf_magic={{url_encode(csrf_token)}}&action=login&login_username={{username}}&login_password={{password}}
+
+      - |
+        GET {{cacti_path}}index.php HTTP/1.1
+        Host: {{Hostname}}
+
+    cookie-reuse: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 302'
+          - 'regex("(?mi)^Location:\\s*\\S*(index|graph_view|auth_changepassword)\\.php", header_1)'
+          - '(status_code_2 == 302 && regex("(?mi)^Location:\\s*\\S*auth_changepassword\\.php", header_2)) || (status_code_2 == 200 && regex("Logged in as <span id=.user.[^>]*>admin</span>", body_2))'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

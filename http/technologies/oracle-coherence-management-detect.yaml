@@ -1,0 +1,53 @@
+id: oracle-coherence-management-detect
+
+info:
+  name: Oracle Coherence Management over REST - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Oracle Coherence Management over REST API was detected.
+    The management HTTP server listens on 30000 by default (Coherence CE image, Coherence Operator) and answers 401 with realm "Coherence REST" when basic authentication is enabled.
+  reference:
+    - https://github.com/oracle/coherence/blob/main/prj/coherence-docker/README.adoc
+    - https://github.com/oracle/coherence/blob/main/prj/coherence-management/src/main/java/com/tangosol/coherence/management/internal/ManagementRootResource.java
+    - https://docs.oracle.com/en/middleware/standalone/coherence/15.1.1/secure/securing-oracle-oracle-http-management-over-rest-server.html
+  classification:
+    cpe: cpe:2.3:a:oracle:coherence:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: oracle
+    product: coherence
+    shodan-query:
+      - '"Coherence REST"'
+      - '"clusterName" "licenseMode"'
+    fofa-query: header="Coherence REST"
+  tags: tech,oracle,coherence,management,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/management/coherence/cluster"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: management-api
+        part: body
+        words:
+          - '"clusterName":'
+          - '"licenseMode":'
+          - '"memberIds":'
+        condition: and
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401 && contains(header, "Basic realm=\"Coherence REST\"")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9]+(?:\.[0-9]+)+)"'

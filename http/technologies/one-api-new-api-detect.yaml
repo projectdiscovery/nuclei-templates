@@ -1,0 +1,57 @@
+id: one-api-new-api-detect
+
+info:
+  name: One API / New API LLM Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    One API (songquanpeng/one-api) or its fork New API (QuantumNous/new-api), self-hosted LLM API gateways that hold upstream provider keys, was detected through the unauthenticated /api/status endpoint.
+    Both listen on 3000 by default.
+  reference:
+    - https://github.com/QuantumNous/new-api
+    - https://github.com/songquanpeng/one-api
+    - https://github.com/songquanpeng/one-api/blob/8df4a2670b98266bd287c698243fff327d9748cf/controller/misc.go
+    - https://github.com/QuantumNous/new-api/blob/080997bf237508908ceac2f95b4721daa5c06b4e/controller/misc.go
+  classification:
+    cpe: cpe:2.3:a:newapi:new_api:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: newapi
+    product: new_api
+    shodan-query:
+      - http.title:"One API"
+      - http.title:"New API"
+    fofa-query: title="One API" || title="New API"
+  tags: tech,newapi,new_api,one-api,new-api,llm,ai-gateway,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/status"
+
+    headers:
+      Accept: application/json
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: new-api
+        dsl:
+          - 'regex("(?mi)^x-new-api-version:", header) || (contains_all(body, "\"quota_per_unit\":", "\"system_name\":") && contains_any(body, "\"linuxdo_oauth\":", "\"mj_notify_enabled\":") && (regex("(?mi)^x-oneapi-request-id:", header) || contains(body, "\"system_name\":\"New API\"")))'
+
+      - type: dsl
+        name: one-api
+        dsl:
+          - '!regex("(?mi)^x-new-api-version:", header)'
+          - '!contains_any(body, "\"linuxdo_oauth\":", "\"mj_notify_enabled\":")'
+          - 'contains_all(body, "\"quota_per_unit\":", "\"system_name\":", "\"top_up_link\":")'
+          - 'regex("(?mi)^x-oneapi-request-id:", header) || contains(body, "\"system_name\":\"One API\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"v?([0-9][^"]*)"'

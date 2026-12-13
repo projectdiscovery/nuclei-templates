@@ -1,0 +1,37 @@
+id: feast-unauth
+
+info:
+  name: Feast Feature Store UI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Feast feature store UI was found running with `auth: no_auth`. Its REST registry API under /api/v1 lists projects, feature views, entities and data sources, including source locations and on-demand transformation code, to anonymous users.
+  impact: |
+    Unauthenticated users can enumerate the feature store's projects, feature definitions, data source paths and transformation code, exposing internal data topology.
+  remediation: |
+    Configure `auth` in feature_store.yaml (oidc or kubernetes) so the registry API requires a token, and do not expose `feast ui` outside trusted networks.
+  reference:
+    - https://github.com/feast-dev/feast/blob/master/sdk/python/feast/ui_server.py
+    - https://docs.feast.dev/getting-started/components/authz_manager
+  metadata:
+    max-request: 2
+    vendor: feast
+    product: feast
+    shodan-query: http.title:"Feast Feature Store"
+  tags: feast,feature-store,ml,ai,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/projects"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Feast Feature Store</title>")'
+          - 'status_code_2 == 200'
+          - 'contains_all(body_2, "\"projects\":[", "\"spec\":{\"name\":", "\"pagination\":{")'
+          - 'contains(header_2, "application/json")'
+        condition: and

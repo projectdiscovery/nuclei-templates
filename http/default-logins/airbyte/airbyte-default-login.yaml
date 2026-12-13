@@ -1,0 +1,53 @@
+id: airbyte-default-login
+
+info:
+  name: Airbyte - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Airbyte Open Source deployed with docker-compose (the airbyte-proxy nginx front, releases from late 2022 until the switch to abctl) accepts the HTTP basic auth pair shipped in its .env file, airbyte/password. Behind it is the Airbyte web app and API, which hold working credentials for every connected source and destination (databases, warehouses, SaaS accounts).
+  remediation: |
+    Change BASIC_AUTH_USERNAME and BASIC_AUTH_PASSWORD in the .env file and restart the airbyte-proxy container, or move to a release with its own authentication, and do not expose Airbyte to the internet.
+  reference:
+    - https://github.com/airbytehq/airbyte-platform/blob/v0.50.33/.env
+    - https://github.com/airbytehq/airbyte-platform/blob/v0.50.33/airbyte-proxy/nginx-auth.conf.template
+    - https://github.com/airbytehq/airbyte-platform/blob/v0.50.33/airbyte-proxy/401.html
+    - https://docs.airbyte.com/operator-guides/security
+  metadata:
+    max-request: 2
+    vendor: airbyte
+    product: airbyte
+    shodan-query: http.title:"Airbyte"
+    fofa-query: title="Airbyte"
+  tags: default-login,airbyte
+
+http:
+  - raw:
+      - |
+        GET /api/v1/health HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html
+        Authorization: Basic {{base64('airbyte:password')}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 401'
+          - 'regex("(?i)www-authenticate: basic realm=\"Welcome to Airbyte\"", header_1)'
+          - 'status_code_2 == 200'
+          - 'contains_any(body_2, "<meta name=\"airbyte:version\"", "<title>Airbyte</title>")'
+          - '!contains(body_2, "Airbyte - Access Denied")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '<meta name="airbyte:version" content="([^"]+)"'

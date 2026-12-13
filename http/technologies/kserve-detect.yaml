@@ -1,0 +1,48 @@
+id: kserve-detect
+
+info:
+  name: KServe ModelServer - Detect
+  author: pdneo
+  severity: info
+  description: |
+    KServe Python ModelServer (the runtime behind the KServe sklearn, xgboost, lightgbm, pmml, huggingface and custom predictors) was detected through its Open Inference Protocol server metadata (GET /v2), which reports the server name "kserve" and its version, or through its "KServe ModelServer" OpenAPI document.
+  reference:
+    - https://kserve.github.io/website/
+    - https://github.com/kserve/kserve/blob/master/python/kserve/kserve/protocol/rest/server.py
+    - https://github.com/kserve/kserve/blob/master/python/kserve/kserve/protocol/dataplane.py
+  metadata:
+    max-request: 2
+    vendor: kserve
+    product: kserve
+    shodan-query: '"KServe ModelServer"'
+  tags: tech,kserve,kubeflow,ai,ml,inference,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v2"
+      - "{{BaseURL}}/openapi.json"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-metadata
+        part: body
+        regex:
+          - '^\s*\{\s*"name"\s*:\s*"kserve"\s*,\s*"version"\s*:\s*"[^"]+"\s*,\s*"extensions"\s*:'
+
+      - type: regex
+        name: openapi
+        part: body
+        regex:
+          - '"info"\s*:\s*\{\s*"title"\s*:\s*"KServe ModelServer"'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"name"\s*:\s*"kserve"\s*,\s*"version"\s*:\s*"([0-9][^"]*)"'
+          - '"title"\s*:\s*"KServe ModelServer"\s*,\s*"version"\s*:\s*"([0-9][^"]*)"'

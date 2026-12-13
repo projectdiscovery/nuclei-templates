@@ -1,0 +1,58 @@
+id: maildev-unauth
+
+info:
+  name: MailDev - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    MailDev web interface and API were reachable without authentication: the MailDev UI loaded and the captured e-mail list (/email in 1.x/2.x, /api/email in 3.x) was returned.
+    MailDev has no web authentication unless --web-user/--web-pass is set, so anyone can read every captured e-mail (password reset links, one-time codes, invitations), delete them, and relay them when outgoing mail is configured.
+  remediation: |
+    Set --web-user and --web-pass (MAILDEV_WEB_USER / MAILDEV_WEB_PASS), bind the web interface to localhost with --web-ip, and never expose port 1080 to untrusted networks.
+  reference:
+    - https://github.com/maildev/maildev
+    - https://github.com/maildev/maildev/blob/v2.2.1/lib/routes.js
+    - https://github.com/maildev/maildev/blob/v2.2.1/lib/auth.js
+  classification:
+    cpe: cpe:2.3:a:maildev:maildev:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: maildev
+    product: maildev
+    shodan-query: http.html:"mailDevApp"
+    fofa-query: body="mailDevApp"
+  tags: maildev,mail,smtp,devtools,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/email"
+      - "{{BaseURL}}/api/email"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    req-condition: true
+    stop-at-first-match: true
+    matchers:
+      - type: dsl
+        dsl:
+          - '(contains(body_1, "ng-app=\"mailDevApp\"") && contains(body_1, "<span class=\"brand-text\">MailDev</span>")) || (contains(body_1, "<title>MailDev</title>") && contains(body_1, "MailDev - SMTP Server + Web Interface"))'
+          - '(status_code_2 == 200 && contains(tolower(header_2), "application/json") && regex("^\\s*\\[\\s*(\\]|\\{)", body_2)) || (status_code_3 == 200 && contains(tolower(header_3), "application/json") && regex("^\\s*\\[\\s*(\\]|\\{)", body_3))'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: subject
+        part: body_2
+        group: 1
+        regex:
+          - '"subject"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: subject
+        part: body_3
+        group: 1
+        regex:
+          - '"subject"\s*:\s*"([^"]+)"'

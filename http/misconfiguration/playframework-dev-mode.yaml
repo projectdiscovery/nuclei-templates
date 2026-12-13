@@ -1,0 +1,52 @@
+id: playframework-dev-mode
+
+info:
+  name: Play Framework Dev Mode - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    A Play Framework application is running in development mode (sbt run) and is reachable remotely: unknown paths return the dev "Action Not Found" page that lists every route with its HTTP verb, path pattern and controller method.
+    In dev mode Play also renders exceptions and compilation errors on the play-error-page with source code and the stack trace.
+  impact: |
+    Attackers get the complete route table of the application, including internal and admin routes and controller names, plus source code and stack traces when a request fails.
+  remediation: |
+    Never expose "sbt run" to untrusted networks; deploy the packaged application (sbt stage / dist) which runs in production mode.
+  reference:
+    - https://www.playframework.com/documentation/3.0.x/PlayConsole
+    - https://github.com/playframework/playframework/blob/main/core/play/src/main/scala/views/defaultpages/devNotFound.scala.html
+    - https://github.com/playframework/playframework/blob/main/core/play/src/main/scala/views/defaultpages/devError.scala.html
+  classification:
+    cpe: cpe:2.3:a:playframework:play_framework:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: playframework
+    product: play_framework
+    shodan-query: html:"These routes have been tried, in this order"
+  tags: misconfig,debug,devmode,playframework,play,scala,java,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    headers:
+      Accept: text/html
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dev-not-found-routes
+        part: body
+        words:
+          - '<title>Action Not Found</title>'
+          - '<h1>Action Not Found</h1>'
+          - 'These routes have been tried, in this order:'
+        condition: and
+
+      - type: word
+        name: dev-error-page
+        part: body
+        words:
+          - '<body id="play-error-page">'
+          - '<p id="detail"'
+        condition: and

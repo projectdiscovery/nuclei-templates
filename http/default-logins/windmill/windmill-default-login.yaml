@@ -1,0 +1,59 @@
+id: windmill-default-login
+
+info:
+  name: Windmill - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Windmill seeds the superadmin admin@windmill.dev with the password changeme in its first database migration, and the account stays valid until the first-login setup replaces it. These credentials were accepted. A superadmin can read workspace secrets and resources, manage users and instance settings, and run arbitrary scripts on the workers.
+  reference:
+    - https://www.windmill.dev/docs/advanced/self_host
+    - https://github.com/windmill-labs/windmill/blob/v1.899.0/backend/migrations/20220123221903_first.up.sql
+    - https://github.com/windmill-labs/windmill/blob/v1.899.0/backend/migrations/20220508150023_changeme_passwords.up.sql
+    - https://github.com/windmill-labs/windmill/blob/v1.899.0/backend/windmill-api-users/src/users.rs
+  classification:
+    cpe: cpe:2.3:a:windmill:windmill:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: windmill
+    product: windmill
+    shodan-query: http.title:"Windmill"
+    fofa-query: title="Windmill"
+  tags: windmill,default-login
+
+variables:
+  username: admin@windmill.dev
+  password: changeme
+
+http:
+  - raw:
+      - |
+        POST /api/auth/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"email":"{{username}}","password":"{{password}}"}
+      - |
+        GET /api/users/whoami HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Bearer {{token}}
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'regex("\"email\"\\s*:\\s*\"admin@windmill\\.dev\"", body_2)'
+          - 'regex("\"super_admin\"\\s*:\\s*true", body_2)'
+          - 'contains(body_2, "\"login_type\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: token
+        part: body
+        internal: true
+        regex:
+          - '^[A-Za-z0-9]{32}$'

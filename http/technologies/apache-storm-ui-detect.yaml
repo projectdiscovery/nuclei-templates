@@ -1,0 +1,57 @@
+id: apache-storm-ui-detect
+
+info:
+  name: Apache Storm UI - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Storm UI was detected through its cluster summary REST API (which reports the Storm version) or its web page.
+    The UI listens on TCP 8080 by default (ui.port).
+  reference:
+    - https://storm.apache.org/releases/current/STORM-UI-REST-API.html
+    - https://github.com/apache/storm/blob/master/conf/defaults.yaml
+    - https://github.com/apache/storm/blob/master/storm-webapp/src/main/java/org/apache/storm/daemon/ui/UIHelpers.java
+  classification:
+    cpe: cpe:2.3:a:apache:storm:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: storm
+    shodan-query: http.title:"Storm UI"
+    fofa-query: title="Storm UI"
+  tags: tech,apache,storm,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/cluster/summary"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: cluster-summary-api
+        part: body
+        regex:
+          - '"stormVersion"\s*:\s*"'
+          - '"supervisors"\s*:'
+          - '"slotsTotal"\s*:'
+        condition: and
+
+      - type: word
+        name: ui
+        part: body
+        words:
+          - '<title>Storm UI</title>'
+          - 'id="cluster-summary"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"stormVersion"\s*:\s*"([^"]+)"'

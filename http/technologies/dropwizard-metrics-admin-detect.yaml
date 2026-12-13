@@ -1,0 +1,52 @@
+id: dropwizard-metrics-admin-detect
+
+info:
+  name: Dropwizard Metrics AdminServlet - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Dropwizard Metrics AdminServlet ("Operational Menu" with metrics, ping, threads and healthcheck links) was detected, including on Jetty error pages that name the servlet when the menu is protected.
+    Dropwizard serves it on the admin connector (8081) at / with the default server factory, or at /admin with the simple server factory.
+  reference:
+    - https://github.com/dropwizard/metrics/blob/release/4.2.x/metrics-servlets/src/main/java/com/codahale/metrics/servlets/AdminServlet.java
+    - https://github.com/dropwizard/dropwizard/blob/release/4.0.x/dropwizard-core/src/main/java/io/dropwizard/core/server/AbstractServerFactory.java
+    - https://github.com/dropwizard/dropwizard/blob/release/4.0.x/docs/source/manual/core.rst
+  metadata:
+    max-request: 2
+    vendor: dropwizard
+    product: metrics
+    shodan-query: http.html:"Operational Menu"
+    fofa-query: body="<h1>Operational Menu"
+  tags: tech,dropwizard,metrics,java,jetty,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/admin/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: operational-menu
+        part: body
+        words:
+          - '<title>Metrics'
+          - '<h1>Operational Menu'
+        condition: and
+
+      - type: regex
+        name: jetty-error-servlet-name
+        part: body
+        regex:
+          - '<th>SERVLET:</th><td>(?:com\.codahale|io\.dropwizard)\.metrics5?\.servlets\.AdminServlet'
+
+    extractors:
+      - type: regex
+        name: service-name
+        part: body
+        group: 1
+        regex:
+          - '<h1>Operational Menu \(([^)<]+)\)</h1>'

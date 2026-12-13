@@ -1,0 +1,60 @@
+id: oauth2-proxy-panel
+
+info:
+  name: OAuth2 Proxy Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OAuth2 Proxy (oauth2-proxy, formerly bitly/pusher oauth2_proxy) sign-in page was detected.
+  reference:
+    - https://github.com/oauth2-proxy/oauth2-proxy
+    - https://github.com/oauth2-proxy/oauth2-proxy/blob/master/pkg/app/pagewriter/sign_in.html
+    - https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview
+  classification:
+    cpe: cpe:2.3:a:oauth2_proxy_project:oauth2_proxy:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: oauth2_proxy_project
+    product: oauth2_proxy
+    shodan-query: http.html:"oauth2-proxy#oauth2_proxy"
+    fofa-query: body="oauth2-proxy#oauth2_proxy"
+  tags: panel,oauth2-proxy,oauth2_proxy_project,oauth2_proxy,login,sso,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/oauth2/sign_in"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: footer
+        part: body
+        regex:
+          - 'Secured with <a href="https://github\.com/(?:oauth2-proxy/oauth2-proxy|pusher/oauth2_proxy|bitly/oauth2_proxy)#oauth2_proxy"'
+
+      - type: word
+        name: sign-in-page
+        part: body
+        words:
+          - "<title>OAuth2_Proxy_logo_v3</title>"
+          - "sign-in-box"
+        condition: and
+
+      - type: dsl
+        name: provider-redirect
+        dsl:
+          - 'status_code == 302'
+          - 'regex("(?i)set-cookie:\\s*_oauth2_proxy(?:_[a-z0-9_-]+)?_csrf=", header)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'OAuth2 Proxy</a> version v?([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)'

@@ -1,0 +1,67 @@
+id: apache-skywalking-detect
+
+info:
+  name: Apache SkyWalking - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache SkyWalking UI or OAP server was detected.
+    The UI (8080) is identified by its page title (Booster UI 9.x+ or the legacy RocketBot UI), and the OAP query endpoint (12800, also proxied by the UI at /graphql) by a read-only GraphQL "version" query, which returns "<version>-<commit>".
+  reference:
+    - https://github.com/apache/skywalking-booster-ui/blob/main/index.html
+    - https://github.com/apache/skywalking-rocketbot-ui/blob/master/public/index.html
+    - https://github.com/apache/skywalking-query-protocol/blob/master/common.graphqls
+    - https://skywalking.apache.org/docs/main/latest/en/setup/backend/backend-setup/
+  classification:
+    cpe: cpe:2.3:a:apache:skywalking:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: skywalking
+    shodan-query: http.title:"Apache SkyWalking"
+    fofa-query: title="Apache SkyWalking"
+  tags: tech,apache,skywalking,apm,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: booster-ui
+        part: body
+        words:
+          - "<title>Apache SkyWalking</title>"
+
+      - type: word
+        name: rocketbot-ui
+        part: body
+        words:
+          - "<title>SkyWalking</title>"
+          - "We're sorry but SkyWalking doesn't work properly without JavaScript enabled"
+        condition: and
+
+  - method: POST
+    path:
+      - "{{BaseURL}}/graphql"
+
+    headers:
+      Content-Type: application/json
+    body: '{"query":"query { version }"}'
+
+    matchers:
+      - type: regex
+        name: oap-graphql
+        part: body
+        regex:
+          - '"data"\s*:\s*\{\s*"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+(?:-SNAPSHOT)?-[0-9a-f]{7,40}"'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+(?:-SNAPSHOT)?)-[0-9a-f]{7,40}"'

@@ -1,0 +1,62 @@
+id: aws-amplify-project-exposure
+
+info:
+  name: AWS Amplify Project Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    AWS Amplify project files are served from the web root: the Amplify CLI (Gen 1) amplify/ directory (team-provider-info.json and amplify-meta.json with the account's IAM role ARNs, CloudFormation stack and deployment bucket names, AppSync endpoint and API key; backend-config.json; project-config.json) or the Amplify Hosting build specification amplify.yml.
+  remediation: |
+    Deploy only the build output directory, not the repository root, or deny amplify/ and amplify.yml in the web server configuration. Rotate the AppSync API key and any OAuth client secret stored in team-provider-info.json.
+  reference:
+    - https://docs.amplify.aws/gen1/javascript/tools/cli/reference/files/
+    - https://docs.aws.amazon.com/amplify/latest/userguide/yml-specification-syntax.html
+    - https://github.com/aws-amplify/amplify-cli
+  metadata:
+    max-request: 5
+    vendor: amazon
+    product: amplify
+  tags: exposure,config,aws,amazon,amplify,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/amplify/team-provider-info.json"
+      - "{{BaseURL}}/amplify/backend/amplify-meta.json"
+      - "{{BaseURL}}/amplify/backend/backend-config.json"
+      - "{{BaseURL}}/amplify/.config/project-config.json"
+      - "{{BaseURL}}/amplify.yml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # team-provider-info.json and amplify-meta.json (awscloudformation provider block)
+          - 'regex("\"awscloudformation\"\\s*:\\s*\\{", body) && contains(body, "\"AuthRoleName\"") && contains(body, "\"DeploymentBucketName\"")'
+          # backend-config.json
+          - 'regex("\"providerPlugin\"\\s*:\\s*\"awscloudformation\"", body) && regex("\"service\"\\s*:\\s*\"[A-Za-z0-9 ]+\"", body)'
+          # amplify/.config/project-config.json
+          - 'regex("\"providers\"\\s*:\\s*\\[\\s*\"awscloudformation\"", body) && contains(body, "\"projectName\"") && contains(body, "\"frontend\"")'
+          # amplify.yml build specification
+          - 'regex("(?m)^version:[ \\t]*[\"\\x27]?1(\\.0)?[\"\\x27]?[ \\t]*\\r?$", body) && regex("(?m)^(frontend|backend|applications):[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+phases:[ \\t]*\\r?$", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"StackName"\s*:\s*"([^"]+)"'

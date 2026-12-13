@@ -1,0 +1,58 @@
+id: mockserver-detect
+
+info:
+  name: MockServer - Detect
+  author: pdneo
+  severity: info
+  description: |
+    MockServer HTTP mock and proxy server was detected through its /mockserver/dashboard page, or the control-plane 401 it returns there when control-plane authentication is enabled.
+  reference:
+    - https://www.mock-server.com/mock_server/mockserver_ui.html
+    - https://github.com/mock-server/mockserver
+  metadata:
+    max-request: 1
+    vendor: mock-server
+    product: mockserver
+    shodan-query:
+      - http.title:"MockServer Dashboard"
+      - http.title:"MockServer"
+    fofa-query: title="MockServer Dashboard"
+  tags: tech,mock-server,mockserver,mock,proxy,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/mockserver/dashboard"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>MockServer Dashboard</title>"
+          - "/mockserver/dashboard/assets/"
+        condition: and
+
+      - type: word
+        name: dashboard-legacy
+        part: body
+        words:
+          - "<title>MockServer</title>"
+          - "./dashboard/static/"
+        condition: and
+
+      - type: dsl
+        name: control-plane-auth
+        dsl:
+          - 'status_code == 401'
+          - 'contains(body, "Unauthorized for control plane")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?im)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)'

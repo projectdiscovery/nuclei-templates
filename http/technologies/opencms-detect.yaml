@@ -1,0 +1,70 @@
+id: opencms-detect
+
+info:
+  name: Alkacon OpenCms - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Alkacon OpenCms was detected through the "Server: OpenCms/<version>" header set by the OpenCms servlet or through its workplace login page (Vaadin login of 10.x and later, legacy login of 9.x and earlier).
+  reference:
+    - https://github.com/alkacon/opencms-core/blob/master/src/org/opencms/main/OpenCmsServlet.java
+    - https://github.com/alkacon/opencms-core/blob/master/src/org/opencms/ui/login/login-page.html
+    - https://github.com/alkacon/opencms-core/blob/build_9_5_3/src/org/opencms/workplace/CmsLogin.java
+    - https://www.opencms.org/
+  classification:
+    cpe: cpe:2.3:a:alkacon:opencms:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: alkacon
+    product: opencms
+    shodan-query: '"Server: OpenCms"'
+    fofa-query: title="opencms"
+  tags: tech,alkacon,opencms,cms,java,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/system/login/"
+      - "{{BaseURL}}/opencms/system/login/"
+      - "{{BaseURL}}/opencms/opencms/system/login/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server: OpenCms/[0-9]'
+
+      - type: word
+        name: vaadin-login
+        part: body
+        words:
+          - 'id="opencms-login-form"'
+          - '"widgetset": "org.opencms.ui.WidgetSet"'
+        condition: and
+
+      - type: regex
+        name: legacy-login
+        part: body
+        regex:
+          - '(?s)<title>[^<]*OpenCms [0-9]+\.[0-9][\w.]*</title>.*alt="OpenCms Logo"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server: OpenCms/([0-9][\w.-]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'vaadinBootstrap\.js\?v=([0-9][\w.-]*)'
+          - '<title>[^<]*OpenCms ([0-9]+\.[0-9][\w.]*)</title>'

@@ -1,0 +1,61 @@
+id: sqlite-web-unauth
+
+info:
+  name: sqlite-web - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    sqlite-web was reachable without a password: the database overview with its table list and SQL query form was served to an anonymous request.
+    Without --password anyone can browse and export every table, download the database file, run arbitrary SQL and modify or drop data.
+  remediation: |
+    Start sqlite-web with --password (or SQLITE_WEB_PASSWORD) and --read-only where writes are not needed, keep it bound to 127.0.0.1, and do not expose it to the internet.
+  reference:
+    - https://github.com/coleifer/sqlite-web
+    - https://github.com/projectdiscovery/nuclei-templates/pull/18171
+  metadata:
+    max-request: 1
+    vendor: coleifer
+    product: sqlite-web
+    shodan-query: http.title:"SQLite Web"
+    fofa-query: title="SQLite Web"
+  tags: misconfig,unauth,coleifer,sqlite-web,sqlite,database,python
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>SQLite Web: "
+          - "SQLite database browser"
+          - 'name="sql"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - 'type="password"'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: tables
+        part: body
+        group: 1
+        regex:
+          - 'class="nav-item table-link">\s*<a class="nav-link" href="[^"]*" title="([^"]+)"'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'SQLite database browser <span>v([0-9.]+)</span>'

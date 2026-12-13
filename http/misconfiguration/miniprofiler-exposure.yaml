@@ -1,0 +1,67 @@
+id: miniprofiler-exposure
+
+info:
+  name: MiniProfiler - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    MiniProfiler profiling results were reachable without authentication. In ASP.NET Core the session list (results-index) and the last profiled request (results) are open unless ResultsAuthorize/ResultsListAuthorize are set; rack-mini-profiler answers its pp= commands to anyone when authorization_mode is allow_all.
+    Profiling results reveal request URLs, users, machine names, timings and executed SQL.
+  remediation: |
+    Disable MiniProfiler in production, or restrict it: set ResultsAuthorize and ResultsListAuthorize (ASP.NET Core) or use authorization_mode :allow_authorized with Rack::MiniProfiler.authorize_request for trusted users only.
+  reference:
+    - https://github.com/MiniProfiler/dotnet/blob/main/src/MiniProfiler.AspNetCore/MiniProfilerMiddleware.cs
+    - https://github.com/MiniProfiler/dotnet/blob/main/src/MiniProfiler.Shared/Internal/Render.cs
+    - https://github.com/MiniProfiler/rack-mini-profiler#access-control-in-non-development-environments
+  classification:
+    cpe: cpe:2.3:a:miniprofiler:rack-mini-profiler:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: miniprofiler
+    product: rack-mini-profiler
+    shodan-query: http.html:"mini-profiler-resources"
+    fofa-query: body="mini-profiler-resources"
+  tags: miniprofiler,rack-mini-profiler,exposure,unauth,misconfig,debug,aspnet,rails
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/mini-profiler-resources/results-index"
+      - "{{BaseURL}}/mini-profiler-resources/results"
+      - "{{BaseURL}}/?pp=help"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dotnet-results-index
+        part: body
+        words:
+          - "<title>List of profiling sessions</title>"
+          - "MiniProfiler.listInit("
+        condition: and
+
+      - type: dsl
+        name: last-profiling-result
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, " ms) - Profiling Results</title>")'
+          - 'contains(body, "var profiler = ")'
+          - 'regex("(?i)\"duration_?milliseconds\":", body)'
+        condition: and
+
+      - type: word
+        name: rack-help
+        part: body
+        words:
+          - "<title>Rack::MiniProfiler Help</title>"
+          - "This is the help menu of the <a href='https://github.com/MiniProfiler/rack-mini-profiler'>rack-mini-profiler</a> gem"
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: profiled_request
+        group: 1
+        regex:
+          - '<title>(.{1,120}) \([0-9.]+ ms\) - Profiling Results</title>'

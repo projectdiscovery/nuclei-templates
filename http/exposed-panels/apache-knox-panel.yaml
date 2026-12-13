@@ -1,0 +1,45 @@
+id: apache-knox-panel
+
+info:
+  name: Apache Knox Gateway KnoxSSO Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Knox Gateway was detected through its KnoxSSO sign-in page or the KnoxSSO WebSSO redirect of its protected UIs.
+    The gateway listens on HTTPS 8443 by default.
+  reference:
+    - https://knox.apache.org/books/knox-2-0-0/user-guide.html#KnoxSSO+Setup+and+Configuration
+    - https://github.com/apache/knox/blob/master/gateway-applications/src/main/resources/applications/knoxauth/app/login.html
+    - https://github.com/apache/knox/blob/master/gateway-release/home/conf/topologies/homepage.xml
+  classification:
+    cpe: cpe:2.3:a:apache:knox:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: knox
+    shodan-query: http.title:"KnoxSSO - Sign In"
+    fofa-query: title="KnoxSSO - Sign In"
+  tags: panel,apache,knox,hadoop,sso,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/gateway/knoxsso/knoxauth/login.html"
+      - "{{BaseURL}}/gateway/homepage/home/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: knoxsso-login
+        dsl:
+          - 'contains(body, "<title>KnoxSSO - Sign In</title>")'
+          - 'contains_any(body, "styles/knox.css", "js/knoxauth.js", "images/knox-logo.gif")'
+        condition: and
+
+      - type: regex
+        name: websso-redirect
+        part: header
+        regex:
+          - '(?mi)^Location:\s*\S*/knoxsso/api/v1/websso\?originalUrl='

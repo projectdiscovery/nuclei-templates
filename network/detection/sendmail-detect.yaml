@@ -1,0 +1,64 @@
+id: sendmail-detect
+
+info:
+  name: Sendmail - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Sendmail MTA was detected from its default SMTP greeting ("ESMTP Sendmail <version>/<cf version>"), which also discloses the binary version.
+    SMTP (25) and submission (587) are read in clear text and SMTPS (465) over TLS; a customised SmtpGreetingMessage hides the product.
+  reference:
+    - https://github.com/freebsd/freebsd-src/blob/main/contrib/sendmail/cf/README
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:sendmail:sendmail:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: sendmail
+    product: sendmail
+    shodan-query: "\"ESMTP Sendmail\""
+    fofa-query: banner="ESMTP Sendmail"
+  tags: network,sendmail,detect,detection,tcp,smtp,mail,discovery
+
+tcp:
+  - host:
+      - "{{Hostname}}"
+    port: 25,587
+    read-size: 1024
+
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '(?m)^220[ -]\S+ E?SMTP Sendmail[ ;]'
+          - '(?m)^220[ -][\w.-]+ Sendmail \S+ ready at '
+        condition: or
+
+    extractors:
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - '(?m)^220[ -]\S+ E?SMTP Sendmail (?:AIX[\d.]+/(?:UCB )?)?(\d[^; /\r\n]*)'
+
+  - host:
+      - "tls://{{Hostname}}"
+    port: 465
+    read-size: 1024
+
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '(?m)^220[ -]\S+ E?SMTP Sendmail[ ;]'
+          - '(?m)^220[ -][\w.-]+ Sendmail \S+ ready at '
+        condition: or
+
+    extractors:
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - '(?m)^220[ -]\S+ E?SMTP Sendmail (?:AIX[\d.]+/(?:UCB )?)?(\d[^; /\r\n]*)'

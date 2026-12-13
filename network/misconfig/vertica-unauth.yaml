@@ -1,0 +1,64 @@
+id: vertica-unauth
+
+info:
+  name: OpenText Vertica - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    OpenText Vertica accepts a login as the default database superuser dbadmin without a password. Databases created without a superuser password (VerticaDB operator deployments without a superuserPasswordSecret, or create_db with an empty password) allow this.
+    The template sends only a startup message for user dbadmin and checks for AuthenticationOk; it runs no SQL.
+  impact: |
+    An unauthenticated attacker gets database superuser access and can read, modify or drop every table, create users and load user-defined extensions.
+  remediation: |
+    Set a strong password for dbadmin (ALTER USER dbadmin IDENTIFIED BY ...), restrict client authentication records (CREATE AUTHENTICATION ... HOST) to trusted networks, and do not expose port 5433 to untrusted networks.
+  reference:
+    - https://docs.vertica.com/latest/en/security-and-authentication/client-authentication/
+    - https://docs.vertica.com/25.2.x/en/containerized/custom-resource-definition-parameters/
+    - https://github.com/vertica/vertica-python/blob/master/vertica_python/vertica/messages/frontend_messages/startup.py
+  classification:
+    cpe: cpe:2.3:a:opentext:vertica:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: opentext
+    product: vertica
+    shodan-query: port:5433 "verticacode"
+  tags: network,misconfig,unauth,opentext,vertica,database,tcp,exposure
+
+tcp:
+  - inputs:
+      - data: "00000016000300057573657200646261646d696e0000"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 5433
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '^R\x00\x00\x00\x08\x00\x00\x00\x00'
+
+      - type: word
+        part: data
+        words:
+          - "server_version"
+          - "client_locale"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - 'server_version\x00v?([0-9][0-9A-Za-z.-]*)'
+
+      - type: regex
+        name: database
+        part: data
+        group: 1
+        regex:
+          - 'database_name\x00([^\x00]+)'

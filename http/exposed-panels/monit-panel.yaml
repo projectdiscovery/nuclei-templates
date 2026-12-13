@@ -1,0 +1,62 @@
+id: monit-panel
+
+info:
+  name: Monit Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Monit process and service supervisor web interface was detected, either open or protected by its Basic authentication prompt.
+    The Monit HTTP interface listens on port 2812 by default.
+  reference:
+    - https://mmonit.com/monit/documentation/monit.html#MONIT-HTTPD
+    - https://bitbucket.org/tildeslash/monit/src/master/src/http/processor.c
+    - https://bitbucket.org/tildeslash/monit/src/master/src/http/cervlet.c
+  metadata:
+    max-request: 1
+    vendor: tildeslash
+    product: monit
+    shodan-query: '"Server: monit"'
+    fofa-query: server="monit"
+  tags: panel,tildeslash,monit,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?im)^Server:\s*monit(?:\s|$)'
+
+      - type: regex
+        name: basic-auth-realm
+        part: header
+        regex:
+          - '(?im)^WWW-Authenticate:\s*Basic realm="monit"'
+
+      - type: word
+        name: service-manager
+        part: body
+        words:
+          - "<h1>Monit Service Manager</h1>"
+          - "M/Monit</a> to manage all your Monit instances"
+        condition: and
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?im)^Server:\s*monit\s+([0-9][0-9.]*)'
+
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - "<a href='_about'>Monit ([0-9][0-9.]*)</a>"

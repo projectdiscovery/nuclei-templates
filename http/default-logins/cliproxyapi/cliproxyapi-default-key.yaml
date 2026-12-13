@@ -1,0 +1,65 @@
+id: cliproxyapi-default-key
+
+info:
+  name: CLIProxyAPI - Default API Key
+  author: pdneo
+  severity: high
+  description: |
+    CLIProxyAPI accepts one of the placeholder client API keys (your-api-key-1, your-api-key-2, your-api-key-3) shipped in its config.example.yaml. Anyone can then use the operator's Claude Code, Codex, Gemini and other OAuth subscriptions through the OpenAI-compatible proxy. Releases from June 2026 (v7.1.46 and later) refuse to serve the proxy while a placeholder key is configured, so this affects older deployments.
+  remediation: |
+    Replace every placeholder entry under api-keys in config.yaml with long random keys, and upgrade to a release that blocks the example keys.
+  reference:
+    - https://github.com/router-for-me/CLIProxyAPI/blob/v7.1.45/config.example.yaml
+    - https://github.com/router-for-me/CLIProxyAPI/blob/main/internal/safemode/example_api_keys.go
+    - https://github.com/router-for-me/CLIProxyAPI
+  metadata:
+    max-request: 4
+    vendor: router-for-me
+    product: cliproxyapi
+    shodan-query: http.html:"CLI Proxy API Server"
+    fofa-query: body="CLI Proxy API Server"
+  tags: cliproxyapi,router-for-me,llm,ai,default-login
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "\"message\":\"CLI Proxy API Server\"")'
+          - 'contains(body, "\"endpoints\":[")'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /v1/models HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Bearer {{api_key}}
+
+    payloads:
+      api_key:
+        - your-api-key-1
+        - your-api-key-2
+        - your-api-key-3
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"data\":\\[", body)'
+          - 'contains(body, "\"object\":\"list\"")'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"api-key: " + api_key'

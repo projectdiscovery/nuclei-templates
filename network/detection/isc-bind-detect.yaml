@@ -1,0 +1,46 @@
+id: isc-bind-detect
+
+info:
+  name: ISC BIND - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ISC BIND DNS server was detected through its answer to a CHAOS-class TXT query for version.bind sent over TCP, which reports the BIND version unless the operator has hidden it.
+  reference:
+    - https://bind9.readthedocs.io/en/latest/reference.html#namedconf-statement-version
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:isc:bind:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: isc
+    product: bind
+    shodan-query: product:"ISC BIND"
+    fofa-query: app="ISC-BIND"
+  tags: network,isc,bind,dns,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      # 2-byte TCP length, id 0xbd01, no flags, 1 question: version.bind TXT CH
+      - data: "001ebd01000000010000000000000776657273696f6e0462696e640000100003"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 53
+    read-size: 512
+
+    matchers:
+      # answer RR (compressed name, TXT, CH), TTL + RDLENGTH + string length, then a BIND 8/9 release string
+      - type: regex
+        part: raw
+        regex:
+          - '(?s)\x07version\x04bind\x00\x00\x10\x00\x03.\x0c\x00\x10\x00\x03.{7}(?:BIND )?[89]\.[0-9]+\.[0-9]+'
+
+    extractors:
+      - type: regex
+        part: raw
+        name: version
+        group: 1
+        regex:
+          - '(?s)\x07version\x04bind\x00\x00\x10\x00\x03.\x0c\x00\x10\x00\x03.{7}(?:BIND )?([89]\.[0-9]+\.[0-9]+[-+.~_A-Za-z0-9]*)'

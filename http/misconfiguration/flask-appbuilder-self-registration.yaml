@@ -1,0 +1,58 @@
+id: flask-appbuilder-self-registration
+
+info:
+  name: Apache Superset / Flask-AppBuilder - Self-Registration Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    The Flask-AppBuilder user registration form is served at /register/form, so AUTH_USER_REGISTRATION is enabled and anyone can request an account that gets AUTH_USER_REGISTRATION_ROLE after email activation. Seen on Apache Superset; any Flask-AppBuilder application with the setting on answers the same way. The extracted value is the page title (application name).
+  impact: |
+    An outsider can register an account and, after activating it by email, read the dashboards, charts, datasets and SQL Lab data that the registration role (often Gamma, Viewer or Public) is allowed to see.
+  remediation: |
+    Set AUTH_USER_REGISTRATION = False in superset_config.py (or the application's Flask-AppBuilder config). Where it must stay on for LDAP/OAuth user syncing, set AUTH_USER_REGISTRATION_ROLE to a role without data access.
+  reference:
+    - https://flask-appbuilder.readthedocs.io/en/latest/user_registration.html
+    - https://github.com/dpgaspar/Flask-AppBuilder/blob/master/flask_appbuilder/security/registerviews.py
+    - https://superset.apache.org/docs/configuration/configuring-superset/
+    - https://github.com/apache/superset/issues/37100
+  classification:
+    cpe: cpe:2.3:a:apache:superset:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: superset
+    shodan-query: http.favicon.hash:1582430156
+    fofa-query: title="Superset"
+  tags: misconfig,registration,superset,apache,flask-appbuilder,airflow,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/register/form"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '>Fill out the registration form<'
+
+      - type: word
+        part: body
+        words:
+          - 'id="model_form"'
+          - 'name="username"'
+          - 'name="conf_password"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: app
+        group: 1
+        regex:
+          - '<title>\s*([^<\n]+?)\s*</title>'

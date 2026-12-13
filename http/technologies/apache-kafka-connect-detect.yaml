@@ -1,0 +1,62 @@
+id: apache-kafka-connect-detect
+
+info:
+  name: Apache Kafka Connect REST API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Kafka Connect worker REST API was detected through the version, commit and kafka_cluster_id keys of its root resource (version extracted), or through the 401 reply of its basic-auth REST extension.
+    The REST API listens on 8083 by default and needs no authentication unless a REST extension is configured.
+  reference:
+    - https://kafka.apache.org/documentation/#connect_rest
+    - https://github.com/apache/kafka/blob/trunk/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/rest/resources/RootResource.java
+    - https://github.com/apache/kafka/blob/trunk/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/rest/entities/ServerInfo.java
+    - https://github.com/apache/kafka/blob/trunk/connect/basic-auth-extension/src/main/java/org/apache/kafka/connect/rest/basic/auth/extension/JaasBasicAuthFilter.java
+  classification:
+    cpe: cpe:2.3:a:apache:kafka_connect:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: kafka_connect
+    shodan-query: "\"kafka_cluster_id\""
+    fofa-query: body="kafka_cluster_id"
+  tags: tech,apache,kafka,kafka-connect,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: server-info
+        dsl:
+          - 'regex("\"version\"\\s*:\\s*\"[^\"]+\"", body)'
+          - 'regex("\"commit\"\\s*:\\s*\"[0-9a-f]+\"", body)'
+          - 'regex("\"kafka_cluster_id\"\\s*:\\s*\"[^\"]*\"", body)'
+        condition: and
+
+      # BasicAuthSecurityRestExtension (JaasBasicAuthFilter) rejecting the anonymous request
+      - type: dsl
+        name: basic-auth-extension
+        dsl:
+          - 'status_code == 401'
+          - 'regex("^User cannot access the resource\\.\\s*$", body)'
+          - 'contains(tolower(content_type), "application/json")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: kafka_cluster_id
+        part: body
+        group: 1
+        regex:
+          - '"kafka_cluster_id"\s*:\s*"([^"]+)"'

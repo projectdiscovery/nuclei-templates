@@ -1,0 +1,59 @@
+id: supabase-studio-default-login
+
+info:
+  name: Supabase Studio - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Self-hosted Supabase Studio, which the API gateway protects with HTTP basic auth, accepts the default dashboard credentials supabase / this_password_is_insecure_and_should_be_updated from docker/.env.example. Studio is a full database administration UI (SQL editor, table editor, auth users, storage).
+  remediation: |
+    Set DASHBOARD_USERNAME and DASHBOARD_PASSWORD in .env to your own values and restart the API gateway, or do not expose Studio at all.
+  reference:
+    - https://github.com/supabase/supabase/blob/master/docker/.env.example
+    - https://github.com/supabase/supabase/blob/master/docker/volumes/api/kong.yml
+    - https://supabase.com/docs/guides/self-hosting/docker
+  classification:
+    cpe: cpe:2.3:a:supabase:supabase:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: supabase
+    product: supabase
+    shodan-query: http.title:"Supabase Studio"
+    fofa-query: title="Supabase Studio"
+  tags: supabase,supabase-studio,default-login
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 401'
+          - 'regex("(?i)www-authenticate:\\s*basic", header)'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /project/default HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+    attack: pitchfork
+    payloads:
+      username:
+        - supabase
+      password:
+        - this_password_is_insecure_and_should_be_updated
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "text/html")'
+          - 'contains_all(body, "<title>Supabase", "Supabase Studio")'
+        condition: and

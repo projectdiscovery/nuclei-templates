@@ -1,0 +1,64 @@
+id: transmission-unauth
+
+info:
+  name: Transmission RPC - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Transmission RPC was reachable without authentication: a read-only session-get call (POST, as the RPC protocol requires) returned the daemon settings and version.
+    Unauthenticated RPC lets anyone add torrents from arbitrary URLs into arbitrary directories, change settings such as the download directory and the torrent-done script, and read or delete existing downloads.
+  remediation: |
+    Enable rpc-authentication-required with a strong rpc-username/rpc-password, keep rpc-whitelist-enabled with only trusted addresses, and do not expose port 9091 to untrusted networks.
+  reference:
+    - https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md
+    - https://github.com/transmission/transmission/blob/main/docs/Editing-Configuration-Files.md
+  classification:
+    cpe: cpe:2.3:a:transmissionbt:transmission:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: transmissionbt
+    product: transmission
+    shodan-query: http.title:"transmission web interface"
+    fofa-query: title="transmission web interface"
+  tags: transmissionbt,transmission,bittorrent,rpc,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        GET /transmission/rpc HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        POST /transmission/rpc HTTP/1.1
+        Host: {{Hostname}}
+        X-Transmission-Session-Id: {{session_id}}
+        Content-Type: application/json
+
+        {"method":"session-get"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?mi)^X-Transmission-Session-Id:\\s*[A-Za-z0-9]{20,}", header_1)'
+          - 'status_code_2 == 200'
+          - 'contains(header_2, "application/json")'
+          - 'regex("\"result\"\\s*:\\s*\"success\"", body_2)'
+          - 'regex("\"rpc-version\"\\s*:\\s*[0-9]+", body_2)'
+          - 'regex("\"download-dir\"\\s*:\\s*\"", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: session_id
+        part: header_1
+        group: 1
+        internal: true
+        regex:
+          - '(?mi)^X-Transmission-Session-Id:\s*([A-Za-z0-9]+)'
+
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+[0-9A-Za-z.+-]*)'

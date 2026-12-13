@@ -1,0 +1,66 @@
+id: exposed-cvs
+
+info:
+  name: CVS Working Copy Metadata - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    CVS working-copy metadata (CVS/Entries or CVS/Root) is served from the web root. CVS/Entries lists the files and sub-directories of the checked-out directory with their revisions, and CVS/Root names the repository, access method, server and user (for example :pserver:user@host:/cvsroot). Every directory of a CVS checkout carries these files, so an attacker can walk and enumerate the deployed source tree.
+  remediation: |
+    Deploy with cvs export instead of a checkout, or remove the CVS directories from the web root, and deny access to CVS/ paths in the web server configuration.
+  reference:
+    - https://www.gnu.org/software/trans-coord/manual/cvs/html_node/Working-directory-storage.html
+    - https://www.gnu.org/software/trans-coord/manual/cvs/html_node/Specifying-a-repository.html
+    - https://www.tenable.com/plugins/was/98671
+  metadata:
+    max-request: 2
+    vendor: gnu
+    product: cvs
+  tags: config,exposure,cvs,vcs,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/CVS/Entries"
+      - "{{BaseURL}}/CVS/Root"
+
+    stop-at-first-match: true
+    max-size: 16384
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # CVS/Entries: first line is a file entry (/name/revision/timestamp/options/tagdate) or a D/dir//// entry
+          - '\A(?:/[^/\r\n]+/(?:-?\d+(?:\.\d+)+|0)/[^/\r\n]*/[^/\r\n]*/[^\r\n]*|D/[^/\r\n]+////[^\r\n]*)\r?\n'
+          # CVS/Root: a single CVSROOT with an access method
+          - '\A:(?:pserver|ext|fork|local|server|gserver|kserver|sspi|extssh|ssh|ntserver)(?:;[^:\r\n]*)?:[^\r\n]+\r?\n?\z'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: entry
+        group: 1
+        regex:
+          - '\A(?:D)?/([^/\r\n]+)/'
+
+      - type: regex
+        part: body
+        name: cvsroot
+        group: 1
+        regex:
+          - '\A(:[a-z]+(?:;[^:\r\n]*)?:[^\r\n]+)'

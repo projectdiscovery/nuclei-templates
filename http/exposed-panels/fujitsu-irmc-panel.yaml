@@ -1,0 +1,81 @@
+id: fujitsu-irmc-panel
+
+info:
+  name: Fujitsu iRMC Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Fujitsu (Fsas Technologies) ServerView iRMC baseboard management controller web interface was detected.
+  reference:
+    - https://www.fsastech.com/ja-jp/products/mission-critical/3000/catalog/doc/CA92344-1673-07.pdf
+    - https://github.com/fujitsu/ansible-irmc-integration/blob/HEAD/plugins/module_utils/irmc_client.py
+    - https://github.com/runZeroInc/oobscan/blob/HEAD/pkg/bmcfp/bmcfp.go
+    - https://github.com/rapid7/recog/blob/main/xml/http_wwwauth.xml
+  metadata:
+    max-request: 2
+    vendor: fujitsu
+    product: irmc
+    shodan-query:
+      - '"realm=iRMC"'
+      - 'Server: iRMC'
+    fofa-query: header="iRMC"
+  tags: panel,fujitsu,irmc,bmc,primergy,iot,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/redfish/v1/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          # the whole Server value must be the iRMC banner, not one entry in a list of banners
+          - '(?mi)^Server:\s*(?:FUJITSU ServerView )?iRMC S[0-9]+ (?:Web)?Server\s*$'
+
+      - type: regex
+        name: auth-realm
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*(?:Basic|Digest) realm="iRMC(?:@IRMC[0-9a-f]{6})?"'
+
+      - type: regex
+        name: title
+        part: body
+        regex:
+          - '(?i)<title>[^<]*(?:ServerView[^<]*iRMC S[0-9]+ Web Server|iRMC S[0-9]+@|RemoteView&reg; iRMC Web Server)'
+
+      - type: regex
+        name: redfish-oem
+        part: body
+        regex:
+          - '"@odata\.type"\s*:\s*"#ServiceRoot\.v'
+          - 'FTSServiceRoot|"Vendor"\s*:\s*"(?:ts_fujitsu|Fsas)"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: generation
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*(?:FUJITSU ServerView )?iRMC (S[0-9]+) (?:Web)?Server\s*$'
+
+      - type: regex
+        name: generation
+        part: body
+        group: 1
+        regex:
+          - '(?i)<title>[^<]*\biRMC (S[0-9]+)'
+
+      - type: regex
+        name: model
+        part: body
+        group: 1
+        regex:
+          - '"Model"\s*:\s*"(PRIMERGY [^"]+)"'

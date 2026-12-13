@@ -1,0 +1,54 @@
+id: lmstudio-unauth
+
+info:
+  name: LM Studio - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    An LM Studio server answers its REST API without an API token. The model list (/api/v1/models on 0.4+, /api/v0/models on 0.3.x) returns every downloaded model with its load state; LM Studio only requires tokens when "Require Authentication" is enabled (0.4.0+, off by default), so the same state lets anyone run, load, unload and download models.
+  impact: |
+    Anyone who can reach the port can enumerate and use the local models, load or unload them, and make the host download new models.
+  remediation: |
+    Turn off "Serve on Local Network" when remote access is not needed, enable "Require Authentication" with API tokens (LM Studio 0.4.0+), and restrict access to port 1234.
+  reference:
+    - https://lmstudio.ai/docs/developer/core/authentication
+    - https://lmstudio.ai/docs/developer/rest/list
+    - https://lmstudio.ai/docs/developer/rest/endpoints
+  metadata:
+    max-request: 3
+    vendor: lmstudio
+    product: lmstudio
+    shodan-query: '"Unexpected endpoint or method"'
+  tags: misconfig,unauth,exposure,lmstudio,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/models"
+      - "{{BaseURL}}/api/v0/models"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_3 > 0'
+          - 'regex("^\\{\"error\":\"Unexpected endpoint or method\\. \\(", body_1)'
+          - 'regex("(?i)x-powered-by: express", header_1)'
+          - '(status_code_2 == 200 && regex("^\\{\\s*\"models\"\\s*:\\s*\\[", body_2) && contains_all(body_2, "\"loaded_instances\":", "\"params_string\":", "\"display_name\":")) || (status_code_3 == 200 && regex("^\\{\\s*\"(?:data\"\\s*:\\s*\\[|object\"\\s*:\\s*\"list\")", body_3) && regex("\"object\"\\s*:\\s*\"list\"", body_3) && contains_all(body_3, "\"compatibility_type\":", "\"publisher\":", "\"state\":"))'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: models
+        part: body_2
+        group: 1
+        regex:
+          - '"key"\s*:\s*"([^"]+)",\s*"display_name"'
+
+      - type: regex
+        name: models_v0
+        part: body_3
+        group: 1
+        regex:
+          - '\{\s*"id"\s*:\s*"([^"]+)",\s*"object"\s*:\s*"model",\s*"type"'

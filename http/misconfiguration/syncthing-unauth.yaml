@@ -1,0 +1,77 @@
+id: syncthing-unauth
+
+info:
+  name: Syncthing - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Syncthing web GUI REST API answered without a GUI password: a CSRF token taken from the index page was enough to read /rest/system/status.
+    Syncthing ships without a GUI password and only binds the GUI to 127.0.0.1, so an exposed GUI without credentials lets anyone add devices and share or overwrite local folders.
+  remediation: |
+    Set a GUI user and password (Settings > GUI), bind the GUI to 127.0.0.1 or a private interface, and enable HTTPS for the GUI.
+  reference:
+    - https://docs.syncthing.net/users/guisettings.html
+    - https://docs.syncthing.net/dev/rest.html
+    - https://github.com/syncthing/syncthing/blob/main/lib/api/api_csrf.go
+  classification:
+    cpe: cpe:2.3:a:syncthing:syncthing:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: syncthing
+    product: syncthing
+    shodan-query: http.html:'ng-app="syncthing"'
+    fofa-query: body='ng-app="syncthing"'
+  tags: misconfig,unauth,syncthing,file-sync,exposure
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /rest/system/status HTTP/1.1
+        Host: {{Hostname}}
+        X-CSRF-Token-{{csrf_id}}: {{csrf_token}}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"myID":'
+          - '"uptime":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: csrf_id
+        part: header
+        group: 1
+        internal: true
+        regex:
+          - '(?i)Set-Cookie: CSRF-Token-([A-Z0-9]+)='
+
+      - type: regex
+        name: csrf_token
+        part: header
+        group: 1
+        internal: true
+        regex:
+          - '(?i)Set-Cookie: CSRF-Token-[A-Z0-9]+=([A-Za-z0-9]+)'
+
+      - type: regex
+        name: device-id
+        part: body
+        group: 1
+        regex:
+          - '"myID": ?"([A-Z0-9-]{63})"'

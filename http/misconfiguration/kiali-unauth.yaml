@@ -1,0 +1,79 @@
+id: kiali-unauth
+
+info:
+  name: Kiali - Unauthenticated Access (Anonymous Auth Strategy)
+  author: pdneo
+  severity: high
+  description: |
+    Kiali is configured with the anonymous authentication strategy, so the console and its API give every visitor the access of the Kiali service account. The template reads /api/auth/info (strategy "anonymous") and then lists the mesh namespaces from /api/namespaces, under the default /kiali web root or under / (the OpenShift default).
+  impact: |
+    An unauthenticated attacker can browse the whole service mesh: namespaces, workloads, services, traffic graph, Istio configuration, proxy configuration and pod logs, and, unless deployment.view_only_mode is set, create, edit and delete Istio configuration through Kiali's service account.
+  remediation: |
+    Set auth.strategy to token, openid, openshift or header in the Kiali CR or Helm values, enable deployment.view_only_mode where write access is not needed, and do not expose the Kiali service outside trusted networks.
+  reference:
+    - https://kiali.io/docs/configuration/authentication/anonymous/
+    - https://github.com/kiali/kiali/blob/v2.35.1/handlers/authentication.go
+    - https://github.com/kiali/kiali/blob/v2.35.1/models/namespace.go
+  classification:
+    cpe: cpe:2.3:a:kiali:kiali:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: kiali
+    product: kiali
+    shodan-query: title:"Kiali"
+  tags: misconfig,unauth,exposure,kiali,istio,service-mesh,kubernetes
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/kiali/api/auth/info"
+      - "{{BaseURL}}/api/auth/info"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"strategy":"anonymous"'
+          - '"sessionInfo":{'
+        condition: and
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/kiali/api/namespaces"
+      - "{{BaseURL}}/api/namespaces"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\[\{"name":"[^"]+",'
+
+      - type: word
+        part: body
+        words:
+          - '"labels":'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: namespaces
+        group: 1
+        regex:
+          - '(?:^\[|\},)\{"name":"([^"]+)"'

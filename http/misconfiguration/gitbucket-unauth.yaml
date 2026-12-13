@@ -1,0 +1,50 @@
+id: gitbucket-unauth
+
+info:
+  name: GitBucket - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    GitBucket allows anonymous access, which is its default setting. Anonymous visitors can browse every public repository, issue and wiki, and the API lists all accounts with their e-mail addresses and administrator flags. The template reads the user list from the API, a read-only request.
+  remediation: |
+    Disable "Allow anonymous access" in System settings, make repositories private where appropriate, and change the default root/root administrator password.
+  reference:
+    - https://github.com/gitbucket/gitbucket
+    - https://github.com/gitbucket/gitbucket/wiki/System-settings
+    - https://github.com/gitbucket/gitbucket/blob/master/src/main/scala/gitbucket/core/service/SystemSettingsService.scala
+  classification:
+    cpe: cpe:2.3:a:gitbucket:gitbucket:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: gitbucket
+    product: gitbucket
+    shodan-query: http.html:"gitbucket.png"
+    fofa-query: body="gitbucket.png"
+  tags: gitbucket,git,devops,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v3/users"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"login":'
+          - '"site_admin":'
+          - '/_avatar"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: user
+        group: 1
+        regex:
+          - '"login"\s*:\s*"([^"]+)"'

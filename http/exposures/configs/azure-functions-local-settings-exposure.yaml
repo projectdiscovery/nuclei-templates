@@ -1,0 +1,64 @@
+id: azure-functions-local-settings-exposure
+
+info:
+  name: Azure Functions local.settings.json - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    An Azure Functions Core Tools local.settings.json file is served from the web root (often the api/ folder of an Azure Static Web Apps project). Its Values and ConnectionStrings sections hold the AzureWebJobsStorage connection string (storage account key) and every other app setting and binding connection string.
+  remediation: |
+    Remove local.settings.json from the deployed site (it is meant to stay on the developer machine and is excluded from publish by default), and rotate the storage account keys, Service Bus / Cosmos DB keys and connection strings it contains.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/azure-functions/functions-develop-local#local-settings-file
+    - https://learn.microsoft.com/en-us/azure/azure-functions/functions-app-settings
+    - https://learn.microsoft.com/en-us/azure/static-web-apps/add-api
+  metadata:
+    max-request: 3
+    vendor: microsoft
+    product: azure_functions
+  tags: exposure,config,azure,microsoft,functions,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/local.settings.json"
+      - "{{BaseURL}}/api/local.settings.json"
+      - "{{BaseURL}}/functions/local.settings.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"IsEncrypted"\s*:\s*(?:true|false)'
+          - '"Values"\s*:\s*\{'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"FUNCTIONS_WORKER_RUNTIME"\s*:'
+          - '"AzureWebJobsStorage"\s*:'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: runtime
+        group: 1
+        regex:
+          - '"FUNCTIONS_WORKER_RUNTIME"\s*:\s*"([A-Za-z-]+)"'

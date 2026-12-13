@@ -1,0 +1,65 @@
+id: manageengine-pmp-pam360-panel
+
+info:
+  name: ManageEngine Password Manager Pro / PAM360 / Access Manager Plus Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ManageEngine Password Manager Pro, PAM360 or Access Manager Plus login panel was detected.
+    The three products share the PassTrix code base; default ports are 7272 (PMP), 8282 (PAM360) and 9292 (AMP).
+  reference:
+    - https://www.manageengine.com/products/passwordmanagerpro/
+    - https://www.manageengine.com/privileged-access-management/help/local-authentication.html
+    - https://github.com/rapid7/recog/blob/main/xml/html_title.xml
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/admin/http/manageengine_pmp_privesc.rb
+  classification:
+    cpe: cpe:2.3:a:zohocorp:manageengine_password_manager_pro:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: zohocorp
+    product: manageengine_password_manager_pro
+    shodan-query:
+      - http.title:"ManageEngine PasswordManager Pro"
+      - http.title:"ManageEngine PAM360"
+      - http.title:"ManageEngine Access Manager Plus"
+      - http.server:"PMP"
+    fofa-query:
+      - title="ManageEngine PAM360"
+      - title="ManageEngine PasswordManager Pro"
+  tags: panel,zohocorp,manageengine,password-manager-pro,pam360,access-manager-plus,pam,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/PassTrixMain.cc"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # title only counts together with the product's own versioned asset paths
+      - type: dsl
+        name: password-manager-pro
+        dsl:
+          - '(regex("(?i)<title>\\s*ManageEngine Password ?Manager Pro", body) && regex("/passtrix/V[0-9]+/|/javascript/(?:V[0-9]+/)?pmp\\.js", body)) || regex("(?mi)^Server:\\s*PMP\\s*$", header)'
+
+      - type: dsl
+        name: pam360
+        dsl:
+          - '(regex("(?i)<title>\\s*ManageEngine PAM360", body) && regex("/passtrix/V[0-9]+/|/javascript/(?:V[0-9]+/)?pmp\\.js", body)) || regex("(?mi)^Server:\\s*PAM360\\s*$", header)'
+
+      - type: dsl
+        name: access-manager-plus
+        dsl:
+          - 'regex("(?i)<title>\\s*ManageEngine Access Manager Plus", body) && regex("/passtrix/V[0-9]+/|/javascript/(?:V[0-9]+/)?pmp\\.js", body)'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '/passtrix/V([0-9]+)/'
+          - 'login\.css\?version=([0-9]+)'
+          - '/javascript/V([0-9]+)/[^"'']*pmp\.js'

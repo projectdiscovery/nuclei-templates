@@ -1,0 +1,52 @@
+id: parca-unauth
+
+info:
+  name: Parca - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Parca continuous profiling server is reachable without authentication (Parca has no built-in authentication). The template loads the web UI and lists the stored profile types through the /api/profiles/types gRPC-gateway route, both read-only GET requests.
+  impact: |
+    Anyone can query the CPU, memory and goroutine profiles of every profiled workload, which reveal binary and function names, build ids and internal labels such as namespaces, pods and nodes.
+  remediation: |
+    Do not expose Parca directly. Put it behind an authenticating reverse proxy or restrict access with network policies.
+  reference:
+    - https://www.parca.dev/docs/overview
+    - https://github.com/parca-dev/parca/blob/main/proto/parca/query/v1alpha1/query.proto
+    - https://github.com/parca-dev/parca/blob/main/pkg/server/server.go
+  metadata:
+    max-request: 2
+    vendor: parca-dev
+    product: parca
+    shodan-query: http.title:"Parca"
+    fofa-query: title="Parca"
+  tags: misconfig,unauth,exposure,parca-dev,parca,profiling,observability
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/profiles/types"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body_1, "<title>Parca</title>", "window.APP_VERSION")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\{\\s*\"types\"\\s*:\\s*\\[\\s*\\{\\s*\"name\"\\s*:", body_2) && contains_all(body_2, "\"sampleType\"", "\"periodType\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_1
+        group: 1
+        regex:
+          - "window\\.APP_VERSION\\s*=\\s*'v?([0-9][^']*)'"
+
+      - type: regex
+        name: profile_type
+        part: body_2
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([^"]+)"\s*,\s*"sampleType"'

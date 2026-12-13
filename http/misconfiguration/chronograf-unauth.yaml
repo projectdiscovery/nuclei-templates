@@ -1,0 +1,53 @@
+id: chronograf-unauth
+
+info:
+  name: Chronograf - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    InfluxData Chronograf is reachable without authentication. Chronograf runs without authentication unless an OAuth provider or htpasswd file is configured, so an anonymous user can list the configured InfluxDB and Kapacitor sources, query and write data through the source proxy with the stored credentials, and manage dashboards, users and alert rules. The template lists the configured sources, a read-only request.
+  remediation: |
+    Enable Chronograf authentication (OAuth 2.0 with TOKEN_SECRET, or an htpasswd file), and restrict network access to port 8888.
+  reference:
+    - https://docs.influxdata.com/chronograf/v1/administration/managing-security/
+    - https://github.com/influxdata/chronograf/blob/master/server/mux.go
+  classification:
+    cpe: cpe:2.3:a:influxdata:chronograf_docker_image:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: influxdata
+    product: chronograf_docker_image
+    shodan-query:
+      - http.title:"Chronograf"
+      - '"X-Chronograf-Version"'
+    fofa-query: header="X-Chronograf-Version" || title="Chronograf"
+  tags: influxdata,chronograf,influxdb,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/chronograf/v1/sources"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^X-Chronograf-Version:'
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"sources"\s*:\s*\['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: source-url
+        group: 1
+        regex:
+          - '"url"\s*:\s*"([^"]+)"'

@@ -1,0 +1,69 @@
+id: argo-workflows-detect
+
+info:
+  name: Argo Workflows - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Argo Workflows server was detected through its /api/v1/version API (version JSON in server auth mode, "token not valid" gRPC error in client or SSO mode) or its web UI.
+    The Argo Server listens on TCP 2746 by default.
+  reference:
+    - https://argo-workflows.readthedocs.io/en/latest/argo-server-auth-mode/
+    - https://github.com/argoproj/argo-workflows/blob/main/server/auth/gatekeeper.go
+    - https://github.com/argoproj/argo-workflows/blob/main/ui/src/index.html
+  classification:
+    cpe: cpe:2.3:a:argoproj:argo_workflows:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: argoproj
+    product: argo_workflows
+    shodan-query: http.title:"Argo" http.html:"favicon-32x32.png"
+    fofa-query: title="Argo" && body="assets/favicon/favicon-32x32.png"
+  tags: tech,argoproj,argo_workflows,argo,kubernetes,workflow,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/version"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: version-api
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\{\"version\":\"v[0-9]", body)'
+          - 'contains_all(body, "\"gitTag\":", "\"gitTreeState\":", "\"compiler\":")'
+        condition: and
+
+      - type: regex
+        name: auth-required
+        part: body
+        regex:
+          - '"code":16,"message":"token not valid( for running mode|\. see https://argo)'
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<title>Argo</title>'
+          - 'href="assets/favicon/favicon-32x32.png"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '^\{"version":"v([0-9]+\.[0-9]+\.[0-9]+)"'
+
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?i)Grpc-Metadata-Argo-Version:\s*v([0-9]+\.[0-9]+\.[0-9]+)'

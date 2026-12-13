@@ -1,0 +1,49 @@
+id: rq-dashboard-panel
+
+info:
+  name: RQ Dashboard Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    RQ Dashboard, the web UI for Python RQ (Redis Queue) job queues, was detected.
+    The standalone server listens on 9181 by default; apps that embed the Flask blueprint usually mount it under /rq.
+  reference:
+    - https://github.com/Parallels/rq-dashboard
+    - https://github.com/Parallels/rq-dashboard/blob/master/rq_dashboard/templates/rq_dashboard/base.html
+    - https://github.com/Parallels/rq-dashboard/blob/master/rq_dashboard/cli.py
+  metadata:
+    max-request: 3
+    vendor: parallels
+    product: rq-dashboard
+    shodan-query: http.title:"RQ dashboard"
+    fofa-query: title="RQ dashboard"
+  tags: panel,parallels,rq-dashboard,rq,python,redis,queue,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/rq/"
+      - "{{BaseURL}}/rq-dashboard/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>RQ dashboard</title>"
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401 && contains(header, "Basic realm=\"RQ Dashboard\"")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'RQ-dashboard</a><span> version: ([0-9]+(?:\.[0-9]+)+)'

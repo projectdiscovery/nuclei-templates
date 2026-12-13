@@ -1,0 +1,75 @@
+id: anythingllm-unauth
+
+info:
+  name: AnythingLLM - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    AnythingLLM runs in single-user mode without a password (no AUTH_TOKEN), so its whole API is open. The template confirms the AnythingLLM page, reads the public /api/setup-complete endpoint ("RequiresAuth":false, "MultiUserMode":false) and then lists workspaces from /api/workspaces without credentials.
+  impact: |
+    Anonymous users can read every workspace, its uploaded documents and chat history, change the LLM, embedding and vector database settings, and use the configured provider API keys.
+  remediation: |
+    Set a password (Settings > Security, or AUTH_TOKEN and JWT_SECRET), or enable multi-user mode, and do not expose AnythingLLM to untrusted networks without an authenticating reverse proxy.
+  reference:
+    - https://docs.anythingllm.com/configuration#security-and-access
+    - https://github.com/Mintplex-Labs/anything-llm/blob/master/server/utils/middleware/validatedRequest.js
+    - https://github.com/Mintplex-Labs/anything-llm/blob/master/server/endpoints/system.js
+  classification:
+    cpe: cpe:2.3:a:mintplexlabs:anythingllm_docker:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: mintplexlabs
+    product: anythingllm_docker
+    shodan-query: http.title:"AnythingLLM | Your personal LLM trained on anything"
+    fofa-query: title="AnythingLLM"
+  tags: misconfig,unauth,exposure,anythingllm,mintplexlabs,llm,ai
+
+flow: http(1) && http(2) && http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - "AnythingLLM | Your personal LLM trained on anything"
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/setup-complete"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"RequiresAuth":false'
+          - '"MultiUserMode":false'
+          - '"EmbeddingEngine":'
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/workspaces"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"workspaces":\['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: workspaces
+        part: body
+        json:
+          - '.workspaces[].name'

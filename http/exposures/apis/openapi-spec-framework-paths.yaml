@@ -1,0 +1,134 @@
+id: openapi-spec-framework-paths
+
+info:
+  name: OpenAPI / Swagger Spec Document - Framework Default Paths
+  author: pdneo
+  severity: info
+  description: |
+    An OpenAPI 3.x or Swagger 2.0 specification document was found on the default spec path of a web framework (springdoc, Quarkus, MicroProfile, ASP.NET Core, NestJS, Fastify, Django, Flask, Litestar, Sanic, Elysia, Hono, Laravel, Rails, Go, Rust).
+    The spec maps the API's endpoints, parameters and schemas, often including internal or admin routes.
+  reference:
+    - https://github.com/springdoc/springdoc-openapi/blob/main/springdoc-openapi-starter-common/src/main/java/org/springdoc/core/utils/Constants.java
+    - https://quarkus.io/guides/openapi-swaggerui
+    - https://download.eclipse.org/microprofile/microprofile-open-api-4.0/microprofile-openapi-spec-4.0.html#_openapi_endpoint
+    - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/aspnetcore-openapi
+    - https://docs.nestjs.com/openapi/introduction
+    - https://github.com/fastify/fastify-swagger-ui
+    - https://drf-spectacular.readthedocs.io/en/latest/readme.html
+    - https://drf-yasg.readthedocs.io/en/stable/readme.html
+    - https://docs.litestar.dev/latest/usage/openapi/ui_plugins.html
+    - https://django-ninja.dev/
+    - https://github.com/swaggo/swag
+    - https://github.com/dedoc/scramble
+    - https://github.com/rswag/rswag
+    - https://api-platform.com/docs/core/openapi/
+  metadata:
+    max-request: 28
+  tags: exposure,api,openapi,swagger,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}{{path}}"
+
+    payloads:
+      path:
+        - "/v3/api-docs"                 # springdoc-openapi (Spring Boot) Constants.DEFAULT_API_DOCS_URL
+        - "/q/openapi"                   # Quarkus smallrye-openapi (YAML by default)
+        - "/openapi"                     # MicroProfile OpenAPI endpoint (Open Liberty, WildFly, Payara, Helidon, TomEE), Javalin plugin, DRF get_schema_view example
+        - "/openapi/v1.json"             # ASP.NET Core 9+ MapOpenApi() default /openapi/{documentName}.json
+        - "/api-json"                    # NestJS SwaggerModule.setup('api') -> <path>-json
+        - "/api/schema/"                 # drf-spectacular README urls.py
+        - "/swagger/?format=openapi"     # drf-yasg schema_view.with_ui() spec URL
+        - "/documentation/json"          # @fastify/swagger-ui default routePrefix /documentation
+        - "/apispec_1.json"              # Flasgger default spec route
+        - "/schema/openapi.json"         # Litestar OpenAPIConfig default path /schema
+        - "/api/openapi.json"            # Django Ninja NinjaAPI mounted at api/ (openapi_url=/openapi.json)
+        - "/api/v1/openapi.json"         # FastAPI full-stack-fastapi-template (openapi_url=API_V1_STR/openapi.json)
+        - "/swagger/doc.json"            # swaggo gin-swagger / echo-swagger / http-swagger
+        - "/openapi/openapi.json"        # flask-openapi3 doc_prefix=/openapi, doc_url=/openapi.json
+        - "/apidoc/openapi.json"         # spectree path=apidoc, filename=openapi.json
+        - "/docs/openapi.json"           # sanic-ext oas_url_prefix=/docs, oas_uri_to_json=/openapi.json
+        - "/swagger/openapi.json"        # go-fuego SpecURL default
+        - "/swagger/json"                # Elysia @elysiajs/swagger path=/swagger, specPath=${path}/json
+        - "/openapi/json"                # Elysia @elysiajs/openapi path=/openapi, specPath=${path}/json
+        - "/doc"                         # Hono @hono/zod-openapi app.doc('/doc')
+        - "/openapi.yaml"                # swagger-core OpenApiResource /openapi.{json|yaml}, LoopBack 4, Huma
+        - "/api-docs/openapi.json"       # utoipa (Rust) swagger-ui / rapidoc / redoc examples
+        - "/docs/api.json"               # Laravel Scramble routes/web.php
+        - "/api-docs/v1/openapi.yaml"    # rswag 3.x install generator
+        - "/api-docs/v1/swagger.yaml"    # rswag 2.x install generator
+        - "/api/docs.jsonopenapi"        # API Platform (Symfony Flex, /api prefix)
+        - "/docs.jsonopenapi"            # API Platform distribution (root prefix)
+        - "/swagger_doc"                 # grape-swagger add_swagger_documentation default mount_path
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: openapi-json
+        part: body
+        condition: and
+        regex:
+          - '\A\s*\{'
+          - '"openapi"\s*:\s*"3\.\d+(?:\.\d+)?"'
+          - '"info"\s*:\s*\{'
+          - '"paths"\s*:\s*\{'
+
+      - type: regex
+        name: swagger-json
+        part: body
+        condition: and
+        regex:
+          - '\A\s*\{'
+          - '"swagger"\s*:\s*"2\.0"'
+          - '"info"\s*:\s*\{'
+          - '"paths"\s*:\s*\{'
+
+      - type: regex
+        name: openapi-yaml
+        part: body
+        condition: and
+        regex:
+          - '\A\s*(?:---[ \t]*\r?\n)?(?:#.*\r?\n)*[A-Za-z][\w-]*:'
+          - '(?m)^openapi:[ \t]*["'']?3\.\d+(?:\.\d+)?["'']?[ \t]*\r?$'
+          - '(?m)^info:[ \t]*\r?$'
+          - '(?m)^paths:'
+
+      - type: regex
+        name: swagger-yaml
+        part: body
+        condition: and
+        regex:
+          - '\A\s*(?:---[ \t]*\r?\n)?(?:#.*\r?\n)*[A-Za-z][\w-]*:'
+          - '(?m)^swagger:[ \t]*["'']?2\.0["'']?[ \t]*\r?$'
+          - '(?m)^info:[ \t]*\r?$'
+          - '(?m)^paths:'
+
+    extractors:
+      - type: json
+        name: title
+        part: body
+        json:
+          - '.info.title'
+
+      - type: json
+        name: version
+        part: body
+        json:
+          - '.info.version'
+
+      - type: regex
+        name: title
+        part: body
+        group: 1
+        regex:
+          - '(?m)^info:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+title:[ \t]*["'']?([^"''\r\n]+?)["'']?[ \t]*\r?$'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^info:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+version:[ \t]*["'']?([^"''\r\n]+?)["'']?[ \t]*\r?$'

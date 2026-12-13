@@ -1,0 +1,56 @@
+id: inngest-dev-server-unauth
+
+info:
+  name: Inngest Dev Server - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    An Inngest Dev Server (`inngest dev`) was reachable and its /dev info endpoint returned the server configuration and registered functions without authentication.
+    The dev server has no authentication: anyone can read every event payload and function run in its UI, send events that trigger the application's functions, and register app URLs that the server will call.
+  remediation: |
+    Do not expose `inngest dev` outside localhost. For shared or production deployments run the self-hosted server (`inngest start`) with a signing key and event keys, and put the UI behind an authenticating proxy.
+  reference:
+    - https://www.inngest.com/docs/local-development
+    - https://www.inngest.com/docs/self-hosting
+    - https://github.com/inngest/inngest/blob/main/pkg/devserver/api.go
+  classification:
+    cpe: cpe:2.3:a:inngest:inngest:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: inngest
+    product: inngest
+    shodan-query: '"X-Inngest-Server-Kind: dev"'
+    fofa-query: 'header="X-Inngest-Server-Kind: dev"'
+  tags: misconfig,unauth,inngest,workflow,devserver
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dev"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^x-inngest-server-kind:\s*dev\b'
+
+      - type: word
+        part: body
+        words:
+          - '"startOpts":'
+          - '"functions":'
+          - '"authed":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":\s*"v?([0-9]+\.[0-9]+\.[0-9]+)'

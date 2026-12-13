@@ -1,0 +1,56 @@
+id: rails-info-exposure
+
+info:
+  name: Rails Info Properties - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Rails development info page /rails/info/properties is reachable. It discloses the Rails, Ruby, RubyGems and Rack versions, the full middleware stack, the application root path, the environment and the database adapter, and sits next to /rails/info/routes, which lists every route of the application.
+    Rails only draws these routes when the application runs in the development environment.
+  remediation: |
+    Do not run the Rails development environment on reachable hosts; deploy with RAILS_ENV=production.
+  reference:
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/info_controller.rb
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/info.rb
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/application/finisher.rb
+  classification:
+    cpe: cpe:2.3:a:rubyonrails:rails:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: rubyonrails
+    product: rails
+    shodan-query: 'html:"<td class=\"name\">Rails version</td>"'
+  tags: misconfig,debug,rails,ruby,exposure,rubyonrails
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/rails/info/properties"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<td class="name">Rails version</td><td class="value">'
+          - '<td class="name">Middleware</td>'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<td class="name">Rails version</td><td class="value">([0-9][0-9a-z.]*)</td>'
+
+      - type: regex
+        name: environment
+        part: body
+        group: 1
+        regex:
+          - '<td class="name">Environment</td><td class="value">([a-z0-9_-]+)</td>'

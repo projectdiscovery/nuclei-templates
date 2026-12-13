@@ -1,0 +1,68 @@
+id: kubeflow-dex-default-login
+
+info:
+  name: Kubeflow Dex - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    The Dex identity provider installed by the Kubeflow manifests accepts the documented default static user user@example.com with password 12341234. That user owns the default profile namespace, with access to its notebook servers, pipelines and model servers, which run code inside the cluster.
+  remediation: |
+    Change the default user's password (replace the bcrypt hash in the dex-passwords secret or the Dex config map and restart Dex), or remove the static user and connect Dex to your own identity provider.
+  reference:
+    - https://github.com/kubeflow/manifests#change-default-user-password
+    - https://github.com/kubeflow/manifests/blob/master/common/dex/base/config-map.yaml
+    - https://github.com/kubeflow/manifests/blob/master/common/dex/base/secret_params.env
+    - https://dexidp.io/docs/connectors/local/
+  classification:
+    cpe: cpe:2.3:a:kubeflow:kubeflow:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: kubeflow
+    product: kubeflow
+    shodan-query: http.title:"Kubeflow Central Dashboard"
+    fofa-query: title="Kubeflow Central Dashboard"
+  tags: default-login,kubeflow,dex,mlops,kubernetes
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dex/auth/local?client_id=kubeflow-oidc-authservice&redirect_uri=%2Foauth2%2Fcallback&response_type=code&scope=openid+profile+email+groups&state={{randstr}}"
+      - "{{BaseURL}}/dex/auth/local?client_id=kubeflow-oidc-authservice&redirect_uri=%2Fauthservice%2Foidc%2Fcallback&response_type=code&scope=openid+profile+email+groups&state={{randstr}}"
+      - "{{BaseURL}}/dex/auth/local?client_id=kubeflow-oidc-authservice&redirect_uri=%2Flogin%2Foidc&response_type=code&scope=openid+profile+email+groups&state={{randstr}}"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'status_code == 302'
+          - 'regex("(?im)^location: /[^\\r\\n]*/auth/local/login\\?[^\\r\\n]*state=", header)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: loginpath
+        part: header
+        group: 1
+        internal: true
+        regex:
+          - '(?im)^location: (/[^\r\n]*/auth/local/login\?[^\r\n]+)'
+
+  - disable-path-automerge: true
+    raw:
+      - |
+        POST {{loginpath}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+
+        login=user%40example.com&password=12341234
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 303'
+          - 'regex("(?im)^location: (/[^\\r\\n]*/(approval|auth)\\?[^\\r\\n]*req=|[^\\r\\n]*[?&]code=)", header)'
+        condition: and

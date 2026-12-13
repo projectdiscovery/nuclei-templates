@@ -1,0 +1,58 @@
+id: helm-chart-exposure
+
+info:
+  name: Helm Chart Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Helm chart files (values.yaml, Chart.yaml or helmfile.yaml) are served from the web root. Values files carry image registries, ingress hosts, resource settings and often database passwords or API keys passed as plain values; Chart.yaml and helmfile.yaml show that the chart or release definitions were deployed with the site.
+  remediation: |
+    Remove chart folders (helm/, chart/, .helm/) and helmfiles from the web root, or deny access to them in the web server configuration. Keep secrets out of values files (helm-secrets, external secret stores) and rotate any found.
+  reference:
+    - https://helm.sh/docs/topics/charts/
+    - https://github.com/helm/helm/blob/main/pkg/chart/v2/util/create.go
+    - https://helmfile.readthedocs.io/
+  metadata:
+    max-request: 10
+    vendor: helm
+    product: helm
+  tags: exposure,config,kubernetes,helm,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/values.yaml"
+      - "{{BaseURL}}/helm/values.yaml"
+      - "{{BaseURL}}/chart/values.yaml"
+      - "{{BaseURL}}/.helm/values.yaml"
+      - "{{BaseURL}}/values-prod.yaml"
+      - "{{BaseURL}}/values-production.yaml"
+      - "{{BaseURL}}/Chart.yaml"
+      - "{{BaseURL}}/helm/Chart.yaml"
+      - "{{BaseURL}}/chart/Chart.yaml"
+      - "{{BaseURL}}/helmfile.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # values.yaml: top-level image: block with repository: plus a standard chart value
+          - 'regex("(?m)^image:[ \\t]*\\n([ \\t]+.*\\n|[ \\t]*\\n)*?[ \\t]+repository:[ \\t]*\\S", body) && regex("(?m)^(replicaCount|imagePullSecrets|serviceAccount|podAnnotations|podSecurityContext|ingress|autoscaling|nodeSelector|tolerations|affinity|resources):", body)'
+          # Chart.yaml: apiVersion v1/v2 with top-level name:, version: and chart metadata, and no kind:
+          - 'regex("(?m)^apiVersion:[ \\t]*v[12][ \\t]*$", body) && regex("(?m)^name:[ \\t]*\\S", body) && regex("(?m)^version:[ \\t]*[\"\\x27]?[0-9]", body) && regex("(?m)^(appVersion|description|type|dependencies|maintainers|home|sources|keywords|kubeVersion):", body) && !regex("(?m)^kind:", body)'
+          # helmfile.yaml: releases: list with chart: references
+          - 'regex("(?m)^releases:[ \\t]*$", body) && regex("(?m)^[ \\t]+-?[ \\t]*chart:[ \\t]*\\S", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

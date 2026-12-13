@@ -1,0 +1,66 @@
+id: redis-sentinel-unauth
+
+info:
+  name: Redis Sentinel - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Redis Sentinel answered INFO without authentication, disclosing the monitored master names and their internal addresses. An open Sentinel also accepts SENTINEL SET, FAILOVER, REMOVE and MONITOR, which lets anyone repoint clients and replicas at a host they control.
+    Sentinel listens on 26379 and has no password unless requirepass is set in sentinel.conf (Redis 5.0.1 and later); Valkey Sentinel behaves the same.
+  remediation: |
+    Set requirepass (and ACL users on Redis 6.2+) in sentinel.conf, configure sentinel auth-pass for the monitored masters, keep protected-mode on, and restrict port 26379 to the Redis hosts and clients that need it.
+  reference:
+    - https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/
+    - https://redis.io/docs/latest/commands/info/
+  classification:
+    cpe: cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: redis
+    product: redis
+    shodan-query: port:26379 "redis_mode:sentinel"
+    fofa-query: port="26379" && banner="sentinel"
+  tags: network,redis,sentinel,valkey,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      - data: "INFO server\r\n"
+        read: 4096
+        name: server
+      - data: "INFO sentinel\r\n"
+        read: 4096
+        name: sentinel
+
+    host:
+      - "{{Hostname}}"
+    port: 26379
+
+    matchers-condition: and
+    matchers:
+      # Redis reports redis_mode, Valkey 8 reports server_mode
+      - type: regex
+        part: server
+        regex:
+          - '(?m)^(redis|server)_mode:sentinel\r?$'
+
+      - type: regex
+        part: sentinel
+        regex:
+          - '(?m)^sentinel_masters:[0-9]+\r?$'
+
+    extractors:
+      - type: regex
+        name: version
+        part: server
+        group: 1
+        regex:
+          # Redis (on Valkey, redis_version is a compatibility value followed by server_name:valkey)
+          - '(?m)^redis_version:([0-9.]+)\r\nredis_git_sha1'
+          - '(?m)^valkey_version:([0-9.]+)'
+
+      - type: regex
+        name: master
+        part: sentinel
+        group: 1
+        regex:
+          - '(?m)^master[0-9]+:name=([^,\r\n]+),status=[a-z_]+,address=[^,\r\n]+'

@@ -1,0 +1,52 @@
+id: chamilo-lms-detect
+
+info:
+  name: Chamilo LMS - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Chamilo LMS (e-learning platform) was detected. The release version is read from the bundled changelog when it is reachable.
+  reference:
+    - https://github.com/chamilo/chamilo-lms
+    - https://github.com/chamilo/chamilo-lms/blob/1.11.x/main/inc/lib/template.lib.php
+    - https://github.com/chamilo/chamilo-lms/blob/1.11.x/main/template/default/layout/head.tpl
+  classification:
+    cpe: cpe:2.3:a:chamilo:chamilo_lms:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: chamilo
+    product: chamilo_lms
+    shodan-query:
+      - "X-Powered-By: Chamilo"
+      - http.component:"Chamilo"
+      - http.title:"Chamilo"
+    fofa-query:
+      - banner="X-Powered-By: Chamilo"
+      - title="Chamilo"
+  tags: tech,chamilo,chamilo-lms,lms,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /documentation/changelog.html HTTP/1.1
+        Host: {{Hostname}}
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 > 0'
+          - 'regex("(?mi)^X-Powered-By: Chamilo", header_1) || contains(body_1, "<meta name=\"generator\" content=\"Chamilo") || contains(body_1, "<link href=\"https://chamilo.org/chamilo-lms/\" rel=\"help\"") || (contains_any(body_2, "<title>Chamilo Changelog</title>", "<title>Changelog - Chamilo LMS</title>") && regex("<h1>Chamilo [0-9]+\\.[0-9]+", body_2))'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '(?s)^.*?<h1>Chamilo ([0-9]+\.[0-9]+(?:\.[0-9]+)?)[^<]{0,20} - '

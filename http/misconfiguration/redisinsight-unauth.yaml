@@ -1,0 +1,59 @@
+id: redisinsight-unauth
+
+info:
+  name: Redis Insight - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Redis Insight is reachable without authentication and has saved database connections. Redis Insight has no login of its own, so an anonymous GET /api/databases lists every saved Redis connection (host, port, connection type, provider).
+    Through the same API an anonymous user can open those connections with the stored credentials, browse and edit keys, and run arbitrary Redis commands in the CLI and Workbench.
+  remediation: |
+    Do not expose Redis Insight to untrusted networks. Put it behind an authenticating reverse proxy or VPN, and remove saved connections that are not needed.
+  reference:
+    - https://redis.io/docs/latest/operate/redisinsight/install/install-on-docker/
+    - https://github.com/RedisInsight/RedisInsight/blob/main/redisinsight/api/src/modules/database/database.controller.ts
+  metadata:
+    max-request: 1
+    vendor: redis
+    product: redisinsight
+    shodan-query: http.title:"Redis Insight"
+    fofa-query: title="Redis Insight" || title="RedisInsight"
+  tags: misconfig,unauth,redis,redisinsight,database,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/databases"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{"id":"[0-9a-zA-Z-]+"'
+          - '"connectionType":"(?:STANDALONE|CLUSTER|SENTINEL|NOT CONNECTED)"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"host":"'
+          - '"port":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: databases
+        group: 1
+        regex:
+          - '"host":"([^"]+)"'

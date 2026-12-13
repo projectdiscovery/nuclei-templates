@@ -1,0 +1,54 @@
+id: krakend-detect
+
+info:
+  name: KrakenD API Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    KrakenD API gateway was detected through its X-Krakend version header, which it adds to every response including 404s, or its default /__health endpoint.
+  reference:
+    - https://www.krakend.io/docs/service-settings/health/
+    - https://github.com/luraproject/lura/blob/master/core/version.go
+    - https://github.com/luraproject/lura/blob/master/router/gin/engine.go
+  classification:
+    cpe: cpe:2.3:a:krakend:krakend:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: krakend
+    product: krakend
+    shodan-query: '"X-Krakend: Version"'
+    fofa-query: header="X-Krakend"
+  tags: tech,krakend,api-gateway,gateway,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/__health"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: header
+        part: header
+        regex:
+          - '(?mi)^X-Krakend:\s*Version\s'
+          - '(?mi)^X-Krakend-Completed:\s*(?:true|false)'
+
+      - type: dsl
+        name: health
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"agents\":\\{.*\\},\"now\":\"[0-9]{4}-[0-9]{2}-[0-9]{2} [^\"]+ m=\\+[0-9.]+\",\"status\":\"ok\"\\}", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Krakend:\s*Version\s+([0-9]+\.[0-9]+[0-9A-Za-z.+-]*)'

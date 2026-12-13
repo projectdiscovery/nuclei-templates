@@ -1,0 +1,52 @@
+id: cratedb-detect
+
+info:
+  name: CrateDB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    CrateDB distributed SQL database HTTP endpoint was detected, either from its root JSON document or from the "CrateDB Authenticator" Basic auth challenge sent when host-based authentication is on. The HTTP endpoint listens on 4200 by default.
+  reference:
+    - https://cratedb.com/docs/crate/reference/en/latest/interfaces/http.html
+    - https://github.com/crate/crate/blob/master/server/src/main/java/io/crate/protocols/http/MainAndStaticFileHandler.java
+    - https://github.com/crate/crate/blob/master/server/src/main/java/io/crate/protocols/http/HttpAuthenticator.java
+  classification:
+    cpe: cpe:2.3:a:crate:cratedb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: crate
+    product: cratedb
+    shodan-query:
+      - port:4200 "cluster_name"
+      - http.title:"CrateDB Admin UI"
+      - "CrateDB Authenticator"
+  tags: tech,crate,cratedb,database,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"ok\"\\s*:\\s*(?:true|false),\\s*\"status\"\\s*:\\s*[0-9]{3},", body)'
+          - 'contains_all(body, "\"cluster_name\"", "\"lucene_version\"", "\"build_snapshot\"")'
+          - '!contains(body, "\"tagline\"")'
+        condition: and
+
+      - type: regex
+        part: header
+        regex:
+          - '(?i)www-authenticate:\s*Basic realm="CrateDB Authenticator"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"number"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"'

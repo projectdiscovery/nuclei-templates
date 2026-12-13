@@ -1,0 +1,56 @@
+id: fluentd-unauth
+
+info:
+  name: Fluentd - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Fluentd monitor_agent API is reachable without authentication. The monitor_agent input has no authentication option and binds to 0.0.0.0:24220, so anyone who can reach it can list every input, filter and output plugin with its configuration (destination hosts, file paths, ports) and buffer state, which exposes the logging pipeline topology. The template lists the plugins, a read-only request.
+  remediation: |
+    Bind monitor_agent to 127.0.0.1 or remove it, and restrict network access to port 24220. Upgrade to Fluentd 1.19.3 or later to stop the API from returning plugin internals on request.
+  reference:
+    - https://docs.fluentd.org/input/monitor_agent
+    - https://github.com/fluent/fluentd/blob/master/lib/fluent/plugin/in_monitor_agent.rb
+    - https://github.com/fluent/fluentd/security/advisories/GHSA-pr7j-96cj-549h
+  classification:
+    cpe: cpe:2.3:a:fluentd:fluentd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: fluentd
+    product: fluentd
+    shodan-query: port:24220 http.html:"plugin_category"
+    fofa-query: port="24220" && body="plugin_category"
+  tags: fluentd,unauth,misconfig,exposure,logs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/plugins.json"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"plugins":['
+          - '"plugin_id":'
+          - '"plugin_category":'
+          - '"output_plugin":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: plugin
+        group: 1
+        regex:
+          - '"plugin_id"\s*:\s*"([^"]+)"'

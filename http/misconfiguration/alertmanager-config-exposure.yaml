@@ -1,0 +1,63 @@
+id: alertmanager-config-exposure
+
+info:
+  name: Prometheus Alertmanager - Configuration Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Prometheus Alertmanager returned its running configuration from /api/v2/status without authentication. Alertmanager has no authentication unless basic auth is set in a --web.config.file, so the status API hands out the whole alertmanager.yml (routes, receivers, SMTP relays and notification integrations).
+  impact: |
+    An unauthenticated attacker can read the alert routing tree and every receiver: e-mail addresses, SMTP smarthost and username, Slack channels, PagerDuty/Opsgenie/webhook integrations and internal hostnames. Secrets are shown as <secret>, but before v0.26.0 webhook URLs (which often embed tokens) are returned in clear text.
+  remediation: |
+    Put Alertmanager behind an authenticating reverse proxy or enable basic auth/TLS with --web.config.file, and do not expose port 9093 to untrusted networks.
+  reference:
+    - https://github.com/prometheus/alertmanager/blob/main/api/v2/openapi.yaml
+    - https://prometheus.io/docs/alerting/latest/https/
+    - https://github.com/prometheus/alertmanager/blob/main/CHANGELOG.md
+  classification:
+    cpe: cpe:2.3:a:prometheus:alertmanager:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: prometheus
+    product: alertmanager
+    shodan-query: http.title:"alertmanager"
+    fofa-query: title="alertmanager"
+  tags: misconfig,unauth,exposure,config,prometheus,alertmanager,monitoring
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2/status"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"config":{"original":"'
+          - '"versionInfo":{'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '\\nreceivers:\\n- name: '
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: receivers
+        group: 1
+        regex:
+          - '\\n- name: ([^"\\]+)\\n'
+
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"versionInfo":\{[^}]*"version":"([^"]+)"'

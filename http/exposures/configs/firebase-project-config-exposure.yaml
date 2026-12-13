@@ -1,0 +1,74 @@
+id: firebase-project-config-exposure
+
+info:
+  name: Firebase Project Configuration and Security Rules - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Firebase project files are served from the web root: firebase.json, .firebaserc (project ids and aliases), the Firestore, Storage and Realtime Database security rules, firestore.indexes.json or a Remote Config template. The rules files show exactly which database and storage paths are readable without authentication. Firebase Hosting ignores these files by default, so this mostly fires when the project root is deployed to another static host.
+  remediation: |
+    Deploy only the public/build directory, not the Firebase project root, or deny these files in the web server configuration. Review the exposed rules for paths that allow unauthenticated reads or writes.
+  reference:
+    - https://firebase.google.com/docs/hosting/full-config#ignore
+    - https://firebase.google.com/docs/cli#project_aliases
+    - https://firebase.google.com/docs/rules/manage-deploy
+    - https://github.com/firebase/firebase-tools/tree/master/templates/init
+  metadata:
+    max-request: 7
+    vendor: google
+    product: firebase
+  tags: exposure,config,firebase,google,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/firebase.json"
+      - "{{BaseURL}}/.firebaserc"
+      - "{{BaseURL}}/firestore.rules"
+      - "{{BaseURL}}/storage.rules"
+      - "{{BaseURL}}/database.rules.json"
+      - "{{BaseURL}}/firestore.indexes.json"
+      - "{{BaseURL}}/remoteconfig.template.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # firebase.json: product sections pointing at rules files
+          - 'regex("\"(firestore|database|storage)\"\\s*:\\s*[\\{\\[][^\\}]*\"rules\"\\s*:\\s*\"[^\"]+\\.(rules|json|bolt)\"", body)'
+          # firebase.json: hosting section (firebase init hosting defaults)
+          - 'regex("\"hosting\"\\s*:\\s*[\\{\\[]", body) && regex("\"public\"\\s*:\\s*\"", body) && (contains(body, "\"firebase.json\"") || regex("\"rewrites\"\\s*:\\s*\\[", body))'
+          # firebase.json: emulators section
+          - 'regex("\"emulators\"\\s*:\\s*\\{", body) && (contains(body, "\"singleProjectMode\"") || regex("\"ui\"\\s*:\\s*\\{\\s*\"enabled\"", body))'
+          # .firebaserc
+          - 'regex("\"projects\"\\s*:\\s*\\{[^\\}]*\"default\"\\s*:\\s*\"[a-z0-9-]+\"", body)'
+          # firestore.rules / storage.rules
+          - 'regex("service[ \\t]+cloud\\.firestore[ \\t]*\\{", body) && contains(body, "match /databases/")'
+          - 'regex("service[ \\t]+firebase\\.storage[ \\t]*\\{", body) && contains(body, "match /b/")'
+          # database.rules.json
+          - 'regex("\"rules\"\\s*:\\s*\\{", body) && regex("\"\\.(read|write|validate|indexOn)\"\\s*:", body)'
+          # firestore.indexes.json
+          - 'regex("\"indexes\"\\s*:\\s*\\[", body) && regex("\"fieldOverrides\"\\s*:\\s*\\[|\"collectionGroup\"\\s*:", body)'
+          # remoteconfig.template.json
+          - 'regex("\"parameters\"\\s*:\\s*\\{", body) && regex("\"defaultValue\"\\s*:\\s*\\{", body) && regex("\"(valueType|conditionalValues|conditions|parameterGroups)\"", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"default"\s*:\s*"([a-z0-9-]+)"'

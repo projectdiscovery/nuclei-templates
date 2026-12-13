@@ -1,0 +1,68 @@
+id: iscsi-discovery-unauth
+
+info:
+  name: iSCSI Target Portal - Unauthenticated Discovery
+  author: pdneo
+  severity: medium
+  description: |
+    The iSCSI target portal accepted a Discovery session with AuthMethod=None (no CHAP) and answered SendTargets=All with its target names and portal addresses.
+    The template sends one Discovery-session Login PDU and one Text PDU. It never logs in to a Normal session, so it does not test whether the targets themselves require CHAP.
+  impact: |
+    Anyone who can reach TCP 3260 learns the storage target IQNs and internal portal addresses, the first step to attaching a disk whose Normal-session login has no CHAP.
+  remediation: |
+    Require CHAP for discovery sessions (LIO/targetcli: discovery_auth enable=1; Windows iSCSI Target Server and NAS firmware: enable CHAP for discovery), restrict initiator ACLs, and do not expose TCP 3260 to untrusted networks.
+  reference:
+    - https://www.rfc-editor.org/rfc/rfc7143#section-11.12
+    - https://www.rfc-editor.org/rfc/rfc7143#appendix-C
+    - https://nmap.org/nsedoc/scripts/iscsi-info.html
+    - https://specterops.io/blog/2026/11/04/unauthenticated-iscsi-target-server/
+  metadata:
+    max-request: 1
+    shodan-query: port:3260 "TargetName"
+    fofa-query: port="3260"
+  tags: network,iscsi,storage,tcp,misconfig,exposure
+
+tcp:
+  - inputs:
+      # Login Request, immediate, T=1 CSG=0 NSG=3, ISID 400001370000, ITT 1, CmdSN 1;
+      # data: InitiatorName=iqn.2024-01.io.projectdiscovery:nuclei, SessionType=Discovery, AuthMethod=None
+      - data: "438300000000005b40000137000000000000000100000000000000010000000000000000000000000000000000000000496e69746961746f724e616d653d69716e2e323032342d30312e696f2e70726f6a656374646973636f766572793a6e75636c65690053657373696f6e547970653d446973636f7665727900417574684d6574686f643d4e6f6e650000"
+        type: hex
+        read: 1024
+        name: login
+      # Text Request, F=1, ITT 2, TTT 0xffffffff, CmdSN 1, ExpStatSN 1; data: SendTargets=All
+      - data: "0480000000000010000000000000000000000002ffffffff00000001000000010000000000000000000000000000000053656e64546172676574733d416c6c00"
+        type: hex
+        read: 4096
+        name: sendtargets
+
+    host:
+      - "{{Hostname}}"
+    port: 3260
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: login
+        encoding: hex
+        words:
+          - "2383"
+
+      - type: word
+        part: sendtargets
+        encoding: hex
+        words:
+          - "2480"
+
+      - type: regex
+        part: sendtargets
+        regex:
+          - 'TargetName=(iqn\.|eui\.|naa\.)'
+
+    extractors:
+      - type: regex
+        part: sendtargets
+        name: target
+        group: 1
+        regex:
+          - 'TargetName=([\x21-\x7e]+)'

@@ -1,0 +1,54 @@
+id: seq-unauth
+
+info:
+  name: Datalust Seq - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Datalust Seq is running with authentication disabled, which is the default unless an admin password is set at first run. Every anonymous visitor is then treated as the built-in administrator and can search all ingested log events, read and create API keys, change settings and install Seq apps. The template reads the current user, a read-only request that returns the administrator account only when authentication is off.
+  remediation: |
+    Enable authentication in Settings > Users (or set SEQ_FIRSTRUN_ADMINPASSWORD on first start), and restrict network access to the Seq UI/API port.
+  reference:
+    - https://datalust.co/docs/getting-started-with-docker
+    - https://datalust.co/docs/using-the-http-api
+  classification:
+    cpe: cpe:2.3:a:datalust:seq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: datalust
+    product: seq
+    shodan-query: http.title:"Seq"
+    fofa-query: title="Seq"
+  tags: datalust,seq,logs,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/users/current"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"Username":'
+          - '"RoleIds":'
+          - '"SearchHistory":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: username
+        group: 1
+        regex:
+          - '"Username"\s*:\s*"([^"]+)"'

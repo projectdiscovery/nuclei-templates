@@ -1,0 +1,48 @@
+id: ory-hydra-detect
+
+info:
+  name: Ory Hydra - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Ory Hydra OAuth 2.0 and OpenID Connect server was detected through its OpenID discovery document or its built-in fallback error page.
+    The public API listens on port 4444 by default; the admin API listens on 4445.
+  reference:
+    - https://github.com/ory/hydra
+    - https://github.com/ory/hydra/blob/v2.3.0/oauth2/handler.go
+    - https://github.com/ory/hydra/blob/v2.3.0/oauth2/handler_fallback_endpoints.go
+    - https://www.ory.com/docs/hydra/self-hosted/production
+  classification:
+    cpe: cpe:2.3:a:ory:hydra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: ory
+    product: hydra
+    shodan-query: http.html:"An OAuth 2.0 Error Occurred"
+    fofa-query: body="credentials_endpoint_draft_00"
+  tags: tech,ory,hydra,oauth,oidc,sso,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.well-known/openid-configuration"
+      - "{{BaseURL}}/oauth2/fallbacks/error"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: openid-discovery
+        part: body
+        words:
+          - '"credentials_endpoint_draft_00"'
+          - '"credentials_supported_draft_00"'
+        condition: and
+
+      - type: word
+        name: fallback-error-page
+        part: body
+        words:
+          - "<title>An OAuth 2.0 Error Occurred</title>"
+          - "configuration key <code>urls.error</code>"
+        condition: and

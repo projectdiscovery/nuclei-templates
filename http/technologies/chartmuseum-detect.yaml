@@ -1,0 +1,45 @@
+id: chartmuseum-detect
+
+info:
+  name: ChartMuseum - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ChartMuseum Helm chart repository server was detected through its welcome page or its basic-auth challenge, with the version read from the unauthenticated /info endpoint.
+  reference:
+    - https://github.com/helm/chartmuseum
+    - https://github.com/helm/chartmuseum/blob/main/pkg/chartmuseum/server/multitenant/handlers.go
+  classification:
+    cpe: cpe:2.3:a:helm:chartmuseum:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: helm
+    product: chartmuseum
+    shodan-query: http.title:"Welcome to ChartMuseum!"
+    fofa-query: title="Welcome to ChartMuseum!"
+  tags: tech,helm,chartmuseum,kubernetes,devops,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /info HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Welcome to ChartMuseum!</title>") || (status_code_1 == 401 && regex("(?mi)^WWW-Authenticate:\\s*Basic realm=\"ChartMuseum\"", header_1))'
+          - 'status_code_2 > 0'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '^\{"version":"v?([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)"\}'

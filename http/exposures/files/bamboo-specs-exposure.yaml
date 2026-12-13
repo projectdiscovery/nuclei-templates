@@ -1,0 +1,49 @@
+id: bamboo-specs-exposure
+
+info:
+  name: Atlassian Bamboo YAML Specs - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Bamboo YAML Specs file (bamboo-specs/bamboo.yml) is served from the web root. It defines the Bamboo plan or deployment project: project and plan keys, stages, jobs, script tasks, artifacts and deployment environments.
+  remediation: |
+    Remove the bamboo-specs folder and the other repository files from the web root, or deny access to them in the web server configuration.
+  reference:
+    - https://confluence.atlassian.com/spaces/BAMBOO/pages/938844479/Bamboo+YAML+Specs
+    - https://docs.atlassian.com/bamboo-specs-docs/latest/specs.html?yaml
+  classification:
+    cpe: cpe:2.3:a:atlassian:bamboo:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: atlassian
+    product: bamboo
+  tags: exposure,config,cicd,atlassian,bamboo,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/bamboo-specs/bamboo.yml"
+      - "{{BaseURL}}/bamboo-specs/bamboo.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # plan specs: version: 2 + plan: with project-key
+          - 'regex("(?m)^version:[ \\t]*2[ \\t]*$", body) && regex("(?m)^plan:[ \\t]*$", body) && regex("(?m)^[ \\t]+project-key:[ \\t]*\\S", body)'
+          # deployment specs: version: 2 + deployment: with source-plan
+          - 'regex("(?m)^version:[ \\t]*2[ \\t]*$", body) && regex("(?m)^deployment:[ \\t]*$", body) && regex("(?m)^[ \\t]+source-plan:[ \\t]*\\S", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,65 @@
+id: flarum-detect
+
+info:
+  name: Flarum - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Flarum forum software was detected through its frontend shell markup, its X-Powered-By or flarum_session headers, or its JSON:API forum document.
+  reference:
+    - https://github.com/flarum/framework/blob/1.x/framework/core/views/frontend/content.blade.php
+    - https://github.com/flarum/framework/blob/1.x/framework/core/views/frontend/app.blade.php
+    - https://github.com/flarum/framework/blob/1.x/framework/core/src/Http/Middleware/FlarumPromotionHeader.php
+    - https://docs.flarum.org/rest-api
+  classification:
+    cpe: cpe:2.3:a:flarum:flarum:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: flarum
+    product: flarum
+    shodan-query:
+      - "\"flarum_session\""
+      - cpe:"cpe:2.3:a:flarum:flarum"
+    fofa-query:
+      - header="flarum_session="
+      - body="flarum-loading"
+  tags: tech,flarum,forum,php,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: frontend-shell
+        part: body
+        words:
+          - '<div id="flarum-loading"'
+          - '<script id="flarum-json-payload"'
+        condition: or
+
+      - type: regex
+        name: powered-by
+        part: header
+        regex:
+          - '(?mi)^X-Powered-By:\s*Flarum\s*$'
+
+      - type: regex
+        name: session-cookie
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie:\s*flarum_session='
+
+      - type: word
+        name: forum-api
+        part: body
+        words:
+          - '"type":"forums"'
+          - '"apiUrl":'
+          - '"welcomeTitle":'
+        condition: and

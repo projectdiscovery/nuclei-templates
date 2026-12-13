@@ -1,0 +1,56 @@
+id: hadoop-yarn-rpc-unauth
+
+info:
+  name: Apache Hadoop YARN ResourceManager RPC - SIMPLE Authentication Accepted
+  author: pdneo
+  severity: critical
+  description: |
+    The YARN ResourceManager client RPC port accepted a connection with SIMPLE authentication (no Kerberos): an ApplicationClientProtocol.getClusterMetrics call sent as an arbitrary user name succeeded. Anyone can then submit YARN applications, which run commands on the cluster nodes.
+    Hadoop uses SIMPLE authentication unless hadoop.security.authentication is set to kerberos; the ResourceManager client RPC port is 8032.
+  impact: |
+    An attacker can submit applications as any user and execute commands on every NodeManager (the YARN RPC mining campaigns reported by Alibaba Cloud used this port).
+  remediation: |
+    Enable Kerberos (hadoop.security.authentication=kerberos, hadoop.security.authorization=true), set yarn.acl.enable with restrictive queue ACLs, and restrict port 8032 to the cluster network.
+  reference:
+    - https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/SecureMode.html
+    - https://github.com/apache/hadoop/blob/trunk/hadoop-common-project/hadoop-common/src/main/java/org/apache/hadoop/ipc/Server.java
+    - https://github.com/apache/hadoop/blob/trunk/hadoop-common-project/hadoop-common/src/main/proto/RpcHeader.proto
+    - https://www.alibabacloud.com/blog/who-is-using-my-computing-resources-zero-day-attack-warning-for-hadoop-yarn-rpc_598248
+  classification:
+    cpe: cpe:2.3:a:apache:hadoop:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: hadoop
+    shodan-query: port:8032 "hadoop"
+    fofa-query: protocol="hadoop-ipc"
+  tags: network,apache,hadoop,yarn,resourcemanager,rpc,tcp,unauth,misconfig,rce
+
+tcp:
+  - inputs:
+      # connection header "hrpc", IPC version 9, service class 0, auth protocol NONE (SIMPLE);
+      # connection context (callId -3, effectiveUser "nuclei", protocol) and one call (callId 0):
+      # ApplicationClientProtocol.getClusterMetrics (no arguments, read-only)
+      - data: "687270630900000000005e1a08021000180522106e75636c65692d6861646f6f702d303128014212080a066e75636c65691a366f72672e6170616368652e6861646f6f702e7961726e2e6170692e4170706c69636174696f6e436c69656e7450726f746f636f6c50420000006a1a08021000180022106e75636c65692d6861646f6f702d303128014d0a11676574436c75737465724d65747269637312366f72672e6170616368652e6861646f6f702e7961726e2e6170692e4170706c69636174696f6e436c69656e7450726f746f636f6c5042180100"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 8032
+    read-size: 2048
+
+    matchers-condition: or
+    matchers:
+      # RpcResponseHeaderProto: callId 0, status SUCCESS, serverIpcVersionNum 9, our clientId echoed
+      - type: dsl
+        name: simple-auth-accepted
+        dsl:
+          - 'regex("^[0-9a-f]{8}[0-9a-f]{2}080010001809", hex_encode(data)) && contains(hex_encode(data), "3a106e75636c65692d6861646f6f702d3031")'
+
+      # SIMPLE authentication accepted, call refused by a service-level ACL (hadoop.security.authorization):
+      # the claimed user name is still trusted, so any ACL-listed user can be impersonated
+      - type: word
+        name: simple-auth-acl-denied
+        part: data
+        words:
+          - "(auth:SIMPLE) is not authorized for protocol"

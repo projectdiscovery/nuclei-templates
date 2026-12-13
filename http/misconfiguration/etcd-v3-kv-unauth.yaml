@@ -1,0 +1,69 @@
+id: etcd-v3-kv-unauth
+
+info:
+  name: etcd v3 KV Store - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The etcd v3 gRPC gateway on 2379 returned key names from the KV store without credentials. etcd has authentication off by default, so anyone who reaches the client port can read and write every key, including Kubernetes Secrets stored under /registry/.
+    The check is one read-only Range call (POST, the gateway's only way to read) with keys_only and limit 1, so it returns one key name and the key count, never values.
+  remediation: |
+    Enable etcd authentication (etcdctl auth enable) or require client certificates with --client-cert-auth, and do not expose the client port (2379) to untrusted networks.
+  reference:
+    - https://etcd.io/docs/v3.5/dev-guide/api_grpc_gateway/
+    - https://etcd.io/docs/v3.5/op-guide/authentication/rbac/
+  classification:
+    cpe: cpe:2.3:a:etcd:etcd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: etcd
+    product: etcd
+    shodan-query: port:2379 product:"etcd"
+  tags: etcd,kubernetes,k8s,kv,unauth,misconfig,exposure
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/v3/kv/range"
+      - "{{BaseURL}}/v3beta/kv/range"
+
+    headers:
+      Content-Type: application/json
+    body: '{"key":"AA==","range_end":"AA==","keys_only":true,"limit":1}'
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"header":{"cluster_id":"'
+          - '"member_id":"'
+          - '"raft_term":"'
+          - '"kvs":[{"key":"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: key_count
+        part: body
+        group: 1
+        regex:
+          - '"count":"([0-9]+)"'
+
+      - type: regex
+        name: first_key_base64
+        part: body
+        group: 1
+        regex:
+          - '"kvs":\[\{"key":"([A-Za-z0-9+/=]+)"'

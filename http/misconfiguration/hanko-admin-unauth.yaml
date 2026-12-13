@@ -1,0 +1,42 @@
+id: hanko-admin-unauth
+
+info:
+  name: Hanko Admin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Hanko admin API is reachable without authentication. The self-hosted Hanko admin API (port 8001 by default) has no authentication of its own and manages users, emails, passwords, passkeys, sessions, webhooks and audit logs.
+    The template confirms the Hanko status page and lists users filtered by a random email address, so the read-only request returns an empty list and no user data.
+  impact: |
+    Attackers can read, create or delete users, change their emails, passwords and passkeys, and revoke or inspect sessions, which is account takeover of every user of the application.
+  remediation: |
+    Do not expose the Hanko admin port (8001) to untrusted networks. Keep it on an internal interface and put any remote access behind an authenticating proxy or network policy.
+  reference:
+    - https://github.com/teamhanko/hanko/blob/backend/v3.2.0/backend/handler/admin_router.go
+    - https://github.com/teamhanko/hanko/blob/backend/v3.2.0/backend/handler/user_admin.go
+    - https://docs.hanko.io
+  metadata:
+    max-request: 2
+    vendor: teamhanko
+    product: hanko
+    shodan-query: port:8001 http.title:"API Integration Status"
+    fofa-query: port="8001" && title="API Integration Status"
+  tags: misconfig,unauth,exposure,teamhanko,hanko,auth
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/users?per_page=1&email=nuclei-{{randstr}}@example.invalid"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains_all(body_1, "<title>API Integration Status</title>", "href=\"https://docs.hanko.io\"")'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\[\\s*\\]\\s*$", body_2)'
+          - 'regex("(?i)x-total-count:\\s*0", header_2)'
+          - 'regex("(?i)link:\\s*<[^>]*/users\\?[^>]*per_page=1[^>]*>;\\s*rel=\"first\"", header_2)'
+        condition: and

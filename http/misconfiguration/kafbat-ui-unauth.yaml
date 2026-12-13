@@ -1,0 +1,61 @@
+id: kafbat-ui-unauth
+
+info:
+  name: Kafbat UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Kafbat UI (kafka-ui) is reachable without authentication. Its default auth.type is DISABLED, so an anonymous GET /api/clusters lists every configured Kafka cluster with its status, broker and topic counts.
+    The same access browses and produces topic messages, edits topic and broker configuration, manages consumer groups, schemas and connectors, and deletes topics.
+  remediation: |
+    Enable authentication (AUTH_TYPE=LOGIN_FORM, OAUTH2 or LDAP) with RBAC, set KAFKA_CLUSTERS_N_READONLY=true where writes are not needed, and keep the UI off the internet.
+  reference:
+    - https://ui.docs.kafbat.io/configuration/authentication
+    - https://github.com/kafbat/kafka-ui
+    - https://github.com/kafbat/kafka-ui/blob/main/api/src/main/resources/application.yml
+  metadata:
+    max-request: 1
+    vendor: kafbat
+    product: kafka-ui
+    shodan-query: http.title:"Kafbat UI"
+    fofa-query: title="Kafbat UI"
+  tags: misconfig,unauth,kafbat,kafka-ui,kafka,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/clusters"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{"name":"[^"]+"'
+          - '"status":"(?:online|offline|initializing)"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"brokerCount":'
+          - '"topicCount":'
+          - '"readOnly":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: clusters
+        group: 1
+        regex:
+          - '\{"name":"([^"]+)","defaultCluster"'

@@ -1,0 +1,50 @@
+id: hazelcast-management-center-panel
+
+info:
+  name: Hazelcast Management Center Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Hazelcast Management Center web console was detected through its index page title and its /mcbootstrap.js bootstrap script, with the version extracted from MC_VERSION.
+    Management Center listens on 8080 (8443 with TLS) by default, with a health check on 8081.
+  reference:
+    - https://docs.hazelcast.com/management-center/latest/getting-started/install
+    - https://docs.hazelcast.com/management-center/latest/deploy-manage/security-providers
+  classification:
+    cpe: cpe:2.3:a:hazelcast:management_center:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: hazelcast
+    product: management_center
+    shodan-query: http.title:"Hazelcast Management Center"
+    fofa-query: title="Hazelcast Management Center"
+  tags: panel,hazelcast,management_center,imdg,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/mcbootstrap.js"
+
+    # the title matcher waits for the second response so the version is extracted first
+    req-condition: true
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: bootstrap-js
+        dsl:
+          - 'regex("window\\.MC_VERSION\\s*=\\s*\"[0-9]", body_2) && contains(body_2, "MANCENTER_URL_PREFIX")'
+
+      - type: dsl
+        name: index-page
+        dsl:
+          - 'status_code_2 > 0 && contains(body_1, "<title>Hazelcast Management Center</title>") && contains(body_1, "/mcbootstrap.js")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - 'window\.MC_VERSION\s*=\s*"([0-9]+\.[0-9]+[0-9A-Za-z.-]*)"'

@@ -1,0 +1,79 @@
+id: pinpoint-apm-panel
+
+info:
+  name: Pinpoint APM Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Naver Pinpoint APM web UI was detected (1.x AngularJS, 2.x Angular or 3.x React frontend), with the version read from its frontend configuration API when available.
+    The pinpoint-web Spring Boot application listens on port 8080 by default.
+  reference:
+    - https://github.com/pinpoint-apm/pinpoint
+    - https://github.com/pinpoint-apm/pinpoint/blob/v2.5.4/web/src/main/angular/src/index.html
+    - https://github.com/pinpoint-apm/pinpoint/blob/master/web/src/main/java/com/navercorp/pinpoint/web/frontend/export/ConfigPropertiesExporter.java
+  classification:
+    cpe: cpe:2.3:a:pinpoint-apm:pinpoint:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: pinpoint-apm
+    product: pinpoint
+    shodan-query: http.title:"PINPOINT"
+    fofa-query: title="PINPOINT"
+  tags: panel,pinpoint-apm,pinpoint,apm,naver,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: ui-v1
+        part: body
+        words:
+          - "<title>PINPOINT</title>"
+          - 'ng-app="pinpointApp"'
+        condition: and
+
+      - type: word
+        name: ui-v2
+        part: body
+        words:
+          - "<title>PINPOINT</title>"
+          - '<body id="pinpoint">'
+        condition: and
+
+      - type: word
+        name: ui-v3
+        part: body
+        words:
+          - "<title>PINPOINT</title>"
+          - "__pinpoint_popper_root__"
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/configuration"
+      - "{{BaseURL}}/configuration"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        name: configuration-api
+        part: body
+        words:
+          - '"sendUsage":'
+          - '"editUserInfo":'
+          - '"enableServerMapRealTime":'
+          - '"showApplicationStat":'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9][^"]*)"'

@@ -1,0 +1,75 @@
+id: collabora-online-detect
+
+info:
+  name: Collabora Online - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Collabora Online (CODE / coolwsd, formerly LibreOffice Online) was detected through its WOPI capabilities or discovery endpoint.
+    The coolwsd service listens on 9980 by default and is often published on its own host for WOPI clients such as Nextcloud.
+  reference:
+    - https://github.com/CollaboraOnline/online
+    - https://sdk.collaboraonline.com/docs/advanced_integration.html
+    - https://github.com/CollaboraOnline/online/blob/main/wsd/ClientRequestDispatcher.cpp
+  classification:
+    cpe: cpe:2.3:a:collabora:online:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: collabora
+    product: online
+    shodan-query: '"COOLWSD HTTP Server"'
+    fofa-query: header="COOLWSD"
+  tags: tech,collabora,online,code,coolwsd,wopi,office,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/hosting/capabilities"
+      - "{{BaseURL}}/hosting/discovery"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: capabilities
+        part: body
+        words:
+          - '"convert-to":{'
+          - '"productName":"'
+          - '"hasTemplateSource":'
+        condition: and
+
+      - type: regex
+        name: wopi-discovery
+        part: body
+        regex:
+          - '(?s)<wopi-discovery>.*urlsrc="[^"]*/(?:cool|loleaflet)\.html\?'
+
+      - type: regex
+        name: coolwsd-header
+        part: header
+        regex:
+          - '(?mi)^(?:Server|User-Agent): [CL]OOLWSD (?:HTTP|WOPI) (?:Server|Agent)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"productVersion":"([0-9]+(?:\.[0-9]+)+)"'
+
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^(?:Server|User-Agent): [CL]OOLWSD (?:HTTP|WOPI) (?:Server|Agent) ([0-9]+(?:\.[0-9]+)+)'
+
+      - type: regex
+        name: product
+        part: body
+        group: 1
+        regex:
+          - '"productName":"([^"]+)"'

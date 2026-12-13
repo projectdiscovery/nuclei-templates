@@ -1,0 +1,48 @@
+id: vite-dev-server-detect
+
+info:
+  name: Vite Dev Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Vite development server was detected from its HMR client module (/@vite/client) or from its "Blocked request" host check response.
+    The dev server listens on port 5173 by default; Nuxt serves the client under /_nuxt/.
+  reference:
+    - https://vite.dev/guide/
+    - https://github.com/vitejs/vite/blob/main/packages/vite/src/client/client.ts
+    - https://vite.dev/config/server-options.html#server-allowedhosts
+  classification:
+    cpe: cpe:2.3:a:vitejs:vite:*:*:*:*:*:node.js:*:*
+  metadata:
+    max-request: 2
+    vendor: vitejs
+    product: vite
+    shodan-query: http.html:"/@vite/client"
+    fofa-query: body="/@vite/client"
+  tags: tech,vitejs,vite,devserver,nodejs,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/@vite/client"
+      - "{{BaseURL}}/_nuxt/@vite/client"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: hmr-client
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "[vite] connecting...")'
+          - 'regex("(?i)content-type:\\s*(text|application)/javascript", header)'
+        condition: and
+
+      - type: dsl
+        name: host-check
+        dsl:
+          - 'status_code == 403'
+          - 'contains(body, "Blocked request. This host (")'
+          - 'contains(body, "server.allowedHosts")'
+        condition: and

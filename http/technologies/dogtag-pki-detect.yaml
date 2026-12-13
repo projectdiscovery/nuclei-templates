@@ -1,0 +1,62 @@
+id: dogtag-pki-detect
+
+info:
+  name: Dogtag PKI / Red Hat Certificate System - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Dogtag PKI (Red Hat Certificate System) CA, KRA or OCSP subsystem was detected via its unauthenticated getStatus servlet.
+    Standalone instances listen on 8080/8443; FreeIPA proxies /ca/ on 443.
+  reference:
+    - https://github.com/dogtagpki/pki/blob/master/base/server/src/main/java/com/netscape/cms/servlet/csadmin/GetStatus.java
+    - https://github.com/dogtagpki/pki/blob/master/base/ca/src/main/java/com/netscape/cms/servlet/csadmin/CAGetStatus.java
+    - https://github.com/freeipa/freeipa/blob/master/ipapython/dogtag.py
+    - https://pagure.io/freeipa/issue/4676
+  classification:
+    cpe: cpe:2.3:a:dogtagpki:dogtagpki:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: dogtagpki
+    product: dogtagpki
+    shodan-query: http.html:"PKIException"
+  tags: tech,dogtagpki,dogtag,redhat,pki,certificate-system,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/ca/admin/ca/getStatus"
+      - "{{BaseURL}}/kra/admin/kra/getStatus"
+      - "{{BaseURL}}/ocsp/admin/ocsp/getStatus"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: json
+        part: body
+        regex:
+          - '\{\s*"Response"\s*:\s*\{\s*"State"\s*:\s*"-?[0-9]+"\s*,\s*"Type"\s*:\s*"(?:CA|KRA|OCSP|TKS|TPS)"\s*,\s*"Status"\s*:\s*"(?:running|starting)"'
+
+      - type: regex
+        name: xml
+        part: body
+        regex:
+          - '<XMLResponse><State>-?[0-9]+</State><Type>(?:CA|KRA|OCSP|TKS|TPS)</Type><Status>(?:running|starting)</Status>'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"Version"\s*:\s*"([0-9]+\.[0-9]+[^"]*)"'
+          - '<Version>([0-9]+\.[0-9]+[^<]*)</Version>'
+
+      - type: regex
+        name: subsystem
+        part: body
+        group: 1
+        regex:
+          - '"Type"\s*:\s*"([A-Z]+)"'
+          - '<Type>([A-Z]+)</Type>'

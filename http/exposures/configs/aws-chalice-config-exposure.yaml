@@ -1,0 +1,47 @@
+id: aws-chalice-config-exposure
+
+info:
+  name: AWS Chalice Project Configuration - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The AWS Chalice project configuration .chalice/config.json is served from the web root. It names the app and its stages and often holds per-stage environment_variables, IAM role ARNs and API Gateway settings.
+  remediation: |
+    Do not serve the Chalice project directory; deny .chalice/ in the web server configuration and move secrets out of environment_variables into Secrets Manager or SSM Parameter Store.
+  reference:
+    - https://aws.github.io/chalice/topics/configfile.html
+    - https://github.com/aws/chalice
+  metadata:
+    max-request: 1
+    vendor: amazon
+    product: chalice
+  tags: exposure,config,aws,amazon,chalice,serverless,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.chalice/config.json"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"app_name\"\\s*:\\s*\"[^\"]+\"", body) && regex("\"stages\"\\s*:\\s*\\{", body) && regex("\"version\"\\s*:\\s*\"[0-9.]+\"", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"app_name"\s*:\s*"([^"]+)"'

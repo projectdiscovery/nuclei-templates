@@ -1,0 +1,72 @@
+id: openwhisk-default-key
+
+info:
+  name: Apache OpenWhisk - Default Auth Key
+  author: pdneo
+  severity: high
+  description: |
+    Apache OpenWhisk accepts a published default API key: the guest key (23bc46b1-...) or the whisk.system key (789c46b1-...) that the OpenWhisk Ansible deployment, the Kubernetes Helm chart and the standalone server ship. Anyone holding the key can list, create and invoke actions in that namespace, which runs arbitrary code on the platform.
+  remediation: |
+    Generate new keys for the guest and whisk.system subjects (wskadmin user create / helm values whisk.auth.guest and whisk.auth.system) and remove the published defaults.
+  reference:
+    - https://github.com/apache/openwhisk/blob/master/ansible/files/auth.guest
+    - https://github.com/apache/openwhisk/blob/master/ansible/files/auth.whisk.system
+    - https://github.com/apache/openwhisk-deploy-kube/blob/master/helm/openwhisk/values.yaml
+  classification:
+    cpe: cpe:2.3:a:apache:openwhisk:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: apache
+    product: openwhisk
+    shodan-query: http.html:"OpenWhisk API"
+    fofa-query: body="OpenWhisk API"
+  tags: openwhisk,apache,serverless,default-login
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "\"description\":\"OpenWhisk API\"")'
+          - 'contains(body, "\"api_version_path\":\"v1\"")'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /api/v1/namespaces HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Basic {{base64(uuid + ':' + key)}}
+
+    attack: pitchfork
+    payloads:
+      uuid:
+        - 23bc46b1-71f6-4ed5-8c54-816aa4f8c502
+        - 789c46b1-71f6-4ed5-8c54-816aa4f8c502
+      key:
+        - 123zO3xZCLrMN6v2BKK1dXYFpXlPkccOFqm12CdAsMgRU4VrNZ9lyGVCGuMDGIwP
+        - abczO3xZCLrMN6v2BKK1dXYFpXlPkccOFqm12CdAsMgRU4VrNZ9lyGVCGuMDGIwP
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$", trim_space(body))'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: namespace
+        group: 1
+        regex:
+          - '^\["([^"]+)"'

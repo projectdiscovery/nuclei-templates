@@ -1,0 +1,50 @@
+id: drupal-update-free-access
+
+info:
+  name: Drupal update.php - Anonymous Access Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Drupal's database update script (update.php) was open to anonymous users because $settings['update_free_access'] (Drupal 8 and later) or $update_free_access (Drupal 7) was left set to TRUE. Any visitor can review and run pending database updates, which risks data integrity and availability, and sees the installed modules with pending updates.
+    Detection reads the update script's first page only; it never selects or runs updates.
+  remediation: |
+    Set $settings['update_free_access'] = FALSE; (Drupal 8+) or $update_free_access = FALSE; (Drupal 7) in settings.php, and run updates as a user with the "Administer software updates" permission or with drush updatedb.
+  reference:
+    - https://www.drupal.org/docs/updating-drupal
+    - https://github.com/drupal/drupal/blob/11.x/sites/default/default.settings.php
+    - https://github.com/drupal/drupal/blob/11.x/core/modules/system/src/Controller/DbUpdateController.php
+    - https://github.com/drupal/drupal/blob/7.x/update.php
+  classification:
+    cpe: cpe:2.3:a:drupal:drupal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: drupal
+    product: drupal
+    shodan-query: http.component:"Drupal"
+  tags: misconfig,drupal,update,exposure
+
+http:
+  - method: GET
+    # Drupal 7 redirects /update.php to ?op=info; Drupal 8+ ignores the query and shows the same info page
+    path:
+      - "{{BaseURL}}/update.php?op=info"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: info-page
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "<title>Drupal database update")'
+          - 'contains(body, "Use this utility to update your database whenever a")'
+          - 'regex("update\\.php(?:/selection\"|\\?op=selection&)", body)'
+        condition: and
+
+      # shown instead of the info page when the update-phase requirements report warnings or errors; also only after the access check
+      - type: dsl
+        name: requirements-problem
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "<title>Requirements problem")'
+          - 'regex("Check the messages and <a href=\"[^\"]*update\\.php[^\"]*\">try again</a>", body)'
+        condition: and

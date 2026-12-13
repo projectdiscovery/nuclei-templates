@@ -1,0 +1,54 @@
+id: ksqldb-server-unauth
+
+info:
+  name: Confluent ksqlDB Server - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The ksqlDB server REST API accepts statements without authentication, which is the default (authentication.method is NONE). The template POSTs the read-only statement LIST TOPICS; to the /ksql endpoint, the API's only way to run a query, and matches the returned Kafka topic list. The same endpoint runs any ksqlDB statement, including PRINT on any topic, CREATE STREAM/TABLE, INSERT and CREATE SOURCE/SINK CONNECTOR.
+  impact: |
+    Remote attackers can read and write data in every Kafka topic the server can reach, create or drop streams, tables and persistent queries, and create Kafka Connect connectors.
+  remediation: |
+    Enable authentication (authentication.method=BASIC with a JAAS realm, mTLS, or an authenticating proxy), configure Kafka ACLs for the ksqlDB service principal, and do not expose port 8088 to untrusted networks.
+  reference:
+    - https://docs.ksqldb.io/en/latest/operate-and-deploy/installation/server-config/security/
+    - https://docs.ksqldb.io/en/latest/developer-guide/ksqldb-rest-api/ksql-endpoint/
+    - https://docs.ksqldb.io/en/latest/developer-guide/ksqldb-reference/show-topics/
+  metadata:
+    max-request: 1
+    vendor: confluent
+    product: ksqldb
+    shodan-query: "\"KsqlServerInfo\""
+    fofa-query: body="KsqlServerInfo"
+  tags: misconfig,unauth,exposure,confluent,ksqldb,ksql,kafka
+
+http:
+  - raw:
+      - |
+        POST /ksql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/vnd.ksql.v1+json; charset=utf-8
+        Accept: application/vnd.ksql.v1+json
+
+        {"ksql":"LIST TOPICS;","streamsProperties":{}}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"@type":"kafka_topics"'
+          - '"topics":['
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: topics
+        part: body
+        group: 1
+        regex:
+          - '\{"name":"([^"]+)","replicaInfo"'

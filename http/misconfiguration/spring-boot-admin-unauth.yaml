@@ -1,0 +1,62 @@
+id: spring-boot-admin-unauth
+
+info:
+  name: Spring Boot Admin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Spring Boot Admin server answered its /applications API without authentication and listed registered applications with their actuator management URLs.
+    Spring Boot Admin ships without authentication unless Spring Security is added, and it proxies every registered instance's actuator endpoints (env, heapdump, loggers, jolokia), so an anonymous user can read secrets and change runtime state of those applications.
+  remediation: |
+    Add Spring Security to the Spring Boot Admin server (form login plus HTTP Basic for clients, as in the reference documentation) or restrict network access to it, and protect the actuator endpoints of the registered applications.
+  reference:
+    - https://docs.spring-boot-admin.com/
+    - https://github.com/codecentric/spring-boot-admin/blob/master/spring-boot-admin-server/src/main/java/de/codecentric/boot/admin/server/web/ApplicationsController.java
+    - https://github.com/codecentric/spring-boot-admin/security/advisories/GHSA-w3x5-427h-wfq6
+  classification:
+    cpe: cpe:2.3:a:codecentric:spring_boot_admin:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: codecentric
+    product: spring_boot_admin
+    shodan-query: http.title:"Spring Boot Admin"
+    fofa-query: title="Spring Boot Admin"
+  tags: misconfig,unauth,codecentric,spring_boot_admin,spring-boot-admin,springboot,actuator,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/applications"
+      - "{{BaseURL}}/admin/applications"
+
+    headers:
+      Accept: application/json
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"registration":{'
+          - '"managementUrl":"'
+          - '"statusInfo":{'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: application
+        part: body
+        group: 1
+        regex:
+          - '"registration":\{"name":"([^"]+)"'

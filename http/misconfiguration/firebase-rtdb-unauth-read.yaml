@@ -1,0 +1,147 @@
+id: firebase-rtdb-unauth-read
+
+info:
+  name: Firebase Realtime Database - Unauthenticated Read
+  author: pdneo
+  severity: high
+  description: |
+    The Firebase Realtime Database named in the site's Firebase config (databaseURL in the page, its JavaScript bundle or the Firebase Hosting /__/firebase/init.json) answers an unauthenticated read of its root, so its Security Rules allow ".read": true for everyone. The template also checks the database directly when the target itself is a *.firebaseio.com or *.firebasedatabase.app host.
+    The proof is GET /.json?shallow=true, which returns only the top-level key names, never the data under them.
+  remediation: |
+    Replace the open rules with rules that require authentication and limit each user to their own data (for example ".read": "auth != null && auth.uid === $uid" under /users/$uid), deploy them with firebase deploy --only database, and review what was readable.
+  reference:
+    - https://firebase.google.com/docs/database/rest/retrieve-data#shallow
+    - https://firebase.google.com/docs/reference/rest/database
+    - https://firebase.google.com/docs/database/security/core-syntax
+    - https://firebase.google.com/docs/hosting/reserved-urls
+  metadata:
+    max-request: 4
+    vendor: google
+    product: firebase
+    shodan-query: http.html:"firebaseio.com"
+    fofa-query: body="firebaseio.com"
+  tags: misconfig,unauth,exposure,firebase,google,baas,rtdb
+
+flow: |
+  http("page");
+  let target = String(iterate(template["fb_target"])[0] || "").toLowerCase().replace(/:443$/, "");
+  let rtdb = "";
+  if (/^[a-z0-9-]+\.firebaseio\.com$|^[a-z0-9-]+\.[a-z0-9-]+\.firebasedatabase\.app$/.test(target)) {
+    rtdb = target;
+  } else {
+    if (!template["fb_rtdb"] && template["fb_bundle"]) {
+      set("bundle_path", iterate(template["fb_bundle"]).sort()[0]);
+      http("bundle");
+    }
+    if (!template["fb_rtdb"]) {
+      http("init");
+    }
+    if (template["fb_rtdb"]) {
+      rtdb = iterate(template["fb_rtdb"]).sort()[0];
+    }
+  }
+  if (rtdb) {
+    set("rtdb", rtdb);
+    http("shallow");
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: fb_rtdb
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'databaseURL["'']?\s*:\s*["'']https:\\?/\\?/([a-z0-9][a-z0-9-]{0,62}\.firebaseio\.com|[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9-]+\.firebasedatabase\.app)\\?/?["'']'
+
+      - type: regex
+        name: fb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+      - type: dsl
+        name: fb_target
+        internal: true
+        dsl:
+          - Hostname
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: fb_rtdb
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'databaseURL["'']?\s*:\s*["'']https:\\?/\\?/([a-z0-9][a-z0-9-]{0,62}\.firebaseio\.com|[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9-]+\.firebasedatabase\.app)\\?/?["'']'
+
+  - id: init
+    disable-path-automerge: true
+    raw:
+      - |
+        GET /__/firebase/init.json HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    extractors:
+      - type: regex
+        name: fb_rtdb
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'databaseURL["'']?\s*:\s*["'']https:\\?/\\?/([a-z0-9][a-z0-9-]{0,62}\.firebaseio\.com|[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9-]+\.firebasedatabase\.app)\\?/?["'']'
+
+  - id: shallow
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{rtdb}}:443
+        GET /.json?shallow=true HTTP/1.1
+        Host: {{rtdb}}
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"[^"]{1,768}"\s*:\s*true\s*[,}]'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: database
+        dsl:
+          - 'concat("https://", rtdb)'
+
+      - type: regex
+        name: top_level_keys
+        part: body
+        group: 1
+        regex:
+          - '"([^"]{1,768})"\s*:\s*true'

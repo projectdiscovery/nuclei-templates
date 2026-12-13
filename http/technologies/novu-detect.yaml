@@ -1,0 +1,55 @@
+id: novu-detect
+
+info:
+  name: Novu - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Novu open-source notification platform (self-hosted API or dashboard) was detected.
+    The API listens on port 3000 and the dashboard on port 4000 (4200 for the legacy web app) by default.
+  reference:
+    - https://github.com/novuhq/novu/blob/next/apps/api/src/app/health/health.controller.ts
+    - https://github.com/novuhq/novu/blob/next/apps/dashboard/index.html
+    - https://github.com/novuhq/novu/blob/next/docs/community/self-hosting-novu/deploy-with-docker.mdx
+  metadata:
+    max-request: 2
+    vendor: novu
+    product: novu
+    shodan-query: http.html:"Novu is an open-source notification platform"
+    fofa-query: body="apiVersion" && body="health-check"
+  tags: tech,novu,notification,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/health-check"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api
+        part: body
+        words:
+          - '"apiVersion":{"version":"'
+          - '"info":{'
+          - '"details":{'
+        condition: and
+
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>Novu Cloud Dashboard</title>"
+          - "<title>Novu Manage Platform</title>"
+        condition: or
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"apiVersion":\{"version":"([0-9][^"]*)"'

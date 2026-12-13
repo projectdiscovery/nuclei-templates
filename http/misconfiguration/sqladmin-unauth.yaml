@@ -1,0 +1,59 @@
+id: sqladmin-unauth
+
+info:
+  name: SQLAdmin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The SQLAdmin interface at /admin was served without authentication and lists the application's SQLAlchemy models. SQLAdmin's authentication_backend defaults to None, so an Admin(app, engine) without one gives anyone list, create, edit, delete and export access to every registered model.
+    The template reads the admin index page only.
+  impact: |
+    Unauthenticated users can read, modify, export and delete the database records of every model registered in the admin.
+  remediation: |
+    Pass an AuthenticationBackend to Admin(..., authentication_backend=...), or do not mount SQLAdmin on publicly reachable servers.
+  reference:
+    - https://aminalaee.github.io/sqladmin/authentication/
+    - https://github.com/aminalaee/sqladmin/blob/main/sqladmin/templates/sqladmin/layout.html
+  metadata:
+    max-request: 1
+    vendor: aminalaee
+    product: sqladmin
+  tags: misconfig,unauth,exposure,aminalaee,sqladmin,fastapi,starlette,python,admin
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '/statics/css/main.css"'
+          - '/statics/js/main.js"'
+          - 'id="navbar-menu"'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - 'class="nav-link[^"]*" href="[^"]*/admin/[A-Za-z0-9_.-]+/list"'
+
+      - type: word
+        part: body
+        words:
+          - 'name="password"'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: models
+        part: body
+        group: 1
+        regex:
+          - 'class="nav-link[^"]*" href="[^"]*/admin/([A-Za-z0-9_.-]+)/list"'

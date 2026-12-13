@@ -1,0 +1,49 @@
+id: gcp-cloudbuild-config-exposure
+
+info:
+  name: Google Cloud Build Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Google Cloud Build configuration file (cloudbuild.yaml / cloudbuild.json) is served from the web root. It lists the build steps, builder images, Artifact Registry / Container Registry paths, deploy commands and substitutions of the GCP project.
+  remediation: |
+    Remove the Cloud Build configuration and the other repository files from the web root, or deny access to them in the web server configuration. Keep secrets in Secret Manager (availableSecrets) rather than in the file.
+  reference:
+    - https://cloud.google.com/build/docs/build-config-file-schema
+    - https://github.com/GoogleCloudPlatform/cloud-build-samples
+    - https://www.tenable.com/plugins/was/113166
+  metadata:
+    max-request: 3
+    vendor: google
+    product: cloud_build
+  tags: exposure,config,cicd,google,gcp,cloudbuild,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cloudbuild.yaml"
+      - "{{BaseURL}}/cloudbuild.yml"
+      - "{{BaseURL}}/cloudbuild.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # YAML: top-level steps: whose entries name a builder image and pass args / entrypoint / script
+          - 'regex("(?m)^steps:[ \\t]*$", body) && regex("(?m)^[ \\t]*-?[ \\t]*name:[ \\t]*\\S", body) && regex("(?m)^[ \\t]+(args|entrypoint|script):", body)'
+          # JSON form
+          - 'regex("\"steps\"\\s*:\\s*\\[", body) && regex("\"name\"\\s*:\\s*\"[a-z0-9][^\"]*\"", body) && regex("\"(args|entrypoint|script)\"\\s*:", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

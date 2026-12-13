@@ -1,0 +1,63 @@
+id: openfaas-unauth
+
+info:
+  name: OpenFaaS Gateway - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The OpenFaaS gateway was running with basic auth disabled: /system/info, which sits behind the same basic-auth decorator as the rest of the /system API, answered without credentials.
+    With the /system API open, anyone can list, deploy, update, scale and delete functions and read secrets metadata.
+  impact: |
+    Unauthenticated users can deploy arbitrary container images as functions and invoke them, which is code execution inside the cluster, and can delete or replace existing functions.
+  remediation: |
+    Enable gateway basic auth (basic_auth=true, the default in the Helm chart and faasd), rotate the admin password, and do not expose the gateway without TLS and authentication.
+  reference:
+    - https://docs.openfaas.com/reference/authentication/
+    - https://github.com/openfaas/faas/blob/master/gateway/main.go
+    - https://github.com/openfaas/faas/blob/master/gateway/handlers/infohandler.go
+    - https://blog.alexellis.io/lock-down-openfaas/
+  metadata:
+    max-request: 1
+    vendor: openfaas
+    product: openfaas
+    shodan-query: http.title:"OpenFaaS Portal"
+    fofa-query: title="OpenFaaS Portal"
+  tags: misconfig,unauth,exposure,openfaas,faasd,serverless,kubernetes,k8s,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/system/info"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"provider":(?:null|\{)'
+          - '"version":\{(?:"commit_message":"[^"]*",)?"sha":"[^"]*","release":"[^"]+"\},"arch":"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"sha":"[^"]*","release":"([^"]+)"\},"arch":"'
+
+      - type: regex
+        part: body
+        name: provider
+        group: 1
+        regex:
+          - '^\{"provider":\{"provider":"([^"]+)"'

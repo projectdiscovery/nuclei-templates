@@ -1,0 +1,44 @@
+id: h2ogpt-unauth
+
+info:
+  name: h2oGPT - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    h2oGPT web UI is reachable without authentication, which is the default (no --auth). Anyone who reaches it can chat with the loaded models, query and upload documents in the shared collections, and use the other tools the instance enables. The template reads the Gradio app configuration, a read-only request that returns 401 when h2oGPT login is enabled.
+  remediation: |
+    Start h2oGPT with --auth (and --auth_access=closed), or put it behind an authenticating proxy, and do not expose port 7860 to untrusted networks.
+  reference:
+    - https://github.com/h2oai/h2ogpt
+    - https://github.com/h2oai/h2ogpt/blob/5af700f5bdd155816de33cf95a41ced8393c48dc/src/gen.py
+    - https://github.com/h2oai/h2ogpt/blob/main/docs/FAQ.md
+  metadata:
+    max-request: 1
+    vendor: h2o
+    product: h2ogpt
+    shodan-query: http.html:"__gradio_mode__" http.html:"h2oGPT"
+    fofa-query: body="__gradio_mode__" && body="h2oGPT"
+  tags: h2o,h2ogpt,gradio,ai,llm,chatbot,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"title"\s*:\s*"h2oGPT"'
+
+      - type: word
+        part: body
+        words:
+          - '"components"'
+          - '"dependencies"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

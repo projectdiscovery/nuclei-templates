@@ -1,0 +1,47 @@
+id: supertokens-core-detect
+
+info:
+  name: SuperTokens Core - Detect
+  author: pdneo
+  severity: info
+  description: |
+    SuperTokens Core authentication service was detected through its /hello endpoint and the input validation error of its /config endpoint, which answer with or without an API key configured.
+    The core listens on port 3567 by default.
+  reference:
+    - https://github.com/supertokens/supertokens-core
+    - https://github.com/supertokens/supertokens-core/blob/master/src/main/java/io/supertokens/webserver/api/core/ConfigAPI.java
+    - https://github.com/supertokens/supertokens-core/blob/master/src/main/java/io/supertokens/webserver/InputParser.java
+  classification:
+    cpe: cpe:2.3:a:supertokens:supertokens:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: supertokens
+    product: supertokens
+    shodan-query: port:3567 "Hello"
+    fofa-query: port="3567"
+  tags: tech,supertokens,auth,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/apiversion"
+      - "{{BaseURL}}/config"
+      - "{{BaseURL}}/hello"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 == 400'
+          - 'regex("^\\s*Field name .pid. is missing in GET request\\s*$", body_2)'
+          - 'status_code_3 == 200'
+          - 'regex("^\\s*Hello\\s*$", body_3)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_1
+        name: cdi_versions
+        group: 1
+        regex:
+          - '^\s*\{"versions":\[((?:"[0-9]+\.[0-9]+",?)+)\]\}'

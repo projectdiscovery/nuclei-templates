@@ -1,0 +1,52 @@
+id: supabase-default-key
+
+info:
+  name: Supabase Self-Hosted - Default JWT Secret and Service Role Key
+  author: pdneo
+  severity: high
+  description: |
+    A self-hosted Supabase deployment accepts the demo service_role key (iss supabase-demo) shipped in docker/.env.example, which means it also runs with the published JWT_SECRET. The API gateway accepts the key and PostgREST verifies its signature, so anyone can use or mint service_role tokens that bypass row level security on every table and storage bucket. The template only reads the PostgREST OpenAPI description at /rest/v1/.
+  remediation: |
+    Generate a new JWT_SECRET and new ANON_KEY / SERVICE_ROLE_KEY (or switch to the new asymmetric/opaque API keys), update .env and restart the stack, as described in the self-hosting guide.
+  reference:
+    - https://github.com/supabase/supabase/blob/master/docker/.env.example
+    - https://github.com/supabase/supabase/blob/master/docker/volumes/api/kong.yml
+    - https://supabase.com/docs/guides/self-hosting/docker
+  classification:
+    cpe: cpe:2.3:a:supabase:supabase:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: supabase
+    product: supabase
+    shodan-query: http.html:"supabase" port:8000
+    fofa-query: body="supabase" && port="8000"
+  tags: supabase,postgrest,jwt,default-login
+
+variables:
+  service_role_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJzZXJ2aWNlX3JvbGUiLAogICAgImlzcyI6ICJzdXBhYmFzZS1kZW1vIiwKICAgICJpYXQiOiAxNjQxNzY5MjAwLAogICAgImV4cCI6IDE3OTk1MzU2MDAKfQ.DaYlNEoUrrEn2Ig7tqibS-PHK5vgusbcbo7X36XVt4Q"
+
+http:
+  - raw:
+      - |
+        GET /rest/v1/ HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/openapi+json, application/json
+        apikey: {{service_role_key}}
+        Authorization: Bearer {{service_role_key}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains(body, "\"swagger\":\"2.0\"")'
+          - 'contains(body, "\"description\":\"PostgREST Documentation\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: postgrest_version
+        group: 1
+        regex:
+          - '"info":\{[^}]*"version":"([^"]+)"'

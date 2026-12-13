@@ -1,0 +1,51 @@
+id: chartmuseum-unauth
+
+info:
+  name: ChartMuseum - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    ChartMuseum Helm chart repository is reachable without authentication. ChartMuseum ships with no authentication and with its /api routes enabled, so an anonymous user can list and download every chart (templates and default values, which often embed internal hostnames and credentials) and, unless the API is disabled, upload or delete charts.
+  impact: |
+    An attacker can download internal Helm charts and their values, and on default deployments can push a malicious chart version that is later deployed into Kubernetes clusters.
+  remediation: |
+    Enable basic or bearer authentication (--basic-auth-user/--basic-auth-pass or --bearer-auth), do not set --auth-anonymous-get for private repositories, set --disable-api where uploads are not needed, and restrict network access to the server.
+  reference:
+    - https://github.com/helm/chartmuseum#authentication
+    - https://github.com/helm/chartmuseum/blob/main/pkg/config/vars.go
+  classification:
+    cpe: cpe:2.3:a:helm:chartmuseum:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: helm
+    product: chartmuseum
+    shodan-query: http.title:"Welcome to ChartMuseum!"
+    fofa-query: title="Welcome to ChartMuseum!"
+  tags: misconfig,unauth,exposure,helm,chartmuseum,kubernetes,devops
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/charts HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Welcome to ChartMuseum!</title>")'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'regex("^\\{\\s*\\}\\s*$", body_2) || contains_all(body_2, "\"urls\":[", "\"digest\":\"", "\"version\":\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: charts
+        part: body_2
+        group: 1
+        regex:
+          - '[{,]"([^"]+)":\[\{"name"'

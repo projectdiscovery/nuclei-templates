@@ -1,0 +1,52 @@
+id: oci-cli-config-exposure
+
+info:
+  name: Oracle Cloud Infrastructure CLI Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Oracle Cloud Infrastructure CLI/SDK configuration file (.oci/config) from a served home directory is exposed. It reveals the tenancy and user OCIDs, the API signing key fingerprint and the path of the private key file (often ~/.oci/oci_api_key.pem in the same directory), and sometimes the key pass_phrase.
+  remediation: |
+    Stop serving the home directory, remove the .oci folder from the web root, and if the private key file was reachable too, delete the API key from the user in the OCI console and create a new one.
+  reference:
+    - https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm
+  metadata:
+    max-request: 1
+    vendor: oracle
+    product: oci_cli
+  tags: exposure,config,oracle,oci,cloud,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.oci/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[[A-Za-z0-9_. -]+\]\s*$'
+          - '(?m)^\s*tenancy\s*=\s*ocid1\.tenancy\.'
+          - '(?m)^\s*(?:fingerprint|key_file|security_token_file)\s*='
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: tenancy
+        group: 1
+        regex:
+          - '(?m)^\s*tenancy\s*=\s*(ocid1\.tenancy\.[A-Za-z0-9._-]+)'

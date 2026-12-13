@@ -1,0 +1,57 @@
+id: graphql-error-stacktrace
+
+info:
+  name: GraphQL Error Stack Trace Disclosure (Apollo Server)
+  author: pdneo
+  severity: low
+  description: |
+    The GraphQL endpoint returns server stack traces in its error responses. Apollo Server adds extensions.stacktrace (v4/v5) or extensions.exception.stacktrace (v2/v3) to every error unless NODE_ENV is production or includeStacktraceInErrorResponses / debug is turned off, which leaks absolute file paths and the node_modules layout and shows the API runs in development mode. The template sends a query for a field that does not exist, which fails validation and runs no resolver.
+  impact: |
+    Stack traces reveal the application's install path, dependency layout and internal function names, and indicate that other development features (introspection, landing page sandbox) are likely enabled.
+  remediation: |
+    Run the server with NODE_ENV=production, or set includeStacktraceInErrorResponses: false (Apollo Server 4/5) or debug: false (Apollo Server 2/3), and strip stack traces in formatError.
+  reference:
+    - https://www.apollographql.com/docs/apollo-server/data/errors#omitting-or-including-stacktrace
+    - https://www.apollographql.com/docs/apollo-server/v3/data/errors#omitting-or-including-stacktrace
+    - https://www.acunetix.com/vulnerabilities/web/graphql-unhandled-error-leakage/
+  metadata:
+    max-request: 3
+    vendor: apollographql
+    product: apollo_server
+  tags: graphql,apollo,misconfig,debug,exposure,nodejs
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/graphql"
+      - "{{BaseURL}}/api/graphql"
+      - "{{BaseURL}}"
+
+    headers:
+      Content-Type: application/json
+
+    body: '{"query":"{ nucleiNoSuchField }"}'
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"stacktrace"\s*:\s*\[\s*"GraphQLError: '
+
+      - type: word
+        part: body
+        words:
+          - '"errors"'
+          - '"extensions"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: app_path
+        part: body
+        group: 1
+        regex:
+          - '"\s+at [^"]*?\(((?:file://)?/[^"()]*?)/node_modules/graphql/'

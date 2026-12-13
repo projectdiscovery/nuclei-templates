@@ -1,0 +1,251 @@
+id: cloud-storage-referenced-listing
+
+info:
+  name: Cloud Storage Bucket Referenced by Site - Anonymous Listing
+  author: pdneo
+  severity: medium
+  description: |
+    A cloud storage bucket or container that the site's page or main JavaScript bundle loads from (Amazon S3, Google Cloud Storage, DigitalOcean Spaces, Wasabi, Backblaze B2, Linode Object Storage, Azure Blob Storage or Oracle Cloud Object Storage) lets anonymous users list its contents.
+    The template extracts the storage URLs from the target's response and sends one list call per bucket (S3 API ?max-keys=1, Azure List Blobs with maxresults=1, OCI ListObjects with limit=1), at most four, so at most one object name comes back per bucket.
+  impact: |
+    Every file in the bucket can be enumerated and usually downloaded, including uploads, exports and backups stored next to the public assets the site links to.
+  remediation: |
+    Remove anonymous list access from the bucket while keeping object reads if the site needs them: S3 - drop s3:ListBucket for "*" from the bucket policy, remove AllUsers READ from the bucket ACL and turn on Block Public Access; GCS - remove allUsers/allAuthenticatedUsers roles that include storage.objects.list; Azure - set the container access level to Blob or Private; OCI - set the bucket visibility to "public, no object listing" (ObjectReadWithoutList) or private; Spaces/Wasabi/B2/Linode - set the bucket ACL to private and serve files by object URL or CDN.
+  reference:
+    - https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjects.html
+    - https://cloud.google.com/storage/docs/xml-api/get-bucket-list
+    - https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs
+    - https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/managingbuckets.htm
+    - https://mikey96.medium.com/cloud-based-storage-misconfigurations-critical-bounties-361647f78a29
+  metadata:
+    max-request: 6
+    shodan-query: http.html:"s3.amazonaws.com"
+    fofa-query: body="s3.amazonaws.com" || body="storage.googleapis.com" || body="blob.core.windows.net"
+  tags: misconfig,exposure,unauth,cloud,storage,bucket,aws,s3,gcs,google,azure,digitalocean,oracle
+
+flow: |
+  let has = function () {
+    return template["st_vhost"] || template["st_path"] || template["st_azure"] || template["st_oci"];
+  };
+  http("page");
+  if (!has() && template["st_bundle"]) {
+    set("bundle_path", iterate(template["st_bundle"]).sort()[0]);
+    http("bundle");
+  }
+  let todo = [];
+  let seen = {};
+  let add = function (kind, ref) {
+    ref = String(ref).replace(/\\/g, "").toLowerCase();
+    let i = ref.indexOf("/");
+    let host = i < 0 ? ref : ref.substring(0, i);
+    let path = i < 0 ? "/" : ref.substring(i);
+    host = host.replace(".cdn.digitaloceanspaces.com", ".digitaloceanspaces.com");
+    if (kind === "s3" && /^\/(storage|download|upload|batch)$/.test(path)) {
+      return;
+    }
+    let key = kind + " " + host + path;
+    if (!seen[key]) {
+      seen[key] = true;
+      todo.push([kind, host, path]);
+    }
+  };
+  let refs = function (k) {
+    return template[k] ? iterate(template[k]).sort() : [];
+  };
+  for (let r of refs("st_vhost")) { add("s3", r); }
+  for (let r of refs("st_path")) { add("s3", r); }
+  for (let r of refs("st_azure")) { add("azure", r); }
+  for (let r of refs("st_oci")) { add("oci", r); }
+  for (let t of todo.slice(0, 4)) {
+    set("st_host", t[1]);
+    set("st_bucket_path", t[2]);
+    http(t[0]);
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: st_vhost
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9.-])([a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.(?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|storage\.googleapis\.com|[a-z]{3}[0-9]\.(?:cdn\.)?digitaloceanspaces\.com|s3\.(?:[a-z]{2}-[a-z]+-[0-9]\.)?wasabisys\.com|s3\.[a-z]{2}-[a-z]+-[0-9]{3}\.backblazeb2\.com|[a-z]{2}-[a-z]+-[0-9]\.linodeobjects\.com))'
+
+      - type: regex
+        name: st_path
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '\\?/\\?/((?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|storage\.googleapis\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com|s3\.(?:[a-z]{2}-[a-z]+-[0-9]\.)?wasabisys\.com|s3\.[a-z]{2}-[a-z]+-[0-9]{3}\.backblazeb2\.com)\\?/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9])(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: st_azure
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9])([a-z0-9]{3,24}\.blob\.core\.windows\.net\\?/(?:\$root|\$web|[a-z0-9][a-z0-9-]{1,61}[a-z0-9]))(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: st_oci
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '(objectstorage\.[a-z]{2}-[a-z]+-[0-9]\.oraclecloud\.com\\?/n\\?/[a-z0-9]{1,64}\\?/b\\?/[A-Za-z0-9._-]{1,256})(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: st_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*(?:assets/index-[A-Za-z0-9_-]{8}|static/js/main\.[0-9a-f]{8}(?:\.chunk)?|_next/static/chunks/pages/_app-[0-9a-f]{16})\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: st_vhost
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9.-])([a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.(?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|storage\.googleapis\.com|[a-z]{3}[0-9]\.(?:cdn\.)?digitaloceanspaces\.com|s3\.(?:[a-z]{2}-[a-z]+-[0-9]\.)?wasabisys\.com|s3\.[a-z]{2}-[a-z]+-[0-9]{3}\.backblazeb2\.com|[a-z]{2}-[a-z]+-[0-9]\.linodeobjects\.com))'
+
+      - type: regex
+        name: st_path
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\\?/\\?/((?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|storage\.googleapis\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com|s3\.(?:[a-z]{2}-[a-z]+-[0-9]\.)?wasabisys\.com|s3\.[a-z]{2}-[a-z]+-[0-9]{3}\.backblazeb2\.com)\\?/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9])(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: st_azure
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9])([a-z0-9]{3,24}\.blob\.core\.windows\.net\\?/(?:\$root|\$web|[a-z0-9][a-z0-9-]{1,61}[a-z0-9]))(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: st_oci
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(objectstorage\.[a-z]{2}-[a-z]+-[0-9]\.oraclecloud\.com\\?/n\\?/[a-z0-9]{1,64}\\?/b\\?/[A-Za-z0-9._-]{1,256})(?:[/?#"''`\s\\]|$)'
+
+  - id: s3
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{st_host}}:443
+        GET {{st_bucket_path}}?max-keys=1 HTTP/1.1
+        Host: {{st_host}}
+        Accept: */*
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: s3-api-listing
+        part: body
+        regex:
+          - '<ListBucketResult\s+xmlns=[^>]*>'
+
+      - type: regex
+        part: body
+        regex:
+          - '<Name>[^<]+</Name>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: bucket
+        part: body
+        group: 1
+        regex:
+          - '<Name>([^<]+)</Name>'
+
+  - id: azure
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{st_host}}:443
+        GET {{st_bucket_path}}?restype=container&comp=list&maxresults=1 HTTP/1.1
+        Host: {{st_host}}
+        Accept: */*
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: azure-blob-listing
+        part: body
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="[^"]+"'
+
+      - type: regex
+        part: body
+        regex:
+          - '<Blobs\s*/?>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: container
+        part: body
+        group: 1
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="([^"]+)"'
+
+  - id: oci
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{st_host}}:443
+        GET {{st_bucket_path}}/o?limit=1 HTTP/1.1
+        Host: {{st_host}}
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: oci-object-listing
+        part: body
+        regex:
+          - '^\s*\{\s*"objects"\s*:\s*\['
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^opc-request-id:\s*\S+'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: oci_bucket
+        dsl:
+          - 'concat(st_host, st_bucket_path)'

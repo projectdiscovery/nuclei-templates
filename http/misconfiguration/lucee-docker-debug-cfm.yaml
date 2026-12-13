@@ -1,0 +1,57 @@
+id: lucee-docker-debug-cfm
+
+info:
+  name: Lucee Docker debug.cfm - Environment Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The sample /debug.cfm page shipped in the official lucee/lucee Docker image was reachable. It dumps the container's environment variables (system.getEnv()), the server and CGI scopes and the request headers.
+    The page is present on containers that run the stock image without their own web root; when the container is configured with LUCEE_ADMIN_PASSWORD, the Lucee Administrator password is part of the dump.
+  impact: |
+    Disclosure of environment variables (credentials and API keys passed to the container, the Lucee Administrator password set through LUCEE_ADMIN_PASSWORD), Lucee/Java/OS versions and internal paths.
+  remediation: |
+    Remove /var/www/debug.cfm (and the other sample files) from the image, deploy the application into /var/www, and do not expose a stock Lucee container to untrusted networks.
+  reference:
+    - https://github.com/lucee/lucee-dockerfiles/blob/master/www/debug.cfm
+    - https://github.com/lucee/lucee-dockerfiles/blob/master/Dockerfile
+    - https://hub.docker.com/r/lucee/lucee
+  classification:
+    cpe: cpe:2.3:a:lucee:lucee_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: lucee
+    product: lucee_server
+    shodan-query: http.title:"Lucee Docker"
+  tags: misconfig,exposure,debug,lucee,lucee_server,cfml,docker,env
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/debug.cfm"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<h1>Hello Cruel World!</h1>"
+          - "<h3>Environment Variables</h3>"
+          - "system.getEnv()"
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - 'Lucee [0-9]+\.[0-9]+\.[0-9]+\.[0-9]+[^ <]* released'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Lucee ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+[^ <]*) released'

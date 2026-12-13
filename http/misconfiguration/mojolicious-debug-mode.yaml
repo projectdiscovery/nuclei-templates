@@ -1,0 +1,58 @@
+id: mojolicious-debug-mode
+
+info:
+  name: Mojolicious Development Mode - Debug Page Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Mojolicious application runs in development mode (MOJO_MODE / -m development, the default for morbo and the daemon command), so error and not-found responses use the mojo/debug template. The page lists every route, the request parameters, stash, session and headers, the Perl and Mojolicious versions, @INC, template and static paths and the application configuration, and server errors add the stack trace with source excerpts.
+  remediation: |
+    Start internet-facing Mojolicious applications in production mode (hypnotoad, or MOJO_MODE=production / -m production) and keep secrets out of the application config.
+  reference:
+    - https://docs.mojolicious.org/Mojolicious/Guides/Rendering#Rendering-exception-and-not_found-pages
+    - https://github.com/mojolicious/mojo/blob/main/lib/Mojolicious/resources/templates/mojo/debug.html.ep
+    - https://docs.mojolicious.org/Mojolicious#mode
+  classification:
+    cpe: cpe:2.3:a:mojolicious:mojolicious:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: mojolicious
+    product: mojolicious
+    shodan-query: http.title:"Page Not Found (development mode)"
+  tags: misconfig,debug,mojolicious,perl,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+      - |
+        POST / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+        Content-Length: 0
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<title>(?:Page [Nn]ot [Ff]ound|Server [Ee]rror) \(development mode\)</title>'
+
+      - type: regex
+        part: body
+        regex:
+          - '<td class="key[^"]*">Mojolicious:</td>'
+          - 'None of these routes could generate a response for your'
+        condition: or
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<td class="key[^"]*">Mojolicious:</td>\s*<td class="[^"]*value[^"]*"><pre>([0-9]+\.[0-9]+)'

@@ -1,0 +1,125 @@
+id: firebase-auth-email-enumeration
+
+info:
+  name: Firebase Authentication - Email Enumeration Protection Disabled
+  author: pdneo
+  severity: low
+  description: |
+    The Firebase project named in the site's config (apiKey in the page, its JavaScript bundle or the Firebase Hosting /__/firebase/init.json) has email enumeration protection turned off, so Identity Toolkit tells callers whether an email address has an account. Projects created before 15 September 2023 have it off unless it was enabled.
+    The proof is one accounts:signInWithPassword call for a random address at example.com. With protection off the API answers EMAIL_NOT_FOUND; with it on it answers INVALID_LOGIN_CREDENTIALS. The call creates nothing and targets no real account.
+  impact: |
+    Anyone can check which email addresses are registered (EMAIL_NOT_FOUND vs INVALID_PASSWORD, and the createAuthUri registered flag), which makes targeted phishing and password spraying cheaper.
+  remediation: |
+    Enable email enumeration protection: Firebase console > Authentication > Settings > User actions > "Email enumeration protection", or set emailPrivacyConfig.enableImprovedEmailPrivacy to true with the Identity Toolkit Admin API (gcloud / REST). Update client code that relied on fetchSignInMethodsForEmail or on EMAIL_NOT_FOUND.
+  reference:
+    - https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection
+    - https://firebase.google.com/docs/reference/rest/auth#section-sign-in-email-password
+    - https://github.com/firebase/firebase-tools/blob/master/src/emulator/auth/operations.ts
+  metadata:
+    max-request: 4
+    vendor: google
+    product: firebase
+    shodan-query: http.html:"firebaseapp.com"
+    fofa-query: body="firebaseapp.com"
+  tags: misconfig,firebase,google,auth,baas,enum,user-enum
+
+flow: |
+  http("page");
+  if (!template["fb_apikey"] && template["fb_bundle"]) {
+    set("bundle_path", iterate(template["fb_bundle"]).sort()[0]);
+    http("bundle");
+  }
+  if (!template["fb_apikey"]) {
+    http("init");
+  }
+  if (template["fb_apikey"]) {
+    set("apikey", iterate(template["fb_apikey"]).sort()[0]);
+    http("signin");
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+      - type: regex
+        name: fb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*(?:assets/index-[A-Za-z0-9_-]{8}|static/js/main\.[0-9a-f]{8}(?:\.chunk)?|_next/static/chunks/pages/_app-[0-9a-f]{16})\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+  - id: init
+    disable-path-automerge: true
+    raw:
+      - |
+        GET /__/firebase/init.json HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    extractors:
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"apiKey"\s*:\s*"(AIza[0-9A-Za-z_-]{35})"'
+
+  - id: signin
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://identitytoolkit.googleapis.com:443
+        POST /v1/accounts:signInWithPassword?key={{apikey}} HTTP/1.1
+        Host: identitytoolkit.googleapis.com
+        Content-Type: application/json
+        Accept: application/json
+        Referer: {{RootURL}}/
+
+        {"email":"nuclei-{{randstr}}@example.com","password":"nuclei-{{randstr}}","returnSecureToken":false}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"message"\s*:\s*"EMAIL_NOT_FOUND"'
+
+      - type: status
+        status:
+          - 400
+
+    extractors:
+      - type: dsl
+        name: api_key
+        dsl:
+          - 'apikey'

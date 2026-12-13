@@ -1,0 +1,58 @@
+id: syncthing-detect
+
+info:
+  name: Syncthing - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Syncthing web GUI was detected through its X-Syncthing-Version response header or its AngularJS index page.
+    The GUI listens on 8384 and binds to 127.0.0.1 by default, so an external hit means it was rebound.
+  reference:
+    - https://github.com/syncthing/syncthing/blob/main/lib/api/api.go
+    - https://github.com/syncthing/syncthing/blob/main/gui/default/index.html
+    - https://docs.syncthing.net/users/guisettings.html
+  classification:
+    cpe: cpe:2.3:a:syncthing:syncthing:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: syncthing
+    product: syncthing
+    shodan-query: http.html:'ng-app="syncthing"'
+    fofa-query: body='ng-app="syncthing"'
+  tags: tech,syncthing,file-sync,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: version-header
+        part: header
+        regex:
+          - '(?mi)^X-Syncthing-Version: v?[0-9]+\.[0-9]+'
+
+      - type: word
+        name: gui-index
+        part: body
+        words:
+          - 'ng-app="syncthing"'
+          - 'The Syncthing Authors'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Syncthing-Version: v?([0-9]+\.[0-9]+\.[0-9]+[0-9a-z.+-]*)'
+
+      - type: regex
+        name: device-id
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Syncthing-Id: ([A-Z0-9-]{63})'

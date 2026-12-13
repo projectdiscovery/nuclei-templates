@@ -1,0 +1,48 @@
+id: cortex-unauth
+
+info:
+  name: Cortex - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Cortex HTTP API is reachable without authentication. Cortex has no built-in authentication (the X-Scope-OrgID tenant header is not a credential), so anyone who can reach it can dump the running configuration, read and push metrics for any tenant, and use the admin endpoints that flush or shut down ingesters. The template reads the configuration dump at /config, a read-only request.
+  remediation: |
+    Put Cortex behind an authenticating reverse proxy that sets X-Scope-OrgID from verified identities, and do not expose the Cortex HTTP port, including /config and the admin endpoints, to untrusted networks.
+  reference:
+    - https://cortexmetrics.io/docs/api/
+    - https://cortexmetrics.io/docs/guides/auth/
+    - https://github.com/cortexproject/cortex/blob/master/pkg/api/api.go
+  metadata:
+    max-request: 1
+    vendor: cortexproject
+    product: cortex
+    shodan-query: http.title:"Cortex" "Admin Endpoints:"
+    fofa-query: title="Cortex" && body="Admin Endpoints:"
+  tags: cortexproject,cortex,prometheus,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^auth_enabled: (?:true|false)$'
+          - '(?m)^\s+alertmanager_http_prefix: '
+          - '(?m)^\s+prometheus_http_prefix: '
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: target
+        group: 1
+        regex:
+          - '(?m)^target: (\S+)'

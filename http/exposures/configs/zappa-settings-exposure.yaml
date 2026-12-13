@@ -1,0 +1,47 @@
+id: zappa-settings-exposure
+
+info:
+  name: Zappa Settings File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Zappa deployment settings file (zappa_settings.json or zappa_settings.yml) is served from the web root. It lists every stage with its AWS region, deployment S3 bucket, Lambda handler and often environment_variables or aws_environment_variables holding application secrets.
+  remediation: |
+    Remove zappa_settings.* from the web root or deny it in the web server configuration, and move secrets from environment_variables to Secrets Manager or SSM Parameter Store.
+  reference:
+    - https://github.com/zappa/Zappa#advanced-settings
+    - https://github.com/zappa/Zappa/blob/master/zappa/cli.py
+  metadata:
+    max-request: 2
+    vendor: zappa
+    product: zappa
+  tags: exposure,config,zappa,aws,serverless,python,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/zappa_settings.json"
+      - "{{BaseURL}}/zappa_settings.yml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # JSON (zappa init output)
+          - 'regex("\"(app_function|django_settings)\"\\s*:\\s*\"[^\"]+\"", body) && regex("\"s3_bucket\"\\s*:", body) && regex("\"(aws_region|project_name)\"\\s*:", body)'
+          # YAML
+          - 'regex("(?m)^[ \\t]+(app_function|django_settings):[ \\t]*\\S", body) && regex("(?m)^[ \\t]+s3_bucket:[ \\t]*\\S", body) && regex("(?m)^[ \\t]+(aws_region|project_name):", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,54 @@
+id: mastodon-detect
+
+info:
+  name: Mastodon - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Mastodon decentralized social network server was detected through its public NodeInfo or instance API.
+  reference:
+    - https://github.com/mastodon/mastodon/blob/main/app/serializers/node_info/serializer.rb
+    - https://github.com/mastodon/mastodon/blob/main/app/controllers/api/v2/instances_controller.rb
+    - https://docs.joinmastodon.org/methods/instance/
+  classification:
+    cpe: cpe:2.3:a:joinmastodon:mastodon:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: joinmastodon
+    product: mastodon
+    shodan-query: "Server: Mastodon"
+    fofa-query: header="Mastodon"
+  tags: tech,joinmastodon,mastodon,fediverse,activitypub,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/nodeinfo/2.0"
+      - "{{BaseURL}}/api/v2/instance"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # NodeInfo::Serializer: software { name: 'mastodon', version: Mastodon::Version.to_s }
+      - type: regex
+        name: nodeinfo
+        part: body
+        regex:
+          - '"software":\{"name":"mastodon","version":"[0-9]'
+
+      # REST::InstanceSerializer (Mastodon 4.0+): version followed by the source repository URL
+      - type: regex
+        name: instance-api
+        part: body
+        regex:
+          - '"version":"[0-9][^"]*","source_url":"https://github\.com/[A-Za-z0-9_.-]+/mastodon'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"software":\{"name":"mastodon","version":"([0-9][^"]*)"'
+          - '"version":"([0-9][^"]*)","source_url":"https://github\.com/'

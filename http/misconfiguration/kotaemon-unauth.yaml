@@ -1,0 +1,56 @@
+id: kotaemon-unauth
+
+info:
+  name: Kotaemon - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Kotaemon is running with user management disabled (KH_FEATURE_USER_MANAGEMENT=false), so the app opens without a login. Anyone who reaches it can read and chat over every indexed document, upload files, and view or change the LLM, embedding and reranking resources, including stored provider API keys. The template reads the Gradio app configuration, a read-only request, and fires only when the login tab is absent.
+  remediation: |
+    Keep KH_FEATURE_USER_MANAGEMENT enabled, change the default admin/admin account, and do not expose the app to untrusted networks without an authenticating proxy.
+  reference:
+    - https://github.com/Cinnamon/kotaemon
+    - https://github.com/Cinnamon/kotaemon/blob/9ad3e4e49aa35b8acddd235918a5d9753c1cfdf9/libs/ktem/ktem/main.py
+    - https://github.com/Cinnamon/kotaemon/blob/9ad3e4e49aa35b8acddd235918a5d9753c1cfdf9/flowsettings.py
+  classification:
+    cpe: cpe:2.3:a:cinnamon:kotaemon:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: cinnamon
+    product: kotaemon
+    shodan-query: http.html:"tributejs/5.1.3/tribute.css" http.html:"Kotaemon"
+    fofa-query: body="tributejs/5.1.3/tribute.css" && body="Kotaemon"
+  tags: cinnamon,kotaemon,gradio,rag,ai,llm,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "tributejs/5.1.3/tribute.css"
+          - '"elem_id":"chat-tab"'
+          - '"elem_id":"resources-tab"'
+        condition: and
+
+      - type: word
+        part: body
+        negative: true
+        words:
+          - '"elem_id":"login-tab"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'version: ([0-9][0-9A-Za-z.+\-]*)'

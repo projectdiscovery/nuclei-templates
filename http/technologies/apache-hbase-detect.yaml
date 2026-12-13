@@ -1,0 +1,48 @@
+id: apache-hbase-detect
+
+info:
+  name: Apache HBase - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache HBase Master or RegionServer status web UI was detected and the HBase version extracted from the status page.
+    The Master UI listens on TCP 16010 and the RegionServer UI on TCP 16030 by default (60010/60030 in HBase 0.9x).
+  reference:
+    - https://hbase.apache.org/book.html#_web_ui
+    - https://github.com/apache/hbase/blob/rel/2.6.2/hbase-server/src/main/jamon/org/apache/hadoop/hbase/tmpl/master/MasterStatusTmpl.jamon
+    - https://github.com/apache/hbase/blob/rel/3.0.0/hbase-server/src/main/resources/hbase-webapps/master/header.jsp
+  classification:
+    cpe: cpe:2.3:a:apache:hbase:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: apache
+    product: hbase
+    shodan-query: http.html:"hbase_logo_small.png"
+    fofa-query: body="hbase_logo_small.png"
+  tags: tech,apache,hbase,hadoop,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/master.jsp"
+      - "{{BaseURL}}/master-status"
+      - "{{BaseURL}}/regionserver.jsp"
+      - "{{BaseURL}}/rs-status"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - 'alt="HBase Logo"'
+          - '/static/css/hbase.css'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '<td>HBase Version</td>\s*<td>([0-9][^,<\s]*)'

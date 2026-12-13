@@ -1,0 +1,58 @@
+id: jobrunr-dashboard-panel
+
+info:
+  name: JobRunr Dashboard Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    JobRunr background job dashboard was detected.
+    The dashboard runs on its own web server on port 8000 by default (plain Java, Spring Boot, Quarkus and Micronaut integrations) and answers 401 with realm "JobRunr" when basic authentication is enabled.
+  reference:
+    - https://www.jobrunr.io/en/documentation/background-methods/dashboard/
+    - https://github.com/jobrunr/jobrunr/blob/master/core/src/main/java/org/jobrunr/dashboard/JobRunrDashboardWebServer.java
+    - https://github.com/jobrunr/jobrunr/blob/master/core/src/main/java/org/jobrunr/dashboard/JobRunrApiHandler.java
+  metadata:
+    max-request: 2
+    vendor: jobrunr
+    product: jobrunr
+    shodan-query: http.title:"JobRunr"
+    fofa-query: title="JobRunr"
+  tags: panel,jobrunr,java,jobs,scheduler,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/version"
+      - "{{BaseURL}}/dashboard"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-version
+        part: body
+        words:
+          - '"allowAnonymousDataUsage":'
+          - '"storageProviderType":'
+        condition: and
+
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>JobRunr</title>"
+          - 'content="JobRunr Dashboard"'
+        condition: and
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401 && contains(header, "Basic realm=\"JobRunr\"")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9]+\.[0-9]+[^"]*)","allowAnonymousDataUsage"'

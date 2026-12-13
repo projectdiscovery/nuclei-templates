@@ -1,0 +1,73 @@
+id: apache-hiveserver2-unauth
+
+info:
+  name: Apache HiveServer2 / Impala Thrift - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The HiveServer2 (or Impala HS2-protocol) Thrift port opened a session for an arbitrary user, so client authentication is NONE (SASL PLAIN that accepts any username and password, the HiveServer2 default) or NOSASL, and anyone can run HiveQL/SQL on the cluster.
+    The template completes SASL PLAIN as anonymous/anonymous and sends one TCLIService OpenSession call (falling back to an unframed NOSASL OpenSession), then disconnects; no statement is executed and HiveServer2 closes the session when the connection drops.
+  impact: |
+    Anyone who reaches the port can read and modify every table the service can access, and run user-defined functions and TRANSFORM scripts on the cluster.
+  remediation: |
+    Set hive.server2.authentication to KERBEROS or LDAP (Impala: --principal/--keytab_file or --enable_ldap_auth), enable TLS, and restrict ports 10000/21050 to trusted networks.
+  reference:
+    - https://github.com/apache/hive/blob/master/service-rpc/if/TCLIService.thrift
+    - https://cwiki.apache.org/confluence/display/Hive/Setting+Up+HiveServer2
+    - https://impala.apache.org/docs/build/html/topics/impala_client.html
+    - https://redhuntlabs.com/blog/thousands-of-unauthenticated-databases-exposed-on-the-internet/
+  classification:
+    cpe: cpe:2.3:a:apache:hive:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: hive
+    shodan-query: port:10000 hive
+    fofa-query: port="10000" && protocol="hive"
+  tags: network,apache,hive,hiveserver2,impala,thrift,tcp,database,unauth,misconfig,exposure
+
+flow: tcp(1) || tcp(2)
+
+tcp:
+  # SASL transport (hive.server2.authentication=NONE): START "PLAIN" + OK "\0anonymous\0anonymous",
+  # then a framed OpenSession(TOpenSessionReq{client_protocol: V6, username: "anonymous"})
+  - inputs:
+      - data: "0100000005504c41494e020000001400616e6f6e796d6f757300616e6f6e796d6f7573"
+        type: hex
+        read: 64
+        name: sasl
+      - data: "00000033800100010000000b4f70656e53657373696f6e000000000c0001080001000000050b000200000009616e6f6e796d6f75730000"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 10000,21050
+    read-size: 4096
+
+    matchers:
+      - type: dsl
+        name: sasl-plain-none
+        dsl:
+          # SASL COMPLETE with an empty payload: the made-up credentials were accepted
+          - 'hex_encode(sasl) == "0500000000"'
+          # frame length, then a strict binary-protocol REPLY (80 01 00 02) to "OpenSession"
+          - 'regex("^[0-9a-f]{8}800100020000000b4f70656e53657373696f6e", hex_encode(data))'
+        condition: and
+
+  # NOSASL transport (Hive NOSASL, Impala without Kerberos/LDAP): the same call, unframed
+  - inputs:
+      - data: "800100010000000b4f70656e53657373696f6e000000000c0001080001000000050b000200000009616e6f6e796d6f75730000"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 10000,21050
+    read-size: 4096
+
+    matchers:
+      - type: dsl
+        name: nosasl
+        dsl:
+          # strict binary-protocol REPLY (80 01 00 02) to "OpenSession", success struct (field 0)
+          # holding TOpenSessionResp.status
+          - 'regex("^800100020000000b4f70656e53657373696f6e[0-9a-f]{8}0c00000c0001", hex_encode(data))'

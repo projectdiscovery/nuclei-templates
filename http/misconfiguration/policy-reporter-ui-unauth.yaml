@@ -1,0 +1,57 @@
+id: policy-reporter-ui-unauth
+
+info:
+  name: Kyverno Policy Reporter UI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Kyverno Policy Reporter UI was reachable without authentication: its /api/config endpoint, which is behind the login middleware when OAuth or OpenID Connect is configured, returned the configured clusters and policy sources.
+    Anyone can browse every policy violation, failing workload, namespace and policy exception in the connected clusters.
+  impact: |
+    Disclosure of the cluster's workload inventory and its security weaknesses (failed Kyverno, Trivy or other policy checks), which gives an attacker a ready target list.
+  remediation: |
+    Enable OAuth or OpenID Connect login in the Policy Reporter UI (ui.oauth / ui.openIDConnect Helm values) with access control per cluster, or keep the UI behind an authenticating proxy and off the internet.
+  reference:
+    - https://github.com/kyverno/policy-reporter-ui/blob/main/backend/pkg/server/server.go
+    - https://github.com/kyverno/policy-reporter-ui/blob/main/backend/pkg/server/api/model.go
+    - https://kyverno.io/blog/controlplane-threat-model/assets/kyverno-end-user-threat-model-and-hardening-guide.pdf
+  metadata:
+    max-request: 1
+    vendor: kyverno
+    product: policy-reporter-ui
+    shodan-query: http.title:"Policy Reporter"
+    fofa-query: title="Policy Reporter"
+  tags: misconfig,unauth,exposure,kyverno,policy-reporter-ui,policy-reporter,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"user":'
+          - '"displayMode":"[^"]*","clusters":\['
+          - '"sources":(?:\[|null)'
+          - '"oauth":false\}'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: clusters
+        group: 1
+        regex:
+          - '\{"name":"([^"]+)","slug":"'

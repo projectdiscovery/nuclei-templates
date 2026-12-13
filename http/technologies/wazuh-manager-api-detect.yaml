@@ -1,0 +1,43 @@
+id: wazuh-manager-api-detect
+
+info:
+  name: Wazuh Manager API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Wazuh manager REST API was detected through its Server header or its stripped RFC 7807 unauthorized response.
+    The API listens on HTTPS port 55000 by default, separate from the Wazuh dashboard.
+  reference:
+    - https://documentation.wazuh.com/current/user-manual/api/getting-started.html
+    - https://github.com/wazuh/wazuh/blob/main/api/api/middlewares.py
+    - https://github.com/wazuh/wazuh/blob/main/api/api/error_handler.py
+  classification:
+    cpe: cpe:2.3:a:wazuh:wazuh:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: wazuh
+    product: wazuh
+    shodan-query: 'port:55000 "Server: Wazuh"'
+    fofa-query: 'port="55000" && header="Server: Wazuh"'
+  tags: tech,wazuh,api,siem,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*Wazuh\s*$'
+
+      - type: dsl
+        name: unauthorized-problem
+        dsl:
+          - 'status_code == 401'
+          - 'contains(tolower(header), "application/problem+json")'
+          - 'regex("^\\{\"title\": \"Unauthorized\", \"detail\": \"No authorization token provided\"\\}\\s*$", body)'
+        condition: and

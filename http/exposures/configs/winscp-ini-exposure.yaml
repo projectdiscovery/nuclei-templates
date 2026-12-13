@@ -1,0 +1,58 @@
+id: winscp-ini-exposure
+
+info:
+  name: WinSCP.ini Saved Session Credentials - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A WinSCP configuration file (WinSCP.ini) with a saved session password is served from the web root. Each [Sessions\...] section holds the host name, user name and the session password in WinSCP's reversible obfuscation (or in clear text as PasswordPlain), so anyone who downloads the file can recover FTP/SFTP/SCP/WebDAV logins.
+  remediation: |
+    Remove WinSCP.ini from the web root (portable WinSCP installs write it next to the executable), change every password saved in its sessions, and protect stored sessions with a WinSCP master password.
+  reference:
+    - https://winscp.net/eng/docs/config#ini
+    - https://winscp.net/eng/docs/rawsettings
+    - https://github.com/winscp/winscp/blob/master/source/core/SessionData.cpp
+  metadata:
+    max-request: 2
+    vendor: winscp
+    product: winscp
+    google-query: inurl:WinSCP.ini
+  tags: exposure,config,winscp,ftp,sftp,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/WinSCP.ini"
+      - "{{BaseURL}}/winscp.ini"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[Sessions\\[^\]\r\n]+\]\s*$'
+          - '(?m)^HostName=\S+'
+          - '(?m)^(?:Password|PasswordPlain|TunnelPassword|TunnelPasswordPlain|ProxyPassword)=\S+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: session
+        group: 1
+        regex:
+          - '(?m)^\[Sessions\\([^\]\r\n]+)\]\s*$'

@@ -1,0 +1,53 @@
+id: prestodb-unauth
+
+info:
+  name: PrestoDB - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    PrestoDB coordinator REST API is reachable without authentication. Presto authenticates only HTTPS requests when an authenticator is configured, and by default serves plain HTTP on 8080 with no authentication, so anyone who reaches it can submit SQL as any user through the client protocol and read or modify data in every configured catalog. The template reads the cluster statistics behind the web UI, a read-only request.
+  remediation: |
+    Enable HTTPS with an authenticator (password, LDAP, Kerberos, JWT or OAuth2), configure access control, and do not expose the plain HTTP coordinator port to untrusted networks.
+  reference:
+    - https://prestodb.io/docs/current/security.html
+    - https://github.com/prestodb/presto/blob/master/presto-main/src/main/java/com/facebook/presto/server/security/AuthenticationFilter.java
+    - https://github.com/prestodb/presto/blob/master/presto-main/src/main/java/com/facebook/presto/server/ClusterStatsResource.java
+  classification:
+    cpe: cpe:2.3:a:prestosql:presto:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: prestosql
+    product: presto
+    shodan-query: http.title:"Cluster Overview - Presto"
+    fofa-query: title="Cluster Overview - Presto"
+  tags: prestosql,presto,prestodb,sql,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/cluster"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"runningQueries"'
+          - '"blockedQueries"'
+          - '"activeWorkers"'
+          - '"runningDrivers"'
+          - '"reservedMemory"'
+          - '"totalCpuTimeSecs"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: active-workers
+        group: 1
+        regex:
+          - '"activeWorkers"\s*:\s*([0-9]+)'

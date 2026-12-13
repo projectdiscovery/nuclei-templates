@@ -1,0 +1,64 @@
+id: langgraph-server-unauth
+
+info:
+  name: LangGraph Server - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A LangGraph Server (LangSmith Agent Server) answers its assistants, threads and runs API without authentication, which is the default when no custom auth handler is configured in langgraph.json. The template sends a read-only POST /assistants/search query (the API has no GET list endpoint for assistants) and matches the returned assistant list.
+  impact: |
+    Remote attackers can list assistants and threads, read stored conversation state and long-term memory, and start runs of the deployed agents with the owner's model credentials and tools.
+  remediation: |
+    Configure a custom auth handler in langgraph.json (or deploy behind an authenticating proxy), and do not expose the agent server to untrusted networks.
+  reference:
+    - https://docs.langchain.com/langsmith/custom-auth
+    - https://docs.langchain.com/langsmith/agent-server-openapi.json
+    - https://docs.langchain.com/langsmith/server-api-ref
+  classification:
+    cpe: cpe:2.3:a:langchain:langgraph:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: langchain
+    product: langgraph
+  tags: misconfig,unauth,exposure,langchain,langgraph,llm,ai,agent
+
+http:
+  - raw:
+      - |
+        POST /assistants/search HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"limit":10,"offset":0}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{"assistant_id":\s*"[0-9a-f-]{36}"'
+
+      - type: word
+        part: body
+        words:
+          - '"graph_id":'
+          - '"created_at":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: graph_id
+        part: body
+        group: 1
+        regex:
+          - '"graph_id":\s*"([^"]+)"'

@@ -1,0 +1,54 @@
+id: tornado-debug-traceback
+
+info:
+  name: Tornado Debug Mode Traceback - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Tornado web application runs with debug=True (or serve_traceback=True), so error responses carry a plain-text Python traceback. With these settings a request for a missing page returns the traceback of tornado.web.HTTPError 404 instead of the normal error page.
+  impact: |
+    Tracebacks reveal file system paths, the Python and Tornado versions and, for application errors, source lines, which help attackers plan further attacks.
+  remediation: |
+    Do not pass debug=True or serve_traceback=True to tornado.web.Application in production, and override RequestHandler.write_error for custom error pages.
+  reference:
+    - https://www.tornadoweb.org/en/stable/guide/running.html#debug-mode-and-automatic-reloading
+    - https://github.com/tornadoweb/tornado/blob/master/tornado/web.py
+  classification:
+    cpe: cpe:2.3:a:tornadoweb:tornado:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: tornadoweb
+    product: tornado
+    shodan-query: http.html:"tornado.web.HTTPError"
+  tags: misconfig,debug,tornado,python,exposure,tornadoweb
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Traceback (most recent call last):"
+          - "tornado.web.HTTPError: HTTP 404: Not Found"
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "text/plain"
+
+      - type: status
+        status:
+          - 404
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)Server: TornadoServer/([0-9][0-9a-z.]*)'

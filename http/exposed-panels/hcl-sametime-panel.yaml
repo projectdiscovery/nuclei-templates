@@ -1,0 +1,72 @@
+id: hcl-sametime-panel
+
+info:
+  name: HCL Sametime Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    HCL Sametime (formerly IBM Lotus Sametime) web client, Meeting Center or Sametime welcome page was detected.
+  reference:
+    - https://www.hcl-software.com/sametime
+    - https://github.com/0x727/FingerprintHub/blob/main/web-fingerprint/00_unknown/hcl-sametime.yaml
+    - https://github.com/0x727/FingerprintHub/blob/main/web-fingerprint/00_unknown/ibm-lotus-sametime.yaml
+    - https://github.com/jbeasl7/openvas-feed-sync-local/blob/main/openvas-feeds/nvt-feed/gb_ibm_sametime_detect.nasl
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:hcltech:sametime:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: hcltech
+    product: sametime
+    shodan-query: http.html:"sametime192x192.png"
+    fofa-query: body="sametime192x192.png"
+  tags: panel,hcl,ibm,lotus,sametime,chat,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/chat/"
+      - "{{BaseURL}}/stcenter.nsf"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: web-chat
+        part: body
+        words:
+          - 'href="/chat/sametime192x192.png'
+        case-insensitive: true
+
+      - type: word
+        name: meeting-center
+        part: body
+        words:
+          - 'src="sametime/avtest.js"'
+          - 'href="sametime/meetingcenter-moz.css"'
+          - 'class="sametimemeetingsbuttontransparent"'
+          - 'sametime/themes/images/blank.gif'
+        case-insensitive: true
+
+      - type: dsl
+        name: stcenter
+        dsl:
+          - 'contains(body, "stcenter.nsf?Open&login")'
+          - 'contains(body, "title=\"IBM Lotus Sametime\"") || regex("(?i)<title>Welcome to IBM Lotus Sametime", body)'
+        condition: and
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*Sametime Server'
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*Sametime Server \(Meeting Services\) ([0-9.]+)'

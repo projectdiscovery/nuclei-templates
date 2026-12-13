@@ -1,0 +1,59 @@
+id: spring-cloud-config-encrypt-unauth
+
+info:
+  name: Spring Cloud Config Server - Unauthenticated Encrypt/Decrypt Endpoints
+  author: pdneo
+  severity: medium
+  description: |
+    Spring Cloud Config Server has an encryption key installed and its /encrypt and /decrypt endpoints are reachable without authentication. GET /encrypt/status answers {"status":"OK"} only when a key is installed, and the same EncryptionController answers /key with the RSA public key or "No public key available" for a symmetric key.
+    Only the two read-only status requests are sent; nothing is encrypted or decrypted.
+  impact: |
+    Anyone can POST {cipher} values taken from configuration repositories, container images or tickets to /decrypt and get the plaintext secrets back, and can encrypt arbitrary values with the server key.
+  remediation: |
+    Protect the Config Server with Spring Security (HTTP Basic or mutual TLS) and restrict /encrypt and /decrypt to administrators, or keep the key off the server and decrypt on the clients (spring.cloud.config.server.encrypt.enabled=false).
+  reference:
+    - https://docs.spring.io/spring-cloud-config/reference/server/encryption-and-decryption.html
+    - https://github.com/spring-cloud/spring-cloud-config/blob/main/spring-cloud-config-server/src/main/java/org/springframework/cloud/config/server/encryption/EncryptionController.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_cloud_config:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vmware
+    product: spring_cloud_config
+  tags: misconfig,unauth,exposure,vmware,spring,spring-cloud-config,config-server
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/encrypt/status"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(tolower(header), "application/json")'
+          - 'regex("^\\s*\\{\\s*\"status\"\\s*:\\s*\"OK\"\\s*\\}\\s*$", body)'
+        condition: and
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/key"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: symmetric-key
+        dsl:
+          - 'status_code == 404'
+          - 'contains_all(body, "\"No public key available\"", "\"NOT_FOUND\"")'
+        condition: and
+
+      - type: dsl
+        name: rsa-key
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^ssh-rsa AAAA[A-Za-z0-9+/=]+ \\S+\\s*$", body)'
+        condition: and

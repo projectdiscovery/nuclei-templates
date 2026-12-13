@@ -1,0 +1,53 @@
+id: springboot-log-file
+
+info:
+  name: Spring Boot Log File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Spring Boot file log (spring.log, the default name when logging.file.path is set, or logs/application.log) is served from the web root. It holds the startup banner with versions and paths, request-handling exceptions and anything the application logs, such as JDBC URLs and request parameters.
+  remediation: |
+    Write application logs outside any directory a web server serves, or deny requests to *.log files, and review the exposed log for credentials.
+  reference:
+    - https://docs.spring.io/spring-boot/reference/features/logging.html
+    - https://github.com/spring-projects/spring-boot/blob/main/core/spring-boot/src/main/resources/org/springframework/boot/logging/logback/defaults.xml
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_boot:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: vmware
+    product: spring_boot
+  tags: springboot,spring,logs,exposure,misconfig,java,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/logs/spring.log"
+      - "{{BaseURL}}/spring.log"
+      - "{{BaseURL}}/log/spring.log"
+      - "{{BaseURL}}/logs/application.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}[.,]\d{3}\S*\s+(?:TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\s+(?:\d+\s+)?---\s+\['
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206

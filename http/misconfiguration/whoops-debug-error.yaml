@@ -1,0 +1,60 @@
+id: whoops-debug-error
+
+info:
+  name: Whoops (filp/whoops) - Debug Error Page
+  author: pdneo
+  severity: medium
+  description: |
+    The application renders unhandled exceptions with the Whoops PrettyPageHandler (filp/whoops), used in debug mode by Slim and other PSR-15 stacks, Mezzio, Kirby, Grav, Flarum and Laravel 5, which discloses the stack trace with source code, absolute file paths and the request, server, session, cookie and environment variables.
+  remediation: |
+    Turn off debug mode in production and register Whoops (or any pretty error handler) only in development; if it must stay, blacklist secrets with PrettyPageHandler::blacklist().
+  reference:
+    - https://github.com/filp/whoops
+    - https://github.com/filp/whoops/blob/master/src/Whoops/Resources/views/layout.html.php
+    - https://github.com/getkirby/kirby/blob/main/src/Cms/AppErrors.php
+  metadata:
+    max-request: 3
+    vendor: filp
+    product: whoops
+    shodan-query: http.html:"Whoops container"
+    fofa-query: body="Whoops container" && body="exc-title-primary"
+  tags: misconfig,debug,whoops,php,exposure,filp
+
+flow: http(1) || http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+      - "{{BaseURL}}/{{randstr}}"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    stop-at-first-match: true
+    matchers:
+      - type: word
+        name: pretty-page
+        part: body
+        words:
+          - '<div class="Whoops container">'
+          - 'class="exc-title-primary"'
+        condition: and
+
+  # A GET-only root route answers a bodiless POST with a method-not-allowed exception
+  # (Slim, Mezzio, Laravel), which Whoops renders in debug mode.
+  - method: POST
+    path:
+      - "{{BaseURL}}"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    matchers:
+      - type: word
+        name: pretty-page
+        part: body
+        words:
+          - '<div class="Whoops container">'
+          - 'class="exc-title-primary"'
+        condition: and

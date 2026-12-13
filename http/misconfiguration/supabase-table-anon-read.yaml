@@ -1,0 +1,162 @@
+id: supabase-table-anon-read
+
+info:
+  name: Supabase - Table Readable with Public API Key
+  author: pdneo
+  severity: high
+  description: |
+    The page or JavaScript bundle ships a Supabase project URL and its public key (legacy anon JWT or sb_publishable_ key), and at least one user-data table in the project's Data API (PostgREST) returns rows to that key, so Row Level Security is disabled or a policy allows anonymous reads.
+    Tables are taken from the bundle's .from("table").select(...) calls (names that look like user, account, order, payment or message data), with profiles and users as fallbacks. The proof is a HEAD request with limit=0 and Prefer: count=exact, which returns only the row count in Content-Range and never a row.
+  remediation: |
+    Enable Row Level Security on every table in exposed schemas, write policies that limit SELECT to the owning user (for example auth.uid() = user_id), and revoke anon/authenticated grants on tables the client never needs. Check the project's Security Advisor for tables without RLS.
+  reference:
+    - https://supabase.com/docs/guides/database/postgres/row-level-security
+    - https://supabase.com/docs/guides/api/securing-your-api
+    - https://supabase.com/docs/guides/getting-started/api-keys
+    - https://docs.postgrest.org/en/stable/references/api/pagination_count.html
+    - https://mattpalmer.io/posts/2025/05/CVE-2025-48757/
+  metadata:
+    max-request: 5
+    vendor: supabase
+    product: supabase
+    shodan-query: http.html:"supabase.co"
+    fofa-query: body="supabase.co"
+  tags: misconfig,unauth,exposure,supabase,baas,rls,postgrest
+
+flow: |
+  http("page");
+  let bundled = false;
+  if (!(template["sb_ref"] && template["sb_key"]) && template["sb_bundle"]) {
+    set("bundle_path", iterate(template["sb_bundle"]).sort()[0]);
+    bundled = true;
+    http("bundle");
+  }
+  if (template["sb_ref"] && template["sb_key"]) {
+    set("ref", iterate(template["sb_ref"]).sort()[0]);
+    set("key", iterate(template["sb_key"]).sort()[0]);
+    let sensitive = /user|profile|customer|account|member|order|payment|invoice|billing|subscri|transaction|message|chat|lead|contact|booking|appointment|employee|client|address|wallet|token|secret|credential|api_?key|waitlist|signup|submission/i;
+    let tables = [];
+    for (let t of iterate(template["sb_table"]).filter(x => sensitive.test(x)).sort().concat(["profiles", "users"])) {
+      if (tables.indexOf(t) === -1) {
+        tables.push(t);
+      }
+    }
+    for (let t of tables.slice(0, bundled ? 3 : 4)) {
+      set("table", t);
+      if (http("count")) {
+        break;
+      }
+    }
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+      - type: regex
+        name: sb_table
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.from\(\s*["''`]([A-Za-z_][A-Za-z0-9_]{0,62})["''`]\s*\)\s*\.\s*(?:select|insert|upsert|update|delete)\('
+
+      - type: regex
+        name: sb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+      - type: regex
+        name: sb_table
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.from\(\s*["''`]([A-Za-z_][A-Za-z0-9_]{0,62})["''`]\s*\)\s*\.\s*(?:select|insert|upsert|update|delete)\('
+
+  - id: count
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{ref}}.supabase.co:443
+        HEAD /rest/v1/{{table}}?select=*&limit=0 HTTP/1.1
+        Host: {{ref}}.supabase.co
+        apikey: {{key}}
+        Authorization: Bearer {{key}}
+        Accept: application/json
+        Prefer: count=exact
+        Range: 0-0
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-range:\s*(?:\*|[0-9]+-[0-9]+)/[1-9][0-9]*\s*$'
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: dsl
+        name: exposed_table
+        dsl:
+          - 'concat(ref, ".supabase.co/rest/v1/", table)'
+
+      - type: regex
+        name: row_count
+        part: header
+        group: 1
+        regex:
+          - '(?im)^content-range:\s*(?:\*|[0-9]+-[0-9]+)/([0-9]+)'

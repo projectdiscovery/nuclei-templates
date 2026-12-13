@@ -1,0 +1,57 @@
+id: torchserve-unauth
+
+info:
+  name: TorchServe Management API - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    TorchServe management API (default port 8081) answers GET /models without a token, so token authorization is disabled. The official pytorch/torchserve Docker image starts with --disable-token-auth and binds the management API to 0.0.0.0, and releases before 0.11.0 had no token authorization at all.
+  impact: |
+    An attacker can list and describe the served models and, where model API control is enabled (always the case before 0.11.0), register models from arbitrary URLs, which gives SSRF and remote code execution through the model handler (ShellTorch, CVE-2023-43654), as well as unregister or rescale models.
+  remediation: |
+    Keep token authorization enabled (do not pass --disable-token-auth or set disable_token_authorization=true), bind management_address to 127.0.0.1, leave model API control disabled, restrict allowed_urls, and upgrade to the latest TorchServe release.
+  reference:
+    - https://github.com/pytorch/serve/blob/master/docs/management_api.md
+    - https://github.com/pytorch/serve/blob/master/docs/token_authorization_api.md
+    - https://github.com/pytorch/serve/blob/master/docker/dockerd-entrypoint.sh
+    - https://github.com/OligoCyberSecurity/ShellTorchChecker
+  classification:
+    cpe: cpe:2.3:a:pytorch:torchserve:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: pytorch
+    product: torchserve
+    shodan-query: 'http.html:"TorchServe"'
+    fofa-query: 'body="Requested method is not allowed, please refer to API document"'
+  tags: misconfig,unauth,pytorch,torchserve,ai,ml,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api-description"
+      - "{{BaseURL}}/models"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "\"TorchServe APIs\"")'
+          - 'contains(body_1, "\"registerModel\"")'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\{\\s*\"models\"\\s*:\\s*\\[", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: model
+        group: 1
+        regex:
+          - '"modelName"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        part: body_1
+        name: version
+        group: 1
+        regex:
+          - '"title"\s*:\s*"TorchServe APIs",\s*"description"\s*:\s*"[^"]*",\s*"version"\s*:\s*"([0-9.]+)"'

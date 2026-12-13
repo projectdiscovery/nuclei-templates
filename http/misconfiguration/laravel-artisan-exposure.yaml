@@ -1,0 +1,42 @@
+id: laravel-artisan-exposure
+
+info:
+  name: Laravel Project Root as Document Root - artisan Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    The Laravel artisan script was served as a static file, which means the web server's document root is the project directory instead of public/. The rest of the project (.env, storage/logs, config/, vendor/) is then reachable over HTTP as well.
+  remediation: |
+    Point the web server's document root (nginx root, Apache DocumentRoot) at the project's public/ directory, as described in the Laravel deployment guide, and rotate secrets from .env if it was reachable.
+  reference:
+    - https://laravel.com/docs/deployment#nginx
+    - https://github.com/laravel/laravel/blob/12.x/artisan
+  metadata:
+    max-request: 1
+    vendor: laravel
+    product: laravel
+    shodan-query: http.component:"Laravel"
+  tags: misconfig,exposure,laravel,php,artisan,docroot
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/artisan"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^#!/usr/bin/env php\s+<\?php'
+
+      - type: word
+        part: body
+        words:
+          - "define('LARAVEL_START', microtime(true));"
+          - "/bootstrap/app.php'"
+        condition: and
+
+      - type: status
+        status:
+          - 200

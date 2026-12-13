@@ -1,0 +1,64 @@
+id: opensearch-detect
+
+info:
+  name: OpenSearch - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenSearch engine REST API was detected, either from the open cluster info document or from the security plugin authentication challenge of a secured cluster.
+    The REST API listens on port 9200 by default; Elasticsearch, whose root document carries the "You Know, for Search" tagline instead, is not matched.
+  reference:
+    - https://github.com/opensearch-project/OpenSearch/blob/main/server/src/main/java/org/opensearch/action/main/MainResponse.java
+    - https://github.com/opensearch-project/security/blob/main/src/main/java/org/opensearch/security/http/HTTPBasicAuthenticator.java
+    - https://docs.opensearch.org/latest/api-reference/
+  classification:
+    cpe: cpe:2.3:a:amazon:opensearch:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: amazon
+    product: opensearch
+    shodan-query: "\"The OpenSearch Project\" port:9200"
+    fofa-query: 'body="The OpenSearch Project: https://opensearch.org/"'
+  tags: tech,opensearch,amazon,database,search,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: open
+        part: body
+        regex:
+          - '"distribution"\s*:\s*"opensearch"'
+          - '"tagline"\s*:\s*"The OpenSearch Project'
+        condition: and
+
+      - type: regex
+        name: secured
+        part: header
+        regex:
+          - '(?i)WWW-Authenticate:\s*Basic realm="OpenSearch Security"'
+
+      - type: regex
+        name: version-header
+        part: header
+        regex:
+          - '(?i)X-OpenSearch-Version:\s*OpenSearch/[0-9]'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"number"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)X-OpenSearch-Version:\s*OpenSearch/([0-9]+\.[0-9]+\.[0-9]+)'

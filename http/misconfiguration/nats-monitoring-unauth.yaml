@@ -1,0 +1,50 @@
+id: nats-monitoring-unauth
+
+info:
+  name: NATS Server Monitoring - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    NATS Server HTTP monitoring endpoint was reachable without authentication and /connz listed the live client connections.
+    The monitoring listener has no authentication of its own; it discloses client IPs, client names and libraries, subscription and message counters, routes, gateways, accounts and JetStream state.
+  remediation: |
+    Bind the monitoring listener (http / http_port) to localhost or a private management network, or put an authenticating reverse proxy in front of it.
+  reference:
+    - https://docs.nats.io/running-a-nats-service/nats_admin/monitoring
+    - https://github.com/nats-io/nats-server/blob/main/server/monitor.go
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:nats-server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: linuxfoundation
+    product: nats-server
+    shodan-query: "\"server_id\" \"nats\" port:8222"
+    fofa-query: body="nats_admin/monitoring"
+  tags: linuxfoundation,nats-server,nats,messaging,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/connz"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"server_id":\s*"N[A-Z2-7]{55}"'
+          - '"num_connections":\s*[0-9]+'
+          - '"connections":\s*(\[|null)'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: connections
+        part: body
+        group: 1
+        regex:
+          - '"num_connections":\s*([0-9]+)'

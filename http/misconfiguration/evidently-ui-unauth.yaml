@@ -1,0 +1,51 @@
+id: evidently-ui-unauth
+
+info:
+  name: Evidently UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Evidently UI (evidently ui), the self-hosted ML and LLM monitoring service, is reachable without authentication. Its read API never requires credentials, and without --secret every write operation is open too. The template confirms the service through /api/version and lists the projects, both read-only GET requests.
+  impact: |
+    Remote attackers can list monitoring projects and read their dashboards, reports, snapshots and the dataset samples stored with them. On the default setup without --secret they can also create, modify and delete projects and snapshots.
+  remediation: |
+    Do not expose the Evidently UI service to untrusted networks; put it behind an authenticating reverse proxy, and start it with --secret (or the token security component) so that write operations need the secret header.
+  reference:
+    - https://github.com/evidentlyai/evidently/blob/main/src/evidently/ui/service/api/service.py
+    - https://github.com/evidentlyai/evidently/blob/main/src/evidently/ui/service/components/security.py
+    - https://docs.evidentlyai.com/docs/setup/self-hosting
+  metadata:
+    max-request: 2
+    vendor: evidently-ai
+    product: evidently
+    shodan-query: 'http.title:"Evidently"'
+  tags: misconfig,unauth,exposure,evidently,ml,ai,mlops,monitoring
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/version"
+      - "{{BaseURL}}/api/projects"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^\\s*\\{\\s*\"application\"\\s*:\\s*\"Evidently UI\"\\s*,\\s*\"version\"\\s*:\\s*\"[0-9]+\\.[0-9]+\\.[0-9]+", body_1)'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\s*\\[\\s*(\\]|\\{\"id\":\"[0-9a-f-]{36}\",\"name\":)", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_1
+        group: 1
+        regex:
+          - '"application"\s*:\s*"Evidently UI"\s*,\s*"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)'
+
+      - type: regex
+        name: project
+        part: body_2
+        group: 1
+        regex:
+          - '"id":"[0-9a-f-]{36}","name":"([^"]+)"'

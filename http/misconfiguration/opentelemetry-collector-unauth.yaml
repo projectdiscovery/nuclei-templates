@@ -1,0 +1,42 @@
+id: opentelemetry-collector-unauth
+
+info:
+  name: OpenTelemetry Collector zPages - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    OpenTelemetry Collector zPages debug pages are reachable without authentication. The zpages extension has no authentication, and the official otelcol-contrib image binds it to 0.0.0.0:55679. The template reads /debug/pipelinez, which lists every pipeline with its receivers, processors and exporters.
+  impact: |
+    An unauthenticated attacker can map the telemetry pipeline (receivers, processors, exporters and extensions), see build and runtime details and enabled feature gates, and read sampled internal spans on /debug/tracez, which helps target the collector and the backends it exports to.
+  remediation: |
+    Bind the zpages extension to localhost (endpoint localhost:55679, the default in recent releases) or remove it, and do not publish port 55679 (or pprof on 1777) outside the host or cluster.
+  reference:
+    - https://github.com/open-telemetry/opentelemetry-collector/tree/main/extension/zpagesextension
+    - https://github.com/open-telemetry/opentelemetry-collector/blob/13f9bda90eeb2ec5804b076a3bdaff42ef11ecef/service/internal/zpages/templates/page_header.html
+  classification:
+    cpe: cpe:2.3:a:opentelemetry:opentelemetry_collector:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: opentelemetry
+    product: opentelemetry_collector
+  tags: opentelemetry,opentelemetry_collector,otel,otelcol,zpages,observability,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/debug/pipelinez"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>builtPipelines</title>"
+          - "<b>Receivers</b>"
+          - "<b>Exporters</b>"
+          - "opentelemetry.io/favicons/favicon.ico"
+        condition: and
+
+      - type: status
+        status:
+          - 200

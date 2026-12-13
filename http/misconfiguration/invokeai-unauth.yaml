@@ -1,0 +1,48 @@
+id: invokeai-unauth
+
+info:
+  name: InvokeAI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    InvokeAI is running in single-user mode (multiuser: false, the default before 7.0 and still selectable in 7.x), where every API request is served as a built-in administrator. The model manager list /api/v2/models/ answers anonymous requests, so anyone who can reach the server controls it.
+  impact: |
+    An attacker can list and delete models, install models from arbitrary URLs (the server downloads them, and CVE-2024-12029 turns a crafted model into remote code execution in 5.3.1-5.4.2), read all generated images and their prompts, and use the GPU for generation.
+  remediation: |
+    Keep InvokeAI bound to 127.0.0.1 (the default host), or enable multiuser mode with authentication, or put it behind an authenticating reverse proxy. Upgrade to 5.4.3 or later.
+  reference:
+    - https://github.com/invoke-ai/InvokeAI/blob/v6.14.4/invokeai/app/services/config/config_default.py
+    - https://github.com/invoke-ai/InvokeAI/blob/v6.14.4/invokeai/app/api/routers/model_manager.py
+    - https://nvd.nist.gov/vuln/detail/CVE-2024-12029
+  metadata:
+    max-request: 1
+    vendor: invoke
+    product: invokeai
+    shodan-query:
+      - http.title:"Invoke - Community Edition"
+      - http.title:"InvokeAI - A Stable Diffusion Toolkit"
+    fofa-query:
+      - title="Invoke - Community Edition"
+      - title="InvokeAI - A Stable Diffusion Toolkit"
+  tags: misconfig,unauth,invoke,invokeai,stable-diffusion,ai,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2/models/"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"models\":\\[\\]\\}$", body) || contains_all(body, "{\"models\":[{", "\"key\":\"", "\"hash\":\"", "\"base\":\"", "\"format\":\"", "\"source_type\":\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: model
+        group: 1
+        regex:
+          - '"name":"([^"]+)","description"'

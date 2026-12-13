@@ -1,0 +1,57 @@
+id: hashicorp-nomad-unauth
+
+info:
+  name: HashiCorp Nomad - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    HashiCorp Nomad HTTP API answers the job list endpoint /v1/jobs without a token, which means ACLs are disabled (the default) and anyone who can reach the API can read, register and run jobs on the cluster.
+    The check only lists jobs; it does not submit anything.
+  impact: |
+    An attacker can register a job that runs arbitrary commands or containers on Nomad client nodes, read job specifications (often holding secrets and environment variables) and stop running workloads.
+  remediation: |
+    Enable the Nomad ACL system (acl { enabled = true }), bootstrap it and give the anonymous policy no permissions, enable mTLS, and do not expose port 4646 to untrusted networks.
+  reference:
+    - https://developer.hashicorp.com/nomad/api-docs/jobs
+    - https://developer.hashicorp.com/nomad/docs/secure/acl
+    - https://developer.hashicorp.com/nomad/docs/configuration/acl
+  classification:
+    cpe: cpe:2.3:a:hashicorp:nomad:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hashicorp
+    product: nomad
+    shodan-query: http.title:"Nomad" port:4646
+    fofa-query: title="Nomad" && port="4646"
+  tags: misconfig,unauth,hashicorp,nomad,devops,orchestrator,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/jobs"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?i)X-Nomad-Index:\s*[0-9]+'
+          - '(?i)X-Nomad-Knownleader:\s*(true|false)'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*(\]|\{\s*"ID"\s*:)'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: jobs
+        group: 1
+        regex:
+          - '"ID"\s*:\s*"([^"]+)"\s*,\s*"ParentID"'

@@ -1,0 +1,58 @@
+id: garage-s3-detect
+
+info:
+  name: Garage Object Storage - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Garage S3-compatible object storage was detected through its S3 API, admin metrics endpoint or web admin UI.
+    The S3 API listens on port 3900 and the admin API on port 3903 by default.
+  reference:
+    - https://garagehq.deuxfleurs.fr/
+    - https://git.deuxfleurs.fr/Deuxfleurs/garage
+    - https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/api/common/signature/payload.rs
+    - https://garagehq.deuxfleurs.fr/documentation/reference-manual/monitoring/
+  metadata:
+    max-request: 2
+    vendor: deuxfleurs
+    product: garage
+    shodan-query: '"Garage does not support anonymous access yet"'
+    fofa-query: body="Garage does not support anonymous access"
+  tags: tech,deuxfleurs,garage,s3,storage,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/ui/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: s3-api
+        part: body
+        condition: and
+        words:
+          - "<Code>AccessDenied</Code>"
+          - "Garage does not support anonymous access yet"
+
+      - type: regex
+        name: admin-metrics
+        part: body
+        regex:
+          - '(?m)^garage_build_info\{'
+
+      - type: word
+        name: web-admin
+        part: body
+        words:
+          - "<title>Garage Web Admin</title>"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'garage_build_info\{[^}]*version="v?([0-9][^"]*)"'

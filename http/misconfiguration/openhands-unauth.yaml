@@ -1,0 +1,62 @@
+id: openhands-unauth
+
+info:
+  name: OpenHands - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    An OpenHands (formerly OpenDevin) server runs in OSS mode without a SESSION_API_KEY, so its API needs no authentication. The template reads /api/options/config (APP_MODE "oss") and then lists conversations with a read-only GET /api/conversations.
+  impact: |
+    Remote attackers can read past conversations and stored LLM settings, and start agent conversations whose CodeActAgent runs shell commands and code in the sandbox runtime; the default Docker deployment mounts the host Docker socket.
+  remediation: |
+    Set SESSION_API_KEY, bind OpenHands to localhost, or put it behind an authenticating reverse proxy or VPN, and do not expose it to untrusted networks.
+  reference:
+    - https://github.com/OpenHands/OpenHands
+    - https://github.com/OpenHands/OpenHands/blob/0.59.0/openhands/server/dependencies.py
+    - https://github.com/OpenHands/OpenHands/blob/0.59.0/openhands/server/routes/public.py
+  classification:
+    cpe: cpe:2.3:a:openhands:openhands:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: openhands
+    product: openhands
+    shodan-query: 'http.title:"OpenHands"'
+  tags: misconfig,unauth,exposure,openhands,opendevin,agent,ai,llm
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/options/config"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"APP_MODE\"\\s*:\\s*\"oss\"", body)'
+          - 'contains(body, "\"FEATURE_FLAGS\"")'
+        condition: and
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/conversations"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"results\":\\s*\\[", body)'
+          - 'contains(body, "\"next_page_id\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: conversation
+        part: body
+        group: 1
+        regex:
+          - '"title":\s*"([^"]+)"'

@@ -1,0 +1,160 @@
+id: smtp-ntlm-info
+
+info:
+  name: SMTP - NTLM Information Disclosure
+  author: pdneo
+  severity: info
+  description: |
+    The SMTP service answered an AUTH NTLM negotiate message with an NTLM CHALLENGE that discloses the server's NetBIOS and DNS computer names, the NetBIOS/DNS domain and forest names, the system time and the Windows build, without any credentials. The template aborts the exchange after the challenge.
+    The SMTP port is 25 by default; Exchange also answers on 587 (submission) and 2525.
+  reference:
+    - https://nmap.org/nsedoc/scripts/smtp-ntlm-info.html
+    - https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/801a4681-8809-4be9-ab0d-61dcfe762786
+    - https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxsmtp/
+  metadata:
+    max-request: 1
+    shodan-query: 'port:25 "NTLM"'
+  tags: js,network,smtp,ntlm,info,enum,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+      // NTLM NEGOTIATE (type 1) used by nmap's *-ntlm-info scripts
+      const TYPE1 = 'TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==';
+      const AV_PAIRS = { 1: 'NetBIOS_ComputerName', 2: 'NetBIOS_DomainName', 3: 'DNS_ComputerName', 4: 'DNS_DomainName', 5: 'DNS_TreeName' };
+
+      // Read until re matches the buffer, the peer closes, or a read times out.
+      function readUntil(conn, re) {
+        let buf = '';
+        for (let i = 0; i < 32; i++) {
+          let chunk = '';
+          try {
+            chunk = conn.RecvString(4096);
+          } catch (e) {
+            break;
+          }
+          if (!chunk) {
+            break;
+          }
+          buf += chunk;
+          if (re.test(buf)) {
+            break;
+          }
+        }
+        return buf;
+      }
+
+      // base64 -> byte array (atob() returns a UTF-8 string, which mangles binary data)
+      function b64bytes(s) {
+        const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        const out = [];
+        let acc = 0;
+        let bits = 0;
+        for (let i = 0; i < s.length; i++) {
+          const v = A.indexOf(s.charAt(i));
+          if (v < 0) {
+            continue;
+          }
+          acc = ((acc << 6) | v) & 0xffffff;
+          bits += 6;
+          if (bits >= 8) {
+            bits -= 8;
+            out.push((acc >> bits) & 0xff);
+          }
+        }
+        return out;
+      }
+      function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+      function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+      function utf16(b, o, n) {
+        let s = '';
+        for (let i = o; i + 1 < o + n; i += 2) {
+          s += String.fromCharCode(b[i] | (b[i + 1] << 8));
+        }
+        return s;
+      }
+
+      // NTLM CHALLENGE (type 2), MS-NLMP 2.2.1.2: target name, AV pairs, version.
+      function parseChallenge(m) {
+        const sig = [0x4e, 0x54, 0x4c, 0x4d, 0x53, 0x53, 0x50, 0x00];
+        if (m.length < 48) {
+          return null;
+        }
+        for (let i = 0; i < 8; i++) {
+          if (m[i] !== sig[i]) {
+            return null;
+          }
+        }
+        if (u32(m, 8) !== 2) {
+          return null;
+        }
+        const info = {};
+        const tnLen = u16(m, 12);
+        const tnOff = u32(m, 16);
+        const flags = u32(m, 20);
+        if (tnLen > 0 && tnOff + tnLen <= m.length) {
+          info.Target_Name = utf16(m, tnOff, tnLen);
+        }
+        const tiLen = u16(m, 40);
+        const tiOff = u32(m, 44);
+        if (tiLen > 0 && tiOff + tiLen <= m.length) {
+          let o = tiOff;
+          while (o + 4 <= tiOff + tiLen) {
+            const id = u16(m, o);
+            const len = u16(m, o + 2);
+            if (id === 0 || o + 4 + len > tiOff + tiLen) {
+              break;
+            }
+            if (id === 7 && len === 8) {
+              const ft = u32(m, o + 8) * 4294967296 + u32(m, o + 4);
+              info.System_Time = new Date(Math.floor(ft / 10000) - 11644473600000).toISOString();
+            } else if (AV_PAIRS[id]) {
+              info[AV_PAIRS[id]] = utf16(m, o + 4, len);
+            }
+            o += 4 + len;
+          }
+        }
+        // NTLMSSP_NEGOTIATE_VERSION
+        if ((flags & 0x02000000) && m.length >= 56) {
+          info.Product_Version = m[48] + '.' + m[49] + '.' + u16(m, 50);
+        }
+        return Object.keys(info).length > 0 ? info : null;
+      }
+
+      const conn = net.Open('tcp', Host + ':' + Port);
+      conn.SetTimeout(5);
+      // greeting (possibly multi-line "220-")
+      if (!/^220 /m.test(readUntil(conn, /^(220|[45]\d\d) /m))) {
+        exit();
+      }
+      conn.Send('EHLO probe\r\n');
+      readUntil(conn, /^\d{3} /m);
+      // AUTH NTLM with the initial response; the server answers "334 <CHALLENGE>"
+      conn.Send('AUTH NTLM ' + TYPE1 + '\r\n');
+      const m = readUntil(conn, /^\d{3} /m).match(/^334 (TlRMTVNTUAACAAAA[A-Za-z0-9+\/=]+)/m);
+      const challenge = m ? m[1] : '';
+      try {
+        conn.Send('*\r\nQUIT\r\n');
+      } catch (e) {}
+      conn.Close();
+      const info = challenge ? parseChallenge(b64bytes(challenge)) : null;
+      if (!info) {
+        exit();
+      }
+      Export(JSON.stringify(info));
+
+    args:
+      Host: "{{Host}}"
+      Port: 25
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        dsl:
+          - response

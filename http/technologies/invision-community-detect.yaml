@@ -1,0 +1,61 @@
+id: invision-community-detect
+
+info:
+  name: Invision Community (IP.Board) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Invision Community (IPS Community Suite, formerly IP.Board / Invision Power Board) forum software was detected.
+  reference:
+    - https://invisioncommunity.com/
+    - https://github.com/Ekultek/WhatWaf/issues/492
+    - https://github.com/enthec/webappanalyzer/blob/main/src/technologies/i.json
+  classification:
+    cpe: cpe:2.3:a:invisioncommunity:invision_power_board:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: invisioncommunity
+    product: invision_power_board
+    shodan-query: http.html:"ipsSettings" http.html:"applications/core/interface"
+    fofa-query: body="invision community"
+  tags: tech,invisioncommunity,invision,ipboard,forum,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/forums/"
+      - "{{BaseURL}}/forum/"
+      - "{{BaseURL}}/community/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie:\s*[A-Za-z0-9_]*IPSSessionFront='
+
+      - type: regex
+        part: body
+        regex:
+          - 'ipsSettings\s*=\s*\{[^}]{0,400}cookie_prefix:'
+          - '/applications/core/interface/'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)Community Forum Software by IP\.Board'
+          - '(?i)Powered by\s*(?:<a [^>]+>\s*)?(?:Invision Power Board|IP\.Board)'
+          - '(?i)Invision Power Board</title>'
+        condition: or
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?i)Community Forum Software by IP\.Board ([0-9]+\.[0-9.]+)'

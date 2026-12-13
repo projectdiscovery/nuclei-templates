@@ -1,0 +1,47 @@
+id: kuma-control-plane-unauth
+
+info:
+  name: Kuma / Kong Mesh Control Plane - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Kuma or Kong Mesh control plane API server is reachable without authentication. By default the API listens on 0.0.0.0:5681 over plain HTTP and anonymous callers can list meshes, dataplanes and policies, read the control plane configuration and Envoy config dumps, and create or modify non-admin resources such as Mesh objects (including the mesh mTLS CA).
+  impact: |
+    An attacker can map the service mesh topology and, unless the API server runs read-only, change meshes and traffic policies to intercept or disrupt service-to-service traffic.
+  remediation: |
+    Do not expose ports 5681/5682 outside a management network, run the API server read-only (KUMA_API_SERVER_READ_ONLY=true) where resources come from CRDs, and put authentication in front of the API.
+  reference:
+    - https://kuma.io/docs/latest/production/secure-deployment/api-server-auth/
+    - https://kuma.io/docs/latest/production/secure-deployment/api-access-control/
+    - https://kuma.io/docs/latest/reference/http-api/
+  classification:
+    cpe: cpe:2.3:a:kumahq:kuma:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: kumahq
+    product: kuma
+    shodan-query: '"tagline" "Kuma" port:5681'
+    fofa-query: body="instanceId" && body="Kuma"
+  tags: misconfig,unauth,exposure,kumahq,kuma,kong-mesh,service-mesh,kubernetes
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/meshes"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"type\"\\s*:\\s*\"Mesh\"", body)'
+          - 'contains_all(body, "\"total\"", "\"items\"", "\"creationTime\"", "\"modificationTime\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: meshes
+        part: body
+        group: 1
+        regex:
+          - '"type"\s*:\s*"Mesh",\s*"name"\s*:\s*"([^"]+)"'

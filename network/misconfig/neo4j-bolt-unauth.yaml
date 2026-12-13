@@ -1,0 +1,64 @@
+id: neo4j-bolt-unauth
+
+info:
+  name: Neo4j / Memgraph Bolt - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Bolt port of a Neo4j or Memgraph graph database accepted a HELLO with the "none" authentication scheme, so authentication is disabled and anyone can run Cypher queries, read and change the graph, and use LOAD CSV or APOC procedures where they are enabled.
+    This happens with dbms.security.auth_enabled=false (NEO4J_AUTH=none in Docker) and with Memgraph, which has no authentication until a user is created. Bolt listens on 7687.
+  remediation: |
+    Neo4j: set dbms.security.auth_enabled=true (do not use NEO4J_AUTH=none) and set a strong password; Memgraph: create users (CREATE USER ... IDENTIFIED BY ...). Restrict port 7687 to trusted networks and enable Bolt TLS.
+  reference:
+    - https://neo4j.com/docs/bolt/current/bolt/handshake/
+    - https://neo4j.com/docs/bolt/current/bolt/message/
+    - https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/#config_dbms.security.auth_enabled
+    - https://memgraph.com/docs/database-management/authentication-and-authorization
+  classification:
+    cpe: cpe:2.3:a:neo4j:neo4j:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: neo4j
+    product: neo4j
+    shodan-query: port:7687 neo4j
+    fofa-query: port="7687"
+  tags: network,neo4j,memgraph,bolt,graph,database,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      # Bolt magic, then proposals 5.0 (exactly: 5.1+ moves authentication from HELLO to LOGON), 4.4-4.2, 4.1-4.0, 3
+      - data: "6060b01700000005000204040001010400000003"
+        type: hex
+        read: 4
+        name: version
+      # one chunk: HELLO {user_agent: "nuclei/probe", scheme: "none"}, then the 00 00 end marker
+      - data: "0027b101a28a757365725f6167656e748c6e75636c65692f70726f626586736368656d65846e6f6e650000"
+        type: hex
+        read: 1024
+        name: hello
+
+    host:
+      - "{{Hostname}}"
+    port: 7687
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # a version was agreed (not 00000000) and the reply to HELLO is SUCCESS (struct B1, signature 0x70)
+          - 'len(version) == 4 && hex_encode(version) != "00000000"'
+          - 'substr(hex_encode(hello), 4, 8) == "b170"'
+        condition: and
+
+      - type: regex
+        part: hello
+        regex:
+          - 'server.{1,2}Neo4j/'
+
+    extractors:
+      - type: regex
+        name: server
+        part: hello
+        group: 1
+        regex:
+          - 'server.{1,2}(Neo4j/[A-Za-z0-9 ./_()-]+)'

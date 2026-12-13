@@ -1,0 +1,62 @@
+id: vscode-ftp-sync-exposure
+
+info:
+  name: VS Code ftp-sync Config (.vscode/ftp-sync.json) - Credentials Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The configuration file of the ftp-sync extension for Visual Studio Code (.vscode/ftp-sync.json) is served from the web root with a saved password or key passphrase. The extension keeps the FTP/SFTP host, user name and password in clear text in this file.
+  remediation: |
+    Remove the .vscode directory from the web root, deny access to dot-folders in the web server configuration, and change the FTP/SFTP password stored in the file.
+  reference:
+    - https://github.com/lukasz-wronski/vscode-ftp-sync
+    - https://github.com/lukasz-wronski/vscode-ftp-sync/blob/master/modules/ftp-config.js
+  metadata:
+    max-request: 1
+    vendor: lukasz-wronski
+    product: vscode-ftp-sync
+    github-query: path:.vscode filename:ftp-sync.json
+  tags: exposure,config,vscode,ftp,sftp,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vscode/ftp-sync.json"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"remotePath"\s*:'
+          - '"uploadOnSave"\s*:'
+          - '"host"\s*:\s*"[^"\s]+"'
+          - '"(?:password|passphrase)"\s*:\s*"[^"]+"'
+        condition: and
+
+      # the untouched template written by "Ftp-sync: Init" holds placeholders only
+      - type: regex
+        part: body
+        regex:
+          - '"password"\s*:\s*"password"'
+        negative: true
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: host
+        group: 1
+        regex:
+          - '"host"\s*:\s*"([^"\s]+)"'

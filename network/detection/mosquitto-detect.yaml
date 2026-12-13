@@ -1,0 +1,59 @@
+id: mosquitto-detect
+
+info:
+  name: Eclipse Mosquitto MQTT Broker - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Eclipse Mosquitto MQTT broker was detected from its MQTT v5 CONNACK (topic alias maximum 10 followed by a Mosquitto "auto-<UUID>" assigned client identifier) or its $SYS/broker/version topic. Brokers that refuse anonymous clients are not identified.
+  reference:
+    - https://mosquitto.org/man/mosquitto-conf-5.html
+    - https://mosquitto.org/man/mosquitto-8.html
+    - https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html
+  classification:
+    cpe: cpe:2.3:a:eclipse:mosquitto:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: eclipse
+    product: mosquitto
+    shodan-query: 'port:1883 "MQTT Connection Code: 0"'
+    fofa-query: protocol="mqtt"
+  tags: network,eclipse,mosquitto,mqtt,iot,detect,discovery,tcp
+
+tcp:
+  - inputs:
+      # MQTT v5 CONNECT, clean start, empty client id (broker must assign one)
+      - data: "100d00044d5154540502003c000000"
+        type: hex
+        read: 256
+      # SUBSCRIBE (packet id 1, QoS 0) to the retained $SYS/broker/version topic
+      - data: "82190001000013245359532f62726f6b65722f76657273696f6e00"
+        type: hex
+        read: 512
+
+    host:
+      - "{{Hostname}}"
+    port: 1883
+    read-size: 512
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: sys-version
+        part: raw
+        regex:
+          - 'mosquitto version [0-9]+\.[0-9]+'
+
+      - type: regex
+        name: connack-v5
+        part: raw
+        regex:
+          - '^\x20.\x00\x00.\x22\x00\x0a\x12\x00\x29auto-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - 'mosquitto version ([0-9]+\.[0-9.]+)'

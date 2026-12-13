@@ -1,0 +1,43 @@
+id: digitalocean-app-spec-exposure
+
+info:
+  name: DigitalOcean App Platform Spec (.do/app.yaml) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A DigitalOcean App Platform app spec (.do/app.yaml or .do/deploy.template.yaml) is served from the web root. It lists the app's services, workers, jobs and databases with their source repositories, run commands, instance sizes and envs, which can hold plain-text values.
+  remediation: |
+    Deploy only the site's build output, not the repository root, or deny .do/ in the web server configuration. Use encrypted (type SECRET) envs for secret values.
+  reference:
+    - https://docs.digitalocean.com/products/app-platform/reference/app-spec/
+    - https://github.com/digitalocean/sample-laravel/tree/main/.do
+  metadata:
+    max-request: 2
+    vendor: digitalocean
+    product: app_platform
+  tags: exposure,config,digitalocean,paas,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.do/app.yaml"
+      - "{{BaseURL}}/.do/deploy.template.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?m)^(spec:[ \\t]*\\r?$|name:[ \\t]*\\S)", body) && regex("(?m)^[ \\t]*(services|workers|static_sites|jobs|functions):[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+(-[ \\t]+)?(environment_slug|instance_size_slug|instance_count|deploy_on_push|repo_clone_url|dockerfile_path|http_port):", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

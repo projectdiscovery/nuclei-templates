@@ -1,0 +1,59 @@
+id: apache-ignite-thin-client-unauth
+
+info:
+  name: Apache Ignite Thin Client - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Apache Ignite (or GridGain) thin client port accepted a binary protocol handshake without a username or password and answered a cache-names request, so authentication is off and anyone can read, write and query the cluster's caches and SQL tables.
+    Ignite authentication is disabled by default (it also needs native persistence); the thin client connector listens on 10800. The template sends the handshake and one OP_CACHE_GET_NAMES request and reports the cache names.
+  impact: |
+    Anyone who reaches the port can read and modify all cached data and SQL tables, and deploy work through compute and service APIs where they are enabled.
+  remediation: |
+    Enable authentication ("authenticationEnabled" with native persistence, or a security plugin), change the default ignite/ignite user, enable SSL on the client connector, and restrict port 10800 to trusted networks.
+  reference:
+    - https://ignite.apache.org/docs/latest/binary-client-protocol/binary-client-protocol
+    - https://ignite.apache.org/docs/latest/binary-client-protocol/cache-configuration-ops
+    - https://ignite.apache.org/docs/latest/security/authentication
+  classification:
+    cpe: cpe:2.3:a:apache:ignite:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: ignite
+    shodan-query: port:10800
+  tags: network,apache,ignite,gridgain,tcp,database,unauth,misconfig,exposure
+
+tcp:
+  - inputs:
+      # handshake: length 8, code 1, protocol 1.0.0, client code 2 (thin client), no credentials
+      - data: "080000000101000000000002"
+        type: hex
+        read: 64
+        name: handshake
+      # OP_CACHE_GET_NAMES (1050), request id 0x0102030405060708
+      - data: "0a0000001a040807060504030201"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 10800
+    read-size: 8192
+
+    matchers:
+      - type: dsl
+        dsl:
+          # handshake success: length 1, success flag 1
+          - 'hex_encode(handshake) == "0100000001"'
+          # response header: length, then the request id sent above
+          - 'regex("^[0-9a-f]{8}0807060504030201", hex_encode(data))'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: caches
+        part: data
+        group: 1
+        regex:
+          # String values (type 9, int32 length) in the cache-names reply
+          - '\x09[\x01-\x7f]\x00\x00\x00([A-Za-z0-9_.$\-]+)'

@@ -1,0 +1,53 @@
+id: nuclio-dashboard-detect
+
+info:
+  name: Nuclio Dashboard - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Nuclio serverless dashboard was detected.
+    The dashboard listens on 8070 by default; its version endpoint answers whether or not authentication is enabled.
+  reference:
+    - https://github.com/nuclio/nuclio/blob/development/pkg/dashboard/resource/version.go
+    - https://docs.nuclio.io/en/stable/reference/api/README.html
+  classification:
+    cpe: cpe:2.3:a:iguazio:nuclio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: iguazio
+    product: nuclio
+    shodan-query: http.html:"nuclio.app"
+    fofa-query: body="nuclio.app"
+  tags: tech,iguazio,nuclio,serverless,kubernetes,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/versions"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: versions-api
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\s*\\{\"dashboard\":\\{", body)'
+          - 'contains_all(body, "\"gitCommit\":\"", "\"label\":\"")'
+        condition: and
+
+      - type: word
+        name: dashboard-ui
+        part: body
+        words:
+          - 'data-ng-app="nuclio.app"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '\{"dashboard":\{[^}]*"label":"([^"]+)"'

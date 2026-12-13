@@ -1,0 +1,42 @@
+id: spring-cloud-gateway-detect
+
+info:
+  name: Spring Cloud Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Spring Cloud Gateway was detected through its exposed gateway actuator endpoint, which lists the gateway's global filters and configured routes.
+  reference:
+    - https://spring.io/projects/spring-cloud-gateway
+    - https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/actuator-api.html
+    - https://github.com/spring-cloud/spring-cloud-gateway/blob/main/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/actuate/AbstractGatewayControllerEndpoint.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_cloud_gateway:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vmware
+    product: spring_cloud_gateway
+  tags: tech,vmware,spring,spring-cloud-gateway,actuator,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/actuator/gateway/globalfilters"
+      - "{{BaseURL}}/actuator/gateway/routes"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: globalfilters
+        part: body
+        regex:
+          - '"org\.springframework\.cloud\.gateway\.(?:filter|config)\.[A-Za-z0-9_$.]+@[0-9a-f]+":\s*-?[0-9]+'
+
+      - type: dsl
+        name: routes
+        dsl:
+          - 'contains_all(body, "\"route_id\":\"", "\"predicate\":\"", "\"filters\":[")'
+          - 'regex("\"order\":-?[0-9]+", body)'
+        condition: and

@@ -1,0 +1,49 @@
+id: apache-impala-detect
+
+info:
+  name: Apache Impala - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Impala daemon debug web UI (impalad, statestored, catalogd or admissiond) was detected and its build version extracted from the root page.
+    The web UIs listen on TCP 25000 (impalad), 25010 (statestored), 25020 (catalogd) and 25030 (admissiond) by default.
+  reference:
+    - https://impala.apache.org/docs/build/html/topics/impala_webui.html
+    - https://github.com/apache/impala/blob/master/www/common-header.tmpl
+    - https://github.com/apache/impala/blob/master/www/root.tmpl
+  classification:
+    cpe: cpe:2.3:a:apache:impala:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: impala
+    shodan-query: http.favicon.hash:587330928
+    fofa-query: title="Apache Impala"
+  tags: tech,apache,impala,hadoop,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<title>Apache Impala(?: \(incubating\))?</title>'
+
+      - type: word
+        part: body
+        words:
+          - '<pre id="version_pre">'
+          - "class='navbar-brand'"
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'id="version_pre">\s*(?:impalad|statestored|catalogd|admissiond)\s+version\s+([0-9]+(?:\.[0-9]+)+)'

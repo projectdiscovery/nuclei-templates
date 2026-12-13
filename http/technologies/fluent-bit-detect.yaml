@@ -1,0 +1,50 @@
+id: fluent-bit-detect
+
+info:
+  name: Fluent Bit - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Fluent Bit monitoring HTTP server was detected. It listens on port 2020 by default when HTTP_Server is enabled.
+  reference:
+    - https://docs.fluentbit.io/manual/administration/monitoring
+    - https://github.com/fluent/fluent-bit/blob/master/src/http_server/flb_hs_endpoints.c
+    - https://www.tenable.com/security/research/tra-2024-17
+  metadata:
+    max-request: 2
+    vendor: fluentbit
+    product: fluent_bit
+    shodan-query: http.html:"FLB_HAVE_HTTP_SERVER"
+    fofa-query: body="FLB_HAVE_HTTP_SERVER" && body="fluent-bit"
+  tags: tech,fluentbit,fluent-bit,logging,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/uptime"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: build-info
+        part: body
+        words:
+          - '{"fluent-bit":{"version":"'
+          - '"flags":["FLB_'
+        condition: and
+
+      - type: word
+        name: uptime
+        part: body
+        words:
+          - '"uptime_hr":"Fluent Bit has been running:'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"fluent-bit"\s*:\s*\{\s*"version"\s*:\s*"([0-9][^"]*)"'

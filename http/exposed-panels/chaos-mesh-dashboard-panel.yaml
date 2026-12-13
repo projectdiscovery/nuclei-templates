@@ -1,0 +1,57 @@
+id: chaos-mesh-dashboard-panel
+
+info:
+  name: Chaos Mesh Dashboard - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Chaos Mesh Dashboard, the web UI of the Chaos Mesh Kubernetes chaos-engineering platform, was detected.
+    The dashboard listens on 2333 by default; its public /api/common/config endpoint reports the version and security mode.
+  reference:
+    - https://chaos-mesh.org/docs/access-dashboard/
+    - https://github.com/chaos-mesh/chaos-mesh/blob/master/pkg/config/dashboard.go
+    - https://github.com/chaos-mesh/chaos-mesh/blob/master/pkg/dashboard/apiserver/common/common.go
+  classification:
+    cpe: cpe:2.3:a:chaos-mesh:chaos_mesh:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: chaos-mesh
+    product: chaos_mesh
+    shodan-query: http.title:"Chaos Mesh"
+    fofa-query: title="Chaos Mesh"
+  tags: panel,chaos-mesh,chaos_mesh,kubernetes,k8s,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/common/config"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: config-api
+        part: body
+        regex:
+          - '"listen_port":[0-9]+,"cluster_mode":(?:true|false)'
+          - '"security_mode":(?:true|false)'
+          - '"dns_server_create":(?:true|false)'
+        condition: and
+
+      - type: regex
+        name: web-ui
+        part: body
+        regex:
+          - '<title>Chaos Mesh(?: Dashboard)?</title>'
+          - '(?i)<meta name="description" content="(?:The official, comprehensive Chaos Mesh dashboard user interface|A Web UI for Chaos Mesh)"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"dns_server_create":(?:true|false),"version":"([^"]+)"'

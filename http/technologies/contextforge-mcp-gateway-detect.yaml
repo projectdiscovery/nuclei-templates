@@ -1,0 +1,57 @@
+id: contextforge-mcp-gateway-detect
+
+info:
+  name: IBM ContextForge MCP Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    IBM ContextForge MCP Gateway (formerly MCP Gateway) was detected through its API root or its admin sign-in page. It listens on port 4444 by default.
+  reference:
+    - https://github.com/IBM/mcp-context-forge
+    - https://github.com/IBM/mcp-context-forge/blob/faf4dba58fe8a361adb6789e50014f10b34b54a3/mcpgateway/main.py#L11644-L11690
+    - https://github.com/IBM/mcp-context-forge/blob/faf4dba58fe8a361adb6789e50014f10b34b54a3/mcpgateway/templates/login.html
+  metadata:
+    max-request: 2
+    vendor: ibm
+    product: contextforge-mcp-gateway
+    shodan-query: http.title:"Sign In - ContextForge"
+    fofa-query: body="\"description\":\"ContextForge API\"" || title="Sign In - ContextForge" || title="Sign In - MCP Gateway"
+  tags: tech,ibm,contextforge,mcp,mcp-gateway,ai,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/admin/login"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-root
+        part: body
+        words:
+          - '{"name":"ContextForge","description":"ContextForge API"}'
+
+      - type: word
+        name: api-root-legacy
+        part: body
+        words:
+          - '{"name":"MCP_Gateway","version":"'
+          - '"description":"MCP_Gateway API - UI is disabled","ui_enabled":false'
+        condition: and
+
+      - type: regex
+        name: admin-login
+        part: body
+        regex:
+          - '<title>Sign In - (ContextForge|MCP Gateway)</title>'
+          - 'Secured by ContextForge Authentication'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '^\{"name":"[^"]+","version":"([0-9][^"]*)","description":"'

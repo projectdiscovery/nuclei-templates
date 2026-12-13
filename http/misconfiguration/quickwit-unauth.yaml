@@ -1,0 +1,52 @@
+id: quickwit-unauth
+
+info:
+  name: Quickwit - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Quickwit REST API is reachable without authentication. Open-source Quickwit has no built-in authentication, so anyone who can reach port 7280 can list index metadata, search all indexed logs and traces, ingest documents and delete indexes. The template lists the indexes, a read-only request.
+  remediation: |
+    Do not expose the Quickwit REST port to untrusted networks. Put it behind a reverse proxy that enforces authentication, or restrict access with network policies or firewall rules.
+  reference:
+    - https://quickwit.io/docs/reference/rest-api
+    - https://github.com/quickwit-oss/quickwit/blob/main/quickwit/quickwit-serve/src/index_api/rest_handler.rs
+  metadata:
+    max-request: 1
+    vendor: quickwit
+    product: quickwit
+    shodan-query: http.title:"Quickwit UI"
+    fofa-query: title="Quickwit UI"
+  tags: quickwit,unauth,misconfig,exposure,logs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/indexes"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"index_uid"'
+          - '"index_config"'
+          - '"doc_mapping"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: index
+        group: 1
+        regex:
+          - '"index_id"\s*:\s*"([^"]+)"'

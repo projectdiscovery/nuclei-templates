@@ -1,0 +1,62 @@
+id: jenkins-anonymous-job-create
+
+info:
+  name: Jenkins - Anonymous Job Creation
+  author: pdneo
+  severity: critical
+  description: |
+    Jenkins grants the Job/Create (Item.CREATE) permission to anonymous users, for example through the "Anyone can do anything" authorization strategy or a matrix entry for anonymous. The New Item form, which Jenkins only renders for users holding Item.CREATE, was served without a login.
+    The template fetches the form (GET /view/all/newJob) only; it never posts to createItem.
+  impact: |
+    An anonymous user can create a job (for example by posting a config.xml with a shell build step and a timer trigger) and run commands on the Jenkins controller or its agents.
+  remediation: |
+    Configure a security realm and remove Job/Create, Configure and Build from the anonymous user (do not use "Anyone can do anything"; prefer matrix or role-based authorization with anonymous limited to nothing or Overall/Read), and keep Jenkins off untrusted networks.
+  reference:
+    - https://github.com/jenkinsci/jenkins/blob/master/core/src/main/resources/hudson/model/View/newJob.jelly
+    - https://www.jenkins.io/doc/book/security/access-control/permissions/
+    - https://www.jenkins.io/doc/book/security/managing-security/
+  classification:
+    cpe: cpe:2.3:a:jenkins:jenkins:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: jenkins
+    product: jenkins
+    shodan-query:
+      - X-Jenkins
+      - http.favicon.hash:81586312
+    fofa-query: app="Jenkins"
+  tags: jenkins,misconfig,unauth,exposure,rce,devops
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/view/all/newJob"
+      - "{{BaseURL}}/jenkins/view/all/newJob"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^X-Jenkins:\s*[0-9]'
+
+      - type: regex
+        part: body
+        regex:
+          - '<form\b[^>]*\baction="createItem"'
+          - '<form\b[^>]*\bname="createItem"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Jenkins:\s*([0-9][0-9.]*)'

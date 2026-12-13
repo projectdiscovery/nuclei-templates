@@ -1,0 +1,65 @@
+id: lxd-incus-unauth
+
+info:
+  name: Canonical LXD / Incus API - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The LXD or Incus REST API treats an anonymous client as trusted: GET /1.0 returns "auth":"trusted" together with the full server environment although no client certificate or token was sent. This happens when the API is published through a proxy or socket bridge that authenticates on the caller's behalf (for example the local UNIX socket forwarded to TCP), or through a trusted-proxy misconfiguration. The template reads /1.0 only.
+  impact: |
+    A trusted client controls every instance, image, network and storage pool on the host or cluster, and can start privileged containers or attach host devices, which amounts to root on the host.
+  remediation: |
+    Never expose the LXD/Incus UNIX socket or a credential-injecting proxy over the network; serve the API only through core.https_address with TLS client certificates, tokens or OIDC, and remove clients from the trust store that should not have access.
+  reference:
+    - https://documentation.ubuntu.com/lxd/en/latest/authentication/
+    - https://linuxcontainers.org/incus/docs/main/authentication/
+    - https://github.com/canonical/lxd/blob/main/lxd/api_1.0.go
+  classification:
+    cpe: cpe:2.3:a:canonical:lxd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: canonical
+    product: lxd
+    shodan-query: '"api_extensions" "trusted" "environment"'
+  tags: misconfig,unauth,exposure,canonical,lxd,incus,linuxcontainers,container
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/1.0"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"type"\s*:\s*"sync"'
+          - '"auth"\s*:\s*"trusted"'
+          - '"environment"\s*:\s*\{'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"api_extensions":['
+          - '"server_version":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: server
+        part: body
+        group: 1
+        regex:
+          - '"server"\s*:\s*"(lxd|incus)"'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"server_version"\s*:\s*"([0-9][^"]*)"'

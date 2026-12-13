@@ -1,0 +1,70 @@
+id: firebase-runtimeconfig-exposure
+
+info:
+  name: Firebase Functions .runtimeconfig.json - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A Firebase Cloud Functions runtime config file (.runtimeconfig.json, the output of `firebase functions:config:get` used by the emulator) is served from the web root or the functions/ directory. It holds the functions.config() values, typically third-party API keys and webhook secrets.
+  remediation: |
+    Remove .runtimeconfig.json from anything that is web-served and deny dotfiles in the web server configuration. Rotate every key it contained and move the values to Cloud Secret Manager (defineSecret) or parameterized configuration.
+  reference:
+    - https://firebase.google.com/docs/functions/config-env
+    - https://github.com/firebase/firebase-tools/blob/master/src/commands/functions-config-get.ts
+    - https://github.com/firebase/firebase-tools/blob/master/src/functionsConfig.ts
+  metadata:
+    max-request: 2
+    vendor: google
+    product: firebase
+  tags: exposure,config,firebase,google,secret,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.runtimeconfig.json"
+      - "{{BaseURL}}/functions/.runtimeconfig.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      # JSON.stringify(config, null, 2) of `functions:config:get`: an object of namespaces,
+      # each an object of lower-case keys (config:set rejects upper case and needs two-part keys)
+      - type: regex
+        part: body
+        regex:
+          - '^\{\r?\n  "[a-z0-9_-]+": \{\r?\n    "[a-z0-9_-]+": ["{]'
+          - '\}\s*$'
+        condition: and
+
+      # every leaf is a string: no number, boolean, null or array values
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '"\s*:\s*(-?[0-9]|true\b|false\b|null\b|\[)'
+
+      # no upper-case keys
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '"[^"\r\n]*[A-Z][^"\r\n]*"\s*:'
+
+      # not a JSON error / API envelope
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*\{\s*"(error|errors|message|status|code|detail|data|result|meta|success|msg)"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '(?m)^  "([a-z0-9_-]+)": \{'

@@ -1,0 +1,55 @@
+id: aspnetcore-health-checks-detailed
+
+info:
+  name: ASP.NET Core Health Checks Detailed Report - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    An ASP.NET Core health-check endpoint answered anonymously with the detailed JSON report written by UIResponseWriter (AspNetCore.HealthChecks.UI.Client). It lists every registered dependency check with its status, duration, description, tags, data and exception text.
+  impact: |
+    The report reveals the application's internal dependencies (databases, caches, brokers, downstream URLs), their health, and exception messages that often contain host names, ports and connection details.
+  remediation: |
+    Serve only the default plain-text status on public health routes, put the UIResponseWriter endpoint on an internal port or host (RequireHost), or require authorization on it (MapHealthChecks(...).RequireAuthorization()).
+  reference:
+    - https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks#healthcheckui
+    - https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks/blob/master/src/HealthChecks.UI.Client/UIResponseWriter.cs
+    - https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks
+  metadata:
+    max-request: 3
+    vendor: xabaril
+    product: aspnetcore.healthchecks.ui.client
+  tags: misconfig,exposure,healthchecks,aspnetcore,dotnet,xabaril
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+      - "{{BaseURL}}/healthz"
+      - "{{BaseURL}}/hc"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"status"\s*:\s*"(?:Healthy|Degraded|Unhealthy)"'
+          - '"totalDuration"\s*:\s*"[0-9]{2}:[0-9]{2}:[0-9]{2}'
+          - '"entries"\s*:\s*\{\s*"[^"]+"\s*:\s*\{'
+          - '"duration"\s*:\s*"[0-9]{2}:[0-9]{2}:[0-9]{2}'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: status
+        group: 1
+        regex:
+          - '^\s*\{\s*"status"\s*:\s*"(Healthy|Degraded|Unhealthy)"'
+
+      - type: regex
+        part: body
+        name: check
+        group: 1
+        regex:
+          - '"([^"{}]{1,80})"\s*:\s*\{\s*"data"\s*:'

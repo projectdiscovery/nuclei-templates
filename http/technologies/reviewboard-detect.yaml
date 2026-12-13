@@ -1,0 +1,58 @@
+id: reviewboard-detect
+
+info:
+  name: Review Board - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Review Board code review server was detected through its Web API server-info resource or its login page.
+  reference:
+    - https://www.reviewboard.org/docs/manual/latest/webapi/2.0/resources/server-info/
+    - https://github.com/reviewboard/reviewboard/blob/master/reviewboard/webapi/server_info.py
+    - https://github.com/reviewboard/reviewboard/blob/master/reviewboard/templates/accounts/login.html
+  classification:
+    cpe: cpe:2.3:a:reviewboard:review_board:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: reviewboard
+    product: review_board
+    shodan-query:
+      - http.title:"Review Board"
+      - http.html:"/static/rb/"
+    fofa-query: title="Review Board"
+  tags: tech,reviewboard,review-board,code-review,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/info/"
+      - "{{BaseURL}}/account/login/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api-info
+        dsl:
+          - 'status_code == 200 && contains(content_type, "application/vnd.reviewboard.org.server-info+json")'
+          - 'status_code == 200 && contains(body, "\"stat\": \"ok\"") && regex("\"name\":\\s*\"Review Board\"", body) && contains(body, "\"package_version\":")'
+        condition: or
+
+      - type: dsl
+        name: api-auth-required
+        dsl:
+          - 'status_code == 401 && contains(content_type, "application/vnd.reviewboard.org.error+json")'
+
+      - type: dsl
+        name: login-page
+        dsl:
+          - 'regex("(?i)<title>[^<]*\\| Review Board</title>", body) && contains(body, "/static/rb/")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"package_version":\s*"([^"]+)"'

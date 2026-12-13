@@ -1,0 +1,56 @@
+id: elasticsearch-detect
+
+info:
+  name: Elasticsearch - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Elasticsearch REST API was detected, either from the open cluster info document or from the security (X-Pack) authentication challenge of a secured cluster.
+    The REST API listens on port 9200 by default; 8.x enables TLS on it out of the box.
+  reference:
+    - https://github.com/elastic/elasticsearch/blob/main/modules/rest-root/src/main/java/org/elasticsearch/rest/root/MainResponse.java
+    - https://github.com/elastic/elasticsearch/blob/main/x-pack/plugin/core/src/main/java/org/elasticsearch/xpack/core/security/authc/DefaultAuthenticationFailureHandler.java
+    - https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-info
+  classification:
+    cpe: cpe:2.3:a:elastic:elasticsearch:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: elastic
+    product: elasticsearch
+    shodan-query:
+      - "\"You Know, for Search\""
+      - "X-elastic-product: Elasticsearch"
+    fofa-query: body="You Know, for Search"
+  tags: tech,elastic,elasticsearch,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: open
+        part: body
+        words:
+          - '"cluster_name"'
+          - 'You Know, for Search'
+        condition: and
+
+      - type: dsl
+        name: secured
+        dsl:
+          - 'status_code == 401'
+          - 'contains(to_lower(header), "basic realm=\"security\"")'
+          - 'contains(body, "security_exception")'
+          - 'regex("missing authentication (credentials|token) for REST request", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"number"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

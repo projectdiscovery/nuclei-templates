@@ -1,0 +1,56 @@
+id: nuxt-dev-server-exposure
+
+info:
+  name: Nuxt Development Server - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    A Nuxt 3/4 application is served by the development server (nuxt dev) instead of a production build. The dev-only build manifest /_nuxt/builds/meta/dev.json answered, or a request for a missing page returned the development error response with a server-side stack trace.
+    In development mode Nuxt returns stack traces with absolute file paths for every error and serves unminified application source through the Vite dev server under /_nuxt/.
+  impact: |
+    Disclosure of application source code, server file system paths and stack traces, and an unauthenticated on-demand compiler reachable from the network.
+  remediation: |
+    Deploy the output of nuxt build (node .output/server/index.mjs or a static/edge preset) and never expose nuxt dev outside localhost.
+  reference:
+    - https://nuxt.com/docs/api/commands/dev
+    - https://nuxt.com/docs/getting-started/deployment
+    - https://github.com/nuxt/nuxt/blob/main/packages/nuxt/src/core/nitro.ts
+  classification:
+    cpe: cpe:2.3:a:nuxt:nuxt:*:*:*:*:*:node.js:*:*
+  metadata:
+    max-request: 2
+    vendor: nuxt
+    product: nuxt
+    shodan-query: html:"__nuxt"
+    fofa-query: body="__nuxt"
+  tags: misconfig,exposure,debug,devserver,nuxt,vue,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_nuxt/builds/meta/dev.json"
+      - "{{BaseURL}}/{{randstr}}"
+
+    headers:
+      Accept: application/json
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: dev-build-meta
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\{\"id\":\"dev\",\"timestamp\":[0-9]{10,}", body)'
+          - 'contains(tolower(header), "application/json")'
+        condition: and
+
+      - type: regex
+        name: dev-error-stack
+        part: body
+        regex:
+          - '"statusCode":\s*[45][0-9]{2}'
+          - '"stack":\s*\[\s*"'
+          - '"at [^"]*/node_modules/nuxt/dist/'
+        condition: and

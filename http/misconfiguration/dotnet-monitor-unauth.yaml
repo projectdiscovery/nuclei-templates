@@ -1,0 +1,49 @@
+id: dotnet-monitor-unauth
+
+info:
+  name: dotnet-monitor - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The dotnet-monitor diagnostics API answered /info without credentials, so it was started with --no-auth. The same unauthenticated API can list the monitored .NET processes and collect full memory dumps, GC dumps, traces and logs from them.
+    dotnet-monitor listens on port 52323 (HTTPS in the official container image) and usually runs as a sidecar next to a .NET workload.
+  impact: |
+    Anyone who reaches the API can download process memory dumps of the monitored applications, which contain connection strings, tokens and other secrets held in memory.
+  remediation: |
+    Remove --no-auth and configure API key (MonitorApiKey) or Azure AD authentication, bind the API to localhost or a pod-internal address, and do not expose port 52323 through a Service or Ingress.
+  reference:
+    - https://github.com/dotnet/dotnet-monitor/blob/main/documentation/api/info.md
+    - https://github.com/dotnet/dotnet-monitor/blob/main/documentation/authentication.md
+    - https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-monitor
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: dotnet-monitor
+  tags: misconfig,unauth,exposure,microsoft,dotnet-monitor,dotnet,diagnostics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/info"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+'
+          - '"runtimeVersion"\s*:\s*"[0-9]+\.[0-9]+'
+          - '"diagnosticPortMode"\s*:\s*"(?:Connect|Listen)"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)'

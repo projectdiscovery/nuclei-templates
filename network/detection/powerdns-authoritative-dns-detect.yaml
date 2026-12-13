@@ -1,0 +1,45 @@
+id: powerdns-authoritative-dns-detect
+
+info:
+  name: PowerDNS Authoritative Server DNS - Detect
+  author: pdneo
+  severity: info
+  description: |
+    PowerDNS Authoritative Server was detected through its answer to a CHAOS-class TXT query for version.bind sent over TCP, which reports the product and version under the default version-string=full setting.
+  reference:
+    - https://doc.powerdns.com/authoritative/settings.html#version-string
+    - https://github.com/PowerDNS/pdns/blob/master/pdns/version.cc
+  classification:
+    cpe: cpe:2.3:a:powerdns:authoritative_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: powerdns
+    product: authoritative_server
+    shodan-query: "\"PowerDNS Authoritative Server\""
+  tags: network,powerdns,authoritative_server,dns,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      # 2-byte TCP length, id 0xbd01, no flags, 1 question: version.bind TXT CH
+      - data: "001ebd01000000010000000000000776657273696f6e0462696e640000100003"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 53
+    read-size: 512
+
+    matchers:
+      # TXT/CH answer RR for version.bind whose text starts with the Authoritative product string
+      - type: regex
+        part: raw
+        regex:
+          - '(?s)\x07version\x04bind\x00\x00\x10\x00\x03.\x0c\x00\x10\x00\x03.{7}PowerDNS Authoritative Server [0-9]'
+
+    extractors:
+      - type: regex
+        part: raw
+        name: version
+        group: 1
+        regex:
+          - 'PowerDNS Authoritative Server ([0-9][0-9A-Za-z.+~-]*)'

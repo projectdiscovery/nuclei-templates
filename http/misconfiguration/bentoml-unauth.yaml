@@ -1,0 +1,58 @@
+id: bentoml-unauth
+
+info:
+  name: BentoML Service - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    BentoML service serves its OpenAPI document (/docs.json), and with it the list of its inference endpoints, without credentials. Self-hosted BentoML (bentoml serve, bentoml containerize) has no built-in authentication, so the endpoints listed there can be called by anyone.
+  impact: |
+    Anyone who can reach the service can enumerate and call its inference APIs at the owner's compute cost. OpenLLM deployments are BentoML services and also expose an OpenAI-compatible /v1 API and a chat UI.
+  remediation: |
+    Do not expose BentoML services directly. Put them behind an authenticating API gateway or reverse proxy, add authentication middleware to the service, or use a platform that enforces API tokens.
+  reference:
+    - https://docs.bentoml.com/en/latest/
+    - https://github.com/bentoml/BentoML
+  classification:
+    cpe: cpe:2.3:a:bentoml:bentoml:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: bentoml
+    product: bentoml
+    shodan-query: 'html:"BentoML"'
+    fofa-query: 'body="BentoML"'
+  tags: misconfig,unauth,bentoml,ai,ml,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/docs.json"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"contact":{"name":"BentoML Team"'
+          - '"openapi":"3.'
+          - '"paths":{'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'img\.shields\.io/badge/BentoML-([0-9][0-9a-z.]*)-informational'
+
+      - type: regex
+        part: body
+        name: service
+        group: 1
+        regex:
+          - '"info":\{"title":"([^"]+)"'

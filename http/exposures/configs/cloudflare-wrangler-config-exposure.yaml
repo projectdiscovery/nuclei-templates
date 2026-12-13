@@ -1,0 +1,57 @@
+id: cloudflare-wrangler-config-exposure
+
+info:
+  name: Cloudflare Wrangler Configuration - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Cloudflare Workers / Pages Wrangler configuration file (wrangler.toml, wrangler.json or wrangler.jsonc) is served from the web root. It reveals the Worker name, account_id, routes and zones, KV / D1 / R2 / Durable Object binding ids and the plain-text [vars] environment variables.
+  remediation: |
+    Deploy only the site's build output, not the project root, or deny wrangler.* in the web server configuration. Keep secrets in `wrangler secret` rather than [vars], and rotate any value that was stored there.
+  reference:
+    - https://developers.cloudflare.com/workers/wrangler/configuration/
+    - https://developers.cloudflare.com/workers/configuration/secrets/
+    - https://github.com/cloudflare/workers-sdk/tree/main/packages/create-cloudflare
+  metadata:
+    max-request: 3
+    vendor: cloudflare
+    product: wrangler
+  tags: exposure,config,cloudflare,wrangler,workers,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/wrangler.toml"
+      - "{{BaseURL}}/wrangler.json"
+      - "{{BaseURL}}/wrangler.jsonc"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # wrangler.toml
+          - 'regex("(?m)^compatibility_date[ \\t]*=[ \\t]*[\"\\x27][0-9]{4}-[0-9]{2}-[0-9]{2}", body) && regex("(?m)^name[ \\t]*=[ \\t]*[\"\\x27]", body)'
+          # wrangler.json / wrangler.jsonc
+          - 'regex("\"compatibility_date\"\\s*:\\s*\"[0-9]{4}-[0-9]{2}-[0-9]{2}\"", body) && regex("\"name\"\\s*:\\s*\"", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '(?m)^name[ \t]*=[ \t]*["'']([^"'']+)'
+          - '"name"\s*:\s*"([^"]+)"'

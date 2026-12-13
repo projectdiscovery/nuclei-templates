@@ -1,0 +1,46 @@
+id: vite-manifest-exposure
+
+info:
+  name: Vite Build Manifest - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Vite build manifest (.vite/manifest.json in Vite 5+, manifest.json in Vite 2-4, e.g. Laravel's public/build/manifest.json) is served from the web root. It maps every source entry and dynamically imported module, including lazy-loaded routes that are not linked from the page, to its hashed output file.
+  remediation: |
+    If no backend needs the manifest over HTTP, write it outside the published directory (build.manifest with a path outside outDir) or deny it in the web server configuration.
+  reference:
+    - https://vite.dev/guide/backend-integration
+    - https://vite.dev/config/build-options#build-manifest
+  metadata:
+    max-request: 5
+    vendor: vitejs
+    product: vite
+  tags: exposure,files,vite,javascript,build
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vite/manifest.json"
+      - "{{BaseURL}}/dist/.vite/manifest.json"
+      - "{{BaseURL}}/build/manifest.json"
+      - "{{BaseURL}}/build/.vite/manifest.json"
+      - "{{BaseURL}}/manifest.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"file\"\\s*:\\s*\"[^\"]+\\.(js|mjs|cjs|css)\"", body) && regex("\"is(Dynamic)?Entry\"\\s*:\\s*true", body) && regex("\"src\"\\s*:\\s*\"[^\"]+\"", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

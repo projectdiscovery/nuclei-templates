@@ -1,0 +1,52 @@
+id: liferay-self-registration
+
+info:
+  name: Liferay - Self-Registration Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Liferay Portal / DXP lets strangers create accounts: the Sign In portlet renders its Create Account form to guests. This is the "Allow strangers to create accounts" instance setting (company.security.strangers), which is on by default. When it is off, the same URL renders only the sign-in form. The template only loads the form and never submits it.
+  impact: |
+    Anyone can register and receive the User role, which gives an authenticated foothold for headless APIs, JSON web services and sites or documents shared with all users.
+  remediation: |
+    In Control Panel > Instance Settings > User Authentication > General, turn off "Allow strangers to create accounts" (company.security.strangers=false), or require email verification and approval if self-registration is needed.
+  reference:
+    - https://learn.liferay.com/w/dxp/security-and-administration/users-and-permissions/users/adding-and-managing-users
+    - https://github.com/liferay/liferay-portal/blob/7.4.3.132-ga132/modules/apps/login/login-web/src/main/java/com/liferay/login/web/internal/portlet/action/CreateAccountMVCRenderCommand.java
+  classification:
+    cpe: cpe:2.3:a:liferay:liferay_portal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: liferay
+    product: liferay_portal
+    shodan-query:
+      - http.favicon.hash:129457226
+      - cpe:"cpe:2.3:a:liferay:liferay_portal"
+    fofa-query: icon_hash=129457226
+  tags: misconfig,registration,liferay,signup
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/?p_p_id=com_liferay_login_web_portlet_LoginPortlet&p_p_lifecycle=0&p_p_state=maximized&p_p_mode=view&_com_liferay_login_web_portlet_LoginPortlet_mvcRenderCommandName=%2Flogin%2Fcreate_account"
+      - "{{BaseURL}}/?p_p_id=58&p_p_lifecycle=0&p_p_state=maximized&p_p_mode=view&_58_struts_action=%2Flogin%2Fcreate_account"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: liferay-7
+        part: body
+        words:
+          - 'name="_com_liferay_login_web_portlet_LoginPortlet_emailAddress"'
+          - 'name="_com_liferay_login_web_portlet_LoginPortlet_firstName"'
+        condition: and
+
+      - type: word
+        name: liferay-6
+        part: body
+        words:
+          - 'name="_58_emailAddress"'
+          - 'name="_58_firstName"'
+        condition: and

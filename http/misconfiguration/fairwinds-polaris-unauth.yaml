@@ -1,0 +1,51 @@
+id: fairwinds-polaris-unauth
+
+info:
+  name: Fairwinds Polaris Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Fairwinds Polaris dashboard was reachable without authentication and /results.json returned the full workload audit of the cluster.
+    Polaris has no authentication option; the audit lists every controller, its namespace and failed checks such as privileged containers, host paths and missing security contexts.
+  impact: |
+    Disclosure of the cluster's workload inventory and its insecure configurations, which gives an attacker a ready target list.
+  remediation: |
+    Keep the Polaris dashboard service ClusterIP-only (access it with kubectl port-forward) or put it behind an authenticating proxy; do not expose it through a public ingress or load balancer.
+  reference:
+    - https://polaris.docs.fairwinds.com/dashboard/
+    - https://github.com/FairwindsOps/polaris/blob/master/pkg/dashboard/dashboard.go
+    - https://github.com/FairwindsOps/polaris/blob/master/pkg/validator/output.go
+  metadata:
+    max-request: 1
+    vendor: fairwinds
+    product: polaris
+    shodan-query: http.title:"Fairwinds Polaris"
+    fofa-query: title="Fairwinds Polaris"
+  tags: misconfig,unauth,exposure,fairwinds,polaris,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/results.json"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"PolarisOutputVersion":"[0-9.]+"'
+          - '"ClusterInfo":\{"Version":"'
+          - '"Results":(?:\[|null)'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: kubernetes_version
+        group: 1
+        regex:
+          - '"ClusterInfo":\{"Version":"([^"]+)"'

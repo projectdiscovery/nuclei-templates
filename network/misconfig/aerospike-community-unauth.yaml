@@ -1,0 +1,55 @@
+id: aerospike-community-unauth
+
+info:
+  name: Aerospike Community Edition - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    An Aerospike Database Community Edition server answered an info request on its service port. Community Edition has no access control (users, roles and authentication are Enterprise-only), so anyone who can reach port 3000 can read, write, truncate and delete every namespace and set and run info commands that change the server configuration. Registering a Lua UDF can also lead to command execution where unsafe Lua is allowed (CVE-2020-13151).
+  remediation: |
+    Do not expose Aerospike Community Edition to untrusted networks: bind the service, fabric and heartbeat ports to private interfaces and allow only application hosts. Where authentication is required, use Enterprise Edition with the security stanza enabled and TLS.
+  reference:
+    - https://aerospike.com/docs/database/reference/info/
+    - https://aerospike.com/docs/database/manage/security/rbac/
+    - https://aerospike.com/products/features-and-editions/
+    - https://nvd.nist.gov/vuln/detail/CVE-2020-13151
+  classification:
+    cpe: cpe:2.3:a:aerospike:aerospike_server:*:*:*:*:community:*:*:*
+  metadata:
+    max-request: 1
+    vendor: aerospike
+    product: aerospike_server
+    shodan-query: port:3000 aerospike
+    fofa-query: port="3000" && protocol="aerospike"
+  tags: network,aerospike,nosql,database,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      # info protocol: version 2, type 1 (info), 48-bit body length 14, then the "build" and "edition" commands
+      - data: "020100000000000e6275696c640a65646974696f6e0a"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 3000
+    read-size: 1024
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # reply header is also version 2 / type info
+          - 'starts_with(hex_encode(raw), "0201")'
+
+      - type: regex
+        part: raw
+        regex:
+          - '(?m)^edition\tAerospike Community Edition$'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?m)build\t([0-9][0-9A-Za-z._-]*)$'

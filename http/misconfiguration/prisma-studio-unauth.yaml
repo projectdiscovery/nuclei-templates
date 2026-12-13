@@ -1,0 +1,54 @@
+id: prisma-studio-unauth
+
+info:
+  name: Prisma Studio - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Prisma Studio, the Prisma ORM database browser started with prisma studio, was reachable from the network. Studio has no authentication: anyone who can open it can browse, edit and delete every record in the project's database.
+    Prisma 5/6 Studio listens on port 5555 on all interfaces by default; Prisma 7 Studio binds to 127.0.0.1 and is only reachable through a proxy or port forward. The template only loads the Studio page.
+  impact: |
+    Full read and write access to the application database (user records, credentials, tokens) without authentication.
+  remediation: |
+    Do not run prisma studio on servers reachable from untrusted networks. Bind it to localhost (--hostname 127.0.0.1 on Prisma 5/6), use an SSH tunnel, and stop it when not in use.
+  reference:
+    - https://www.prisma.io/docs/orm/tools/prisma-studio
+    - https://www.prisma.io/docs/orm/reference/prisma-cli-reference#studio
+  metadata:
+    max-request: 1
+    vendor: prisma
+    product: prisma
+    shodan-query: http.title:"Prisma Studio"
+    fofa-query: title="Prisma Studio"
+  tags: misconfig,unauth,exposure,debug,prisma,database,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: prisma-studio-5-6
+        part: body
+        words:
+          - "<title>Prisma Studio</title>"
+          - "/http/databrowser.js"
+        condition: and
+
+      - type: regex
+        name: prisma-studio-7
+        part: body
+        regex:
+          - 'window\.__STUDIO_CONFIG__ = \{"adapter":"[a-z]+"'
+          - '<script type="module" src="/studio\.js"></script>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: adapter
+        part: body
+        group: 1
+        regex:
+          - 'window\.__STUDIO_CONFIG__ = \{"adapter":"([a-z]+)"'

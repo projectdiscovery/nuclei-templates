@@ -1,0 +1,67 @@
+id: maildev-panel
+
+info:
+  name: MailDev Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    MailDev SMTP test server web interface was detected (AngularJS UI of 1.x/2.x, React UI of 3.x, or the 3.x Basic auth realm), with the version taken from its config API.
+    The web interface listens on 1080 and the SMTP server on 1025 by default.
+  reference:
+    - https://github.com/maildev/maildev
+    - https://github.com/maildev/maildev/blob/v2.2.1/app/index.html
+    - https://github.com/maildev/maildev/blob/v2.2.1/lib/routes.js
+  classification:
+    cpe: cpe:2.3:a:maildev:maildev:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: maildev
+    product: maildev
+    shodan-query: http.html:"mailDevApp"
+    fofa-query: body="mailDevApp"
+  tags: panel,maildev,mail,smtp,devtools,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/config"
+      - "{{BaseURL}}/api/config"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    # matchers wait for the third response so the version from the config API is extracted first
+    req-condition: true
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: ui-v2
+        dsl:
+          - 'status_code_3 > 0 && contains(body_1, "ng-app=\"mailDevApp\"") && contains(body_1, "<span class=\"brand-text\">MailDev</span>")'
+
+      - type: dsl
+        name: ui-v3
+        dsl:
+          - 'status_code_3 > 0 && contains(body_1, "<title>MailDev</title>") && contains(body_1, "MailDev - SMTP Server + Web Interface")'
+
+      - type: dsl
+        name: basic-realm
+        dsl:
+          - 'status_code_3 > 0 && regex("(?mi)^WWW-Authenticate:\\s*Basic realm=\"MailDev\"", header_1)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '^\{"version":"([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)","smtpPort":'
+
+      - type: regex
+        name: version
+        part: body_3
+        group: 1
+        regex:
+          - '^\{"version":"([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)","smtpPort":'
