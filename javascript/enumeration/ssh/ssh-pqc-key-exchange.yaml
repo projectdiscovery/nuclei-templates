@@ -1,0 +1,48 @@
+id: ssh-pqc-key-exchange
+
+info:
+  name: SSH Post-Quantum Key Exchange - Detect
+  author: maulanawirawan
+  severity: info
+  description: |
+    Detects whether an SSH server offers a post-quantum hybrid key exchange (mlkem768x25519-sha256 or sntrup761x25519-sha512). Servers that offer only classical key exchange are exposed to "harvest now, decrypt later" attacks, where recorded sessions may be decrypted by a future quantum computer. OpenSSH offers sntrup761x25519-sha512 since 9.0 and mlkem768x25519-sha256 since 9.9, and OpenSSH 10.1 clients warn when a connection does not use a post-quantum key exchange.
+  reference:
+    - https://www.openssh.org/pq.html
+    - https://www.rfc-editor.org/rfc/rfc10042.html
+    - https://datatracker.ietf.org/doc/rfc9941/
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: ssh
+    product: ssh
+    shodan-query: product:"OpenSSH"
+  tags: js,ssh,enum,network,pqc,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      var m = require("nuclei/ssh");
+      var c = m.SSHClient();
+      var response = c.ConnectSSHInfoMode(Host, Port);
+      Export(response);
+    args:
+      Host: "{{Host}}"
+      Port: "22"
+
+    matchers:
+      - type: dsl
+        name: pqc-hybrid
+        dsl:
+          - 'contains(response, "kex_algorithms") && contains_any(response, "mlkem", "sntrup")'
+
+      - type: dsl
+        name: classical
+        dsl:
+          - 'contains(response, "kex_algorithms") && !contains_any(response, "mlkem", "sntrup")'
+
+    extractors:
+      - type: json
+        json:
+          - '.ServerKex.kex_algorithms | join(",")'
+# digest: 490a0046304402200202ca79f282cf733c53ed9840c6ec7a517e4aca1e0b3197807e0a66cd3b1e6d022002a1bc0937e1a4aaced7b7ec0d913e04e0c0f7fa6fb88973fd8a5267be609091:922c64590222798bb761d5b6d8e72950
