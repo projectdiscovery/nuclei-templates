@@ -1,0 +1,44 @@
+id: milvus-unauth
+
+info:
+  name: Milvus - Unauthenticated RESTful API Access
+  author: s4e-io
+  severity: high
+  description: |
+    Milvus contains an unauthenticated access exposure caused by common.security.authorizationEnabled defaulting to false, letting remote attackers use the RESTful API v2 on the proxy port to read, change or delete collections, users and roles without credentials.
+  impact: |
+    Attackers can enumerate and modify databases, collections, users and roles, leading to theft or loss of the stored vector data.
+  remediation: |
+    Set common.security.authorizationEnabled to true, change the default root password, and restrict network access to the Milvus proxy port.
+  reference:
+    - https://milvus.io/docs/authenticate.md
+    - https://milvus.io/docs/install_standalone-docker.md
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: milvus
+    product: milvus
+    shodan-query: '"X-Milvus-Trace-Id"'
+    fofa-query: header="X-Milvus-Trace-Id" || title="Milvus"
+  tags: misconfig,milvus,vector-database
+
+http:
+  - raw:
+      - |
+        POST /v2/vectordb/roles/list HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"code\"\\s*:\\s*(0|200)\\s*[,}]", body)'
+          - 'regex("\"data\"\\s*:\\s*\\[[^\\]]*\"admin\"", body)'
+          - 'regex("\"data\"\\s*:\\s*\\[[^\\]]*\"public\"", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
