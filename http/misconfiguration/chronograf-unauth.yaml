@@ -1,0 +1,47 @@
+id: chronograf-unauth
+
+info:
+  name: Chronograf - Unauthenticated API Access
+  author: s4e-io
+  severity: high
+  description: |
+    Chronograf contains an unauthenticated access exposure caused by authentication staying off until TOKEN_SECRET with an OAuth 2.0 provider or an htpasswd file is configured, letting remote attackers read the stored InfluxDB and Kapacitor sources and query or write data through the Chronograf proxy.
+  impact: |
+    Attackers can read and change time-series data, dashboards and users through the stored connections, leading to data disclosure and tampering.
+  remediation: |
+    Enable authentication with TOKEN_SECRET and an OAuth 2.0 provider or with the htpasswd option, and restrict network access to the Chronograf port.
+  reference:
+    - https://docs.influxdata.com/chronograf/v1/administration/managing-security/
+    - https://docs.influxdata.com/chronograf/v1/administration/config-options/
+    - https://github.com/influxdata/chronograf/blob/1.10.9/server/auth.go
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: influxdata
+    product: chronograf
+    shodan-query: '"X-Chronograf-Version"'
+    fofa-query: header="X-Chronograf-Version" || title="Chronograf"
+  tags: misconfig,chronograf,influxdb,unauth
+
+http:
+  - raw:
+      - |
+        GET /chronograf/v1/sources HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"sources\"\\s*:\\s*\\[", body)'
+          - 'contains(to_lower(header), "x-chronograf-version")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: kval
+        part: header
+        kval:
+          - x_chronograf_version
