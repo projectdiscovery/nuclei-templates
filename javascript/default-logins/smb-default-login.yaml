@@ -1,0 +1,74 @@
+id: smb-default-login
+
+info:
+  name: SMB - Default Logins
+  author: pussycat0x
+  severity: high
+  description: |
+    This template tests common SMB credentials and uses an invalid canary login to suppress findings from servers that map unknown users to guest access.
+  impact: |
+    A genuine default login can grant an unauthenticated attacker access to SMB shares and files allowed by the affected account.
+  remediation: |
+    Replace default credentials with unique strong passwords, disable unused and guest accounts, and restrict SMB access to trusted networks.
+  reference:
+    - https://nmap.org/nsedoc/scripts/smb-brute.html
+  metadata:
+    verified: true
+    max-request: 10
+    shodan-query: "port:445"
+    fofa-query: 'port="445"'
+  tags: js,network,smb,enum,default,bruteforce,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      var m = require("nuclei/smb");
+      var c = new m.SMBClient();
+
+      // Canary credential that cannot exist. Servers with "map to guest"
+      // complete SESSION_SETUP for any username and always expose IPC$ to
+      // enumeration, so a successful login alone proves nothing
+      // (issue #17301). If the canary also authenticates AND enumerates,
+      // every payload result here is guest noise and must not be reported.
+      // Constant, not random: ListShares memoizes on
+      // (executionId, host, port, user, password), so a fixed canary
+      // costs one extra dial per host instead of one per payload pair.
+      var CANARY = "nuclei-canary-4f8a2c91b7e6";
+      var acceptsAnything = false;
+      try {
+        c.ListShares(Host, Port, CANARY, CANARY);
+        acceptsAnything = true;
+      } catch (e) {}
+
+      if (acceptsAnything) {
+        throw new Error("server authenticates any credential; the tested login was never validated");
+      }
+
+      var response = c.ListShares(Host, Port, User, Pass);
+      response;
+
+    args:
+      Host: "{{Host}}"
+      Port: "445"
+      User: "{{usernames}}"
+      Pass: "{{passwords}}"
+
+    attack: clusterbomb
+    payloads:
+      usernames:
+        - 'admin'
+        - 'administrator'
+        - 'guest'
+      passwords:
+        - 'admin'
+        - 'password'
+        - 'guest'
+
+    stop-at-first-match: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'success == true'
+        condition: and
+# digest: 4a0a00473045022100f0f3450655c79c9bbed8162058440afa733236da1911389fcedf6cf90dcfd083022015f24a093113d9888cdc31a32d8f115dbc4a35b9ecf74f11d6402d411c8699b4:922c64590222798bb761d5b6d8e72950
