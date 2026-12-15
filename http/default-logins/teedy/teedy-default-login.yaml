@@ -19,14 +19,15 @@ info:
     vendor: sismics
     product: teedy
     shodan-query: http.title:"Teedy"
-    fofa-query: title="Teedy" || body="api/theme/image/logo"
+    fofa-query: title="Teedy"
   tags: teedy,sismics,default-login
 
 variables:
   username: "admin"
   password: "admin"
 
-flow: http(1) && http(2)
+flow: |
+  http(1) && http(2)
 
 http:
   - raw:
@@ -37,16 +38,13 @@ http:
 
         username={{username}}&password={{password}}
 
-    host-redirects: true
-    max-redirects: 2
-
     matchers:
       - type: dsl
         internal: true
         dsl:
-          - 'contains(to_lower(header), "auth_token=")'
-          - 'contains(content_type, "json")'
           - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains(to_lower(header), "auth_token=")'
         condition: and
 
   - raw:
@@ -54,15 +52,10 @@ http:
         GET /api/user HTTP/1.1
         Host: {{Hostname}}
 
-    host-redirects: true
-    max-redirects: 2
-
     matchers:
       - type: dsl
         dsl:
-          - 'regex("\"anonymous\"\\s*:\\s*false", body)'
-          - 'regex("\"username\"\\s*:\\s*\"admin\"", body)'
-          - 'regex("\"base_functions\"\\s*:\\s*\\[[^\\]]*\"ADMIN\"", body)'
-          - 'contains(content_type, "json")'
           - 'status_code == 200'
+          - 'contains(content_type, "json")'
+          - 'contains_all(body, "admin", "ADMIN", "base_functions")'
         condition: and
