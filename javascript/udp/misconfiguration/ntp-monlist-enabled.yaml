@@ -1,0 +1,56 @@
+id: ntp-monlist-enabled
+
+info:
+  name: NTP monlist Command Enabled
+  author: meisterlos
+  severity: high
+  description: |
+    The remote NTP daemon responds to mode 7 monlist (REQ_MON_GETLIST_1) queries. This exposes recently connected client addresses and can be abused for NTP amplification denial-of-service attacks.
+  impact: |
+    Attackers can enumerate recent NTP clients and use the host as a reflection amplifier in DDoS attacks.
+  remediation: |
+    Upgrade to NTP 4.2.7-p26 or later, or set disable monitor in ntp.conf and restrict UDP/123 to trusted networks.
+  reference:
+    - https://isc.sans.edu/diary/NTP+reflection+attack/17300
+    - http://bugs.ntp.org/show_bug.cgi?id=1532
+    - https://nmap.org/nsedoc/scripts/ntp-monlist.html
+  classification:
+    cwe-id: CWE-406
+  metadata:
+    max-request: 1
+    verified: false
+    shodan-query: port:123
+  tags: network,udp,ntp,js,misconfig,intrusive,vuln
+
+javascript:
+  - pre-condition: |
+      isUDPPortOpen(Host,Port);
+
+    code: |
+      let c = require("nuclei/net");
+      let conn = c.Open('udp', `${Host}:${Port}`);
+      conn.SendHex("1703032a00000000" + "00".repeat(80));
+      let resp = conn.Recv(4096);
+      if (!resp || resp.length < 8) {
+        "";
+      } else {
+        let b0 = resp.charCodeAt(0);
+        let ok = (b0 & 0x80) !== 0 && (b0 & 0x07) === 7 && (b0 & 0x40) === 0;
+        ok ? resp : "";
+      }
+
+    args:
+      Host: "{{Host}}"
+      Port: 123
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - "success == true"
+          - "len(response) > 8"
+
+    extractors:
+      - type: regex
+        regex:
+          - '\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b'
