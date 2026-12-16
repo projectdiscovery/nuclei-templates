@@ -12,11 +12,25 @@ jobs:
     if: github.repository == 'projectdiscovery/nuclei-templates'
     steps:
       - uses: actions/checkout@v7
-      - uses: karancode/yamllint-github-action@v3.0.0
+      - uses: actions/setup-python@v7
         with:
-          yamllint_config_filepath: .yamllint
-          yamllint_strict: false
-          yamllint_comment: true
+          python-version: '3.12'
+      - run: python -m pip install yamllint==1.38.0
+      - name: Lint YAML
+        id: yamllint
+        run: yamllint -c .yamllint . | tee "$RUNNER_TEMP/yamllint-output.txt"
+      - uses: actions/github-script@v9
+        if: failure() && steps.yamllint.outcome == 'failure' && github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync(`${process.env.RUNNER_TEMP}/yamllint-output.txt`, 'utf8');
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: '#### `yamllint` Failed\n<details><summary>Show Output</summary>\n\n```\n' + output + '\n```\n</details>'
+            });
 
   validate:
     needs: lint
