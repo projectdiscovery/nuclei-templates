@@ -1,0 +1,48 @@
+id: buildbot-unauth
+
+info:
+  name: Buildbot - Unauthenticated REST API Access
+  author: s4e-io
+  severity: high
+  description: |
+    Buildbot contains an unauthenticated access exposure caused by the master defaulting to NoAuth and an Authz object without rules when master.cfg does not set www auth and authz, letting remote attackers read builders, builds and logs and call control endpoints such as force and stop.
+  impact: |
+    Attackers can read build logs and properties and start or stop builds, leading to secret disclosure and abuse of the CI workers.
+  remediation: |
+    Configure an authentication plugin in c['www']['auth'], restrict endpoints with util.Authz allowRules, and do not expose the Buildbot web port to untrusted networks.
+  reference:
+    - https://docs.buildbot.net/latest/manual/configuration/www.html
+    - https://github.com/buildbot/buildbot/blob/v4.3.0/master/buildbot/config/master.py#L228-L235
+    - https://github.com/buildbot/buildbot/blob/v4.3.0/master/buildbot/www/authz/authz.py#L88-L110
+  classification:
+    cwe-id: CWE-306
+    cpe: cpe:2.3:a:buildbot:buildbot:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: buildbot
+    product: buildbot
+    shodan-query: http.html:"Buildbot Web UI"
+    fofa-query: body="Buildbot Web UI" || title="buildbot"
+  tags: misconfig,buildbot,cicd,unauth
+
+http:
+  - raw:
+      - |
+        GET /api/v2/builders HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"builders\"", "\"builderid\"", "\"masterids\"")'
+          - 'contains(to_lower(header), "twisted_session=")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - '.builders[].name'
+# digest: 4b0a00483046022100f240ffe274d443af44b55ca6c75ceeeeb9536e12bf0f8e03cf58fed33d47fe2d022100d428088b8068bd254c34bc1401fa69ce6397df9dbb41d96a454e64f612b717e4:922c64590222798bb761d5b6d8e72950
