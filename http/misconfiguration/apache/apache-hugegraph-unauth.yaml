@@ -5,13 +5,12 @@ info:
   author: s4e-io
   severity: high
   description: |
-    Detects Apache HugeGraph Server instances running without authentication, where the REST API treats every caller as an anonymous admin and exposes graph schema and data that can be read, changed or dropped.
+    Detects Apache HugeGraph Server instances running without authentication, where the REST API treats callers as anonymous admin and exposes the full graph schema, vertex and edge data.
   remediation: |
-    Enable authentication with auth.authenticator (StandardAuthenticator) and an admin password, for example with bin/enable-auth.sh or the PASSWORD variable of the Docker image, and restrict network access to the REST port.
+    Enable authentication in gremlin-server.yaml and rest-server.properties, restrict access to the API port, and set up an authentication backend.
   reference:
     - https://hugegraph.apache.org/docs/config/config-authentication/
-    - https://github.com/apache/hugegraph/blob/1.7.0/hugegraph-server/hugegraph-dist/src/assembly/static/conf/rest-server.properties#L20-L25
-    - https://github.com/apache/hugegraph/blob/1.7.0/hugegraph-server/hugegraph-dist/docker/docker-entrypoint.sh
+    - https://github.com/apache/incubator-hugegraph/blob/master/hugegraph-server/hugegraph-dist/src/assembly/static/conf/rest-server.properties
   classification:
     cwe-id: CWE-306
     cpe: cpe:2.3:a:apache:hugegraph:*:*:*:*:*:*:*:*
@@ -20,8 +19,10 @@ info:
     max-request: 2
     vendor: apache
     product: hugegraph
-    shodan-query: html:"https://hugegraph.github.io"
-    fofa-query: body="https://hugegraph.github.io"
+    shodan-query:
+      - 'html:"https://hugegraph.github.io"'
+    fofa-query:
+      - 'body="hugegraph.github.io"'
   tags: misconfig,hugegraph,apache,unauth
 
 flow: http(1) && http(2)
@@ -35,7 +36,7 @@ http:
     matchers:
       - type: dsl
         dsl:
-          - 'regex("\"graphs\"\\s*:\\s*\\[\\s*\"", body)'
+          - 'contains(body, "\"graphs\"")'
           - 'contains(content_type, "json")'
           - 'status_code == 200'
         condition: and
