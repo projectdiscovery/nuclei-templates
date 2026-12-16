@@ -1,0 +1,68 @@
+id: apache-pulsar-unauth
+
+info:
+  name: Apache Pulsar Admin REST API - Unauthenticated Access
+  author: s4e-io
+  severity: high
+  description: |
+    Detects Apache Pulsar brokers running with the shipped authenticationEnabled=false setting, where the admin REST API answers anonymous requests and exposes tenants, namespaces, topics and cluster configuration that can be read and changed.
+  remediation: |
+    Set authenticationEnabled=true with an authentication provider such as AuthenticationProviderToken, set authorizationEnabled=true with superUserRoles, and do not expose the broker web service port to untrusted networks.
+  reference:
+    - https://pulsar.apache.org/docs/4.0.x/security-overview/
+    - https://pulsar.apache.org/docs/4.0.x/security-jwt/
+    - https://github.com/apache/pulsar/blob/v4.0.14/conf/broker.conf
+    - https://github.com/apache/pulsar/blob/v4.0.14/pulsar-broker/src/main/java/org/apache/pulsar/broker/web/WebService.java
+  classification:
+    cwe-id: CWE-306
+    cpe: cpe:2.3:a:apache:pulsar:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: apache
+    product: pulsar
+  tags: misconfig,unauth,pulsar,apache
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /admin/v2/clusters HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\\[\\s*\"[\\w.:=-]+\"", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: cluster
+        part: body
+        group: 1
+        regex:
+          - '\[\s*"([\w.:=-]+)"'
+        internal: true
+
+  - raw:
+      - |
+        GET /admin/v2/clusters/{{cluster}} HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"brokerServiceUrl\"", "\"serviceUrl\"", "pulsar://")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - cluster
