@@ -2,10 +2,14 @@ id: grafana-default-login
 
 info:
   name: Grafana Default Login
-  author: pdteam
+  author: pdteam,meisterlos
   severity: high
-  description: Grafana default admin login credentials were detected.
+  description: |
+    Grafana Server Admin is still using well-known default credentials (typically admin/admin). Matches findings such as Nessus plugin 181464 (Grafana Labs WebUI Default Credentials).
   reference:
+    - https://grafana.com/docs/grafana/latest/setup-grafana/sign-in-to-grafana/
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#security
+    - https://www.tenable.com/plugins/nessus/181464
     - https://grafana.com/docs/grafana/latest/administration/configuration/#disable_brute_force_login_protection
     - https://stackoverflow.com/questions/54039604/what-is-the-default-username-and-password-for-grafana-login-page
     - https://github.com/grafana/grafana/issues/14755
@@ -15,7 +19,7 @@ info:
     cwe-id: CWE-522
     cpe: cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*
   metadata:
-    max-request: 2
+    max-request: 4
     shodan-query: title:"Grafana"
     product: grafana
     vendor: grafana
@@ -24,12 +28,18 @@ info:
 http:
   - raw:
       - |
+        GET /api/org HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+      - |
         POST /login HTTP/1.1
         Host: {{Hostname}}
         Accept: application/json, text/plain, */*
         Accept-Language: en-US,en;q=0.5
-        Referer: {{BaseURL}}
-        content-type: application/json
+        Referer: {{BaseURL}}/login
+        Content-Type: application/json
 
         {"user":"{{username}}","password":"{{password}}"}
 
@@ -39,22 +49,24 @@ http:
         - admin
         - admin
       password:
-        - prom-operator
         - admin
+        - prom-operator
 
-    matchers-condition: and
+    matchers-condition: or
     matchers:
-      - type: word
-        words:
-          - "grafana_session" # Login cookie
-        part: header
+      - type: dsl
+        name: api-basic-auth
+        condition: and
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains(body_1, "\"name\"") && contains(body_1, "\"id\"")'
+          - '!contains(body_1, "Invalid username or password")'
 
-      - type: word
-        part: body
-        words:
-          - "Logged in" # Logged in keyword
-
-      - type: status
-        status:
-          - 200
-# digest: 490a00463044022014c874a60b3ef240fe9880b2bf53d7a9578a27f293c974e9cdec89673aa0e5af02204feb1f3c604d47aef55c26b304fe4e9fd8c514463c49957f57b275f1abbdceff:922c64590222798bb761d5b6d8e72950
+      - type: dsl
+        name: login-session
+        condition: and
+        dsl:
+          - 'status_code_2 == 200'
+          - 'contains(tolower(header_2), "grafana_session")'
+          - 'contains_any(body_2, "Logged in", "\"redirectUrl\"")'
+          - '!contains(body_2, "Invalid username or password")'
