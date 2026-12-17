@@ -1,0 +1,61 @@
+id: backrest-unauth
+
+info:
+  name: Backrest - Unauthenticated Access
+  author: bx33661
+  severity: high
+  description: |
+    Detects Backrest instances running without authentication enabled (default on initial startup or when auth.disabled is true), exposing the Connect-RPC configuration API without credentials and allowing remote access to backup repository settings and management operations.
+  impact: |
+    Unauthenticated attackers can read backup repository configurations and credentials via the Backrest API, inspect snapshots, and modify backup plans or administrative settings.
+  remediation: |
+    Enable authentication in Backrest Settings (set auth.disabled to false and configure user accounts) and restrict network access to the Backrest web UI port.
+  reference:
+    - https://github.com/garethgeorge/backrest
+    - https://github.com/garethgeorge/backrest/blob/v1.15.1/internal/auth/middleware.go
+    - https://github.com/garethgeorge/backrest/blob/v1.15.1/cmd/backrest/backrest.go
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    vendor: garethgeorge
+    product: backrest
+    shodan-query: http.title:"Backrest"
+    fofa-query: title="Backrest"
+  tags: misconfig,backrest,unauth,backup
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "<title>Backrest</title>", "<div id=\"app\">")'
+        condition: and
+
+  - method: POST
+    path:
+      - "{{BaseURL}}/v1.Backrest/GetConfig"
+
+    headers:
+      Content-Type: application/json
+      Connect-Protocol-Version: "1"
+    body: "{}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"version\"\\s*:\\s*[0-9]+", body)'
+          - 'contains_any(body, "\"auth\"", "\"repos\"", "\"plans\"", "\"instance\"", "\"modno\"")'
+        condition: and
