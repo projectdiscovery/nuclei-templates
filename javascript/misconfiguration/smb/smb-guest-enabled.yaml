@@ -1,0 +1,80 @@
+id: smb-guest-enabled
+
+info:
+  name: SMB - Guest Account Enabled
+  author: meisterlos
+  severity: medium
+  description: |
+    Detects Windows/SMB servers where the built-in Guest account can be used for authentication (username `guest` with an empty password) or where invalid credentials are mapped to Guest access. Either configuration allows unauthenticated or low-privilege access to SMB resources.
+  impact: |
+    Active Guest access can expose readable shares, aid lateral movement, and weaken file-server boundaries on internal networks.
+  remediation: |
+    Disable the Guest account, set `Network access: Do not allow anonymous enumeration of SAM accounts` and `Network access: Restrict anonymous access`, and disable `Network security: Let Everyone permissions apply to anonymous users` where not required.
+  reference:
+    - https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/network-access-do-not-allow-anonymous-enumeration-of-sam-accounts-and-shares
+    - https://nmap.org/nsedoc/scripts/smb-enum-shares.html
+  metadata:
+    max-request: 2
+    shodan-query: port:445
+    fofa-query: port="445"
+  tags: js,network,smb,misconfig,guest,exposure,vuln
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, Port);
+    code: |
+      var m = require("nuclei/smb");
+      var c = m.SMBClient();
+
+      var CANARY = "nuclei-canary-4f8a2c91b7e6";
+
+      function listShares(user, pass) {
+        try {
+          var shares = c.ListShares(Host, Port, user, pass);
+          if (!shares || shares.length === 0) {
+            return null;
+          }
+          return shares;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      var guestShares = listShares("guest", "");
+      if (guestShares) {
+        "GUEST_ACTIVE mode=explicit_guest shares=" + guestShares.join(",");
+      } else {
+        var mapGuest = listShares(CANARY, CANARY);
+        if (mapGuest) {
+          "GUEST_ACTIVE mode=map_to_guest shares=" + mapGuest.join(",");
+        } else {
+          "NO_GUEST";
+        }
+      }
+
+    args:
+      Host: "{{Host}}"
+      Port: "445"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'success == true'
+          - 'contains(response, "GUEST_ACTIVE")'
+          - '!contains(response, "NO_GUEST")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: guest_mode
+        regex:
+          - 'mode=([a-z_]+)'
+
+      - type: regex
+        part: response
+        group: 1
+        name: shares
+        regex:
+          - 'shares=(.+)$'
