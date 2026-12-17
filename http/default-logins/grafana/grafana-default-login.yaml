@@ -1,6 +1,5 @@
 id: grafana-default-login
 
-
 info:
   name: Grafana Default Login
   author: pdteam,meisterlos
@@ -26,7 +25,6 @@ info:
     vendor: grafana
   tags: grafana,default-login,http,vuln
 
-
 http:
   - raw:
       - |
@@ -35,5 +33,40 @@ http:
         Accept: application/json
         Authorization: Basic {{base64(username + ':' + password)}}
 
-
       - |
+        POST /login HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json, text/plain, */*
+        Accept-Language: en-US,en;q=0.5
+        Referer: {{BaseURL}}/login
+        Content-Type: application/json
+
+        {"user":"{{username}}","password":"{{password}}"}
+
+    attack: pitchfork
+    payloads:
+      username:
+        - admin
+        - admin
+      password:
+        - admin
+        - prom-operator
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api-basic-auth
+        condition: and
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains(body_1, "\"name\"") && contains(body_1, "\"id\"")'
+          - '!contains(body_1, "Invalid username or password")'
+
+      - type: dsl
+        name: login-session
+        condition: and
+        dsl:
+          - 'status_code_2 == 200'
+          - 'contains(tolower(header_2), "grafana_session")'
+          - 'contains_any(body_2, "Logged in", "\"redirectUrl\"")'
+          - '!contains(body_2, "Invalid username or password")'
