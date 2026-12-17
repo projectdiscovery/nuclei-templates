@@ -1,0 +1,61 @@
+id: azure-aks-local-accounts-enabled
+
+info:
+  name: Azure AKS Local Accounts - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Kubernetes Service cluster permits local account authentication. A false or unset disableLocalAccounts property allows certificate-based local credentials that bypass Microsoft Entra authentication.
+  impact: |
+    Local cluster credentials can provide Kubernetes API access without Microsoft Entra identity controls such as Conditional Access, Privileged Identity Management, and identity-specific authentication auditing.
+  remediation: |
+    Configure and validate Microsoft Entra authentication before disabling local accounts. On an existing cluster where local credentials might have been retrieved, rotate the cluster certificates after disabling local accounts to revoke previously issued credentials.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/aks/local-accounts
+    - https://learn.microsoft.com/en-us/azure/aks/operator-best-practices-identity
+    - https://learn.microsoft.com/en-us/azure/aks/policy-reference
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,aks,local-auth,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let ClusterData of iterate(template.clusterList)) {
+    ClusterData = JSON.parse(ClusterData);
+    set("name", ClusterData.name);
+    set("resourceGroup", ClusterData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az aks list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: clusterList
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az aks show --name "$name" --resource-group "$resourceGroup" --output json --query '{disableLocalAccounts:disableLocalAccounts}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"disableLocalAccounts"\s*:\s*(false|null)\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " allows AKS local account authentication"'
