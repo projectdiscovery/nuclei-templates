@@ -1,0 +1,64 @@
+id: apache-hugegraph-unauth
+
+info:
+  name: Apache HugeGraph Server - Unauthenticated REST API Access
+  author: s4e-io
+  severity: high
+  description: |
+    Detects Apache HugeGraph Server instances running without authentication, where the REST API treats callers as anonymous admin and exposes the full graph schema, vertex and edge data.
+  remediation: |
+    Enable authentication in gremlin-server.yaml and rest-server.properties, restrict access to the API port, and set up an authentication backend.
+  reference:
+    - https://hugegraph.apache.org/docs/config/config-authentication/
+    - https://github.com/apache/incubator-hugegraph/blob/master/hugegraph-server/hugegraph-dist/src/assembly/static/conf/rest-server.properties
+  classification:
+    cwe-id: CWE-306
+    cpe: cpe:2.3:a:apache:hugegraph:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: apache
+    product: hugegraph
+    shodan-query: html:"https://hugegraph.github.io"
+    fofa-query: body="hugegraph.github.io"
+  tags: misconfig,hugegraph,apache,unauth
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /graphs HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "\"graphs\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: graph
+        part: body
+        group: 1
+        regex:
+          - '"graphs"\s*:\s*\[\s*"([^"]+)"'
+        internal: true
+
+  - raw:
+      - |
+        GET /graphs/{{graph}}/schema HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"propertykeys\"", "\"vertexlabels\"", "\"edgelabels\"", "\"indexlabels\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+# digest: 4b0a00483046022100a732cf3fb8244c021e9c530267f78dc9b08ea4bec4a2751323f4359d688c6ab8022100879bbd924e68430108f1c4980adfe68a29e7dfaa2d96d4ca39cb8e837dd8cbd0:922c64590222798bb761d5b6d8e72950
