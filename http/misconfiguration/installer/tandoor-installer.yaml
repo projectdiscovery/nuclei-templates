@@ -1,0 +1,52 @@
+id: tandoor-installer
+
+info:
+  name: Tandoor Recipes - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Tandoor Recipes contains an installer exposure caused by the /setup/ page staying reachable without authentication until the first user exists, letting remote attackers create the first superuser account and take over the instance.
+  reference:
+    - https://github.com/TandoorRecipes/recipes/blob/2.7.8/cookbook/views/views.py
+    - https://docs.tandoor.dev/install/docker/
+  classification:
+    cpe: cpe:2.3:a:tandoor:recipes:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: tandoor
+    product: recipes
+    shodan-query: http.title:"Tandoor Recipes"
+    fofa-query: title="Tandoor Recipes"
+  tags: misconfig,exposure,install,tandoor
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /manifest.json HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"name\"\\s*:\\s*\"Tandoor Recipes\"", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /setup/ HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "<title>Cookbook Setup</title>", "create a superuser account", "name=\"password_confirm\"")'
+          - 'contains(content_type, "html")'
+          - 'status_code == 200'
+        condition: and
+# digest: 490a004630440220200b227c552e657e6af347254ee39b2c8596c30fa3ca716017fa08266975b13c022027d30aa40b2036a8c498f1134144247f8aec74bdbf3067ecb89347d53bd06798:922c64590222798bb761d5b6d8e72950
