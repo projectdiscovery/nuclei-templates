@@ -1,0 +1,86 @@
+id: telnet-root-default-login
+
+info:
+  name: Telnet Service - Default Credentials
+  author: meisterlos
+  severity: critical
+  description: |
+    Detects Telnet services that accept the default credential pair root:root. The check uses a real Telnet client with prompt-aware automation (expect) and confirms a root shell by running `id`, avoiding false positives from echoed input.
+  impact: |
+    Attackers with root Telnet access can fully compromise the host, including file access, persistence, and lateral movement on internal networks.
+  remediation: |
+    Disable Telnet in favor of SSH, enforce strong unique passwords, and restrict port 23 with network ACLs.
+  reference:
+    - https://tools.ietf.org/html/rfc854
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H
+    cvss-score: 10
+    cwe-id: CWE-1393
+  metadata:
+    max-request: 1
+    verified: false
+    shodan-query: port:23 telnet
+  tags: network,telnet,default-login,code,intrusive,root,vuln
+
+code:
+  - engine:
+      - sh
+      - bash
+
+    source: |
+      if ! command -v expect >/dev/null 2>&1 || ! command -v telnet >/dev/null 2>&1; then
+        echo "nuclei: require expect and telnet client on the scanner host"
+        exit 127
+      fi
+      expect 2>&1 <<EXPECT_EOF
+      set timeout 20
+      spawn telnet $Host $Port
+      expect {
+        -re "(?i)login:" { send "root\r" }
+        timeout { exit 10 }
+      }
+      expect {
+        -re "(?i)password:" { send "root\r" }
+        -re "(?i)passwd:" { send "root\r" }
+        timeout { exit 11 }
+      }
+      expect {
+        -re "(?i)login incorrect" { exit 2 }
+        -re "(?i)authentication failed" { exit 2 }
+        -re "(?i)login failed" { exit 2 }
+        -re "(# |\\\$ |~# |% )" { }
+        timeout { exit 12 }
+      }
+      send "id\r"
+      expect {
+        -re "uid=0\\(root\\)" { }
+        -re "uid=[0-9]+" { exit 3 }
+        timeout { exit 13 }
+      }
+      EXPECT_EOF
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: response
+        regex:
+          - 'uid=0\(root\)'
+
+      - type: word
+        part: response
+        words:
+          - "Login incorrect"
+          - "Login Incorrect"
+          - "Authentication failed"
+          - "Login failed"
+          - "Login Failed"
+        negative: true
+        condition: or
+
+    extractors:
+      - type: regex
+        part: response
+        group: 0
+        regex:
+          - 'uid=0\(root\)[^\r\n]*'
+# digest: 490a00463044022018d59a262a97d89d8d0ab0742c57191c75a08083da44b1af26e55b2e68c99bf602203209db2a760725deafe0c7f8c34aeccdc1c07c200702d5a4defa276086a49267:922c64590222798bb761d5b6d8e72950
