@@ -2,50 +2,54 @@ id: ftp-anonymous-login
 
 info:
   name: FTP Anonymous Login
-  author: C3l3si4n,pussycat0x
+  author: C3l3si4n,pussycat0x,meisterlos
   severity: medium
   description: |
     Anonymous FTP access allows anyone to access your public_ftp folder, allowing unidentified visitors to download (and possibly upload) files on your website. Anonymous FTP creates the potential for a security hole for hackers and is not recommended.
   reference:
     - https://tools.ietf.org/html/rfc2577
   metadata:
-    max-request: 1
+    max-request: 8
     verified: true
   tags: network,ftp,default-login,tcp,vuln
 
 tcp:
   - inputs:
-      - data: "USER anonymous\r\n"
-        read: 1024
-      - data: "PASS anonymous\r\n"
-        read: 1024
+      - data: "USER {{username}}\r\n"
+        read: 2048
+      - data: "PASS {{password}}\r\n"
+        read: 2048
 
     host:
       - "{{Hostname}}"
     port: 21
 
+    attack: clusterbomb
+    payloads:
+      username:
+        - anonymous
+        - ftp
+      password:
+        - anonymous
+        - anonymous@
+        - guest@
+        - ftp
+        - test@example.com
+
     matchers-condition: and
     matchers:
-      - type: word
+      - type: regex
         part: raw
-        words:
-          - "Anonymous access allowed,"
-          - "Logged in anonymously"
-          - "Anonymous user logged"
-          - "Login successful"
-          - "Guest login ok"
-          - "User anonymous logged in"
-        condition: or
-        case-insensitive: true
+        regex:
+          - "(?m)^230[ -]"
 
       - type: word
         part: raw
         words:
           - "HTTP/1.1"
-          - "230."
-          - ".230"
-          - "User cannot log"
           - "ESMTP"
+          - "User cannot log"
         negative: true
         condition: or
-# digest: 4a0a00473045022100943447816968e8ae0f67f9bd2622ec3e3ba1c09175272e1324ad7204c6f39ead02202f144a98e5c029a0fca94f1073baf05fbacd3b497a4ee8e1e18a7947d77df541:922c64590222798bb761d5b6d8e72950
+        case-insensitive: true
+# digest: 490a0046304402204b2dc0036110f8515fc6b2e4c6532a1b4c9f95a8ab79c512ca96cea307155bca02204f6954f50135d31e3ec90d47c849cb3242c5d0307310ad449b73d00986b64b2f:922c64590222798bb761d5b6d8e72950

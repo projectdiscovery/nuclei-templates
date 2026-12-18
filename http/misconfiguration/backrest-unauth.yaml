@@ -1,0 +1,62 @@
+id: backrest-unauth
+
+info:
+  name: Backrest - Unauthenticated Access
+  author: bx33661
+  severity: high
+  description: |
+    Detects Backrest instances running without authentication enabled (default on initial startup or when auth.disabled is true), exposing the Connect-RPC configuration API without credentials and allowing remote access to backup repository settings and management operations.
+  impact: |
+    Unauthenticated attackers can read backup repository configurations and credentials via the Backrest API, inspect snapshots, and modify backup plans or administrative settings.
+  remediation: |
+    Enable authentication in Backrest Settings (set auth.disabled to false and configure user accounts) and restrict network access to the Backrest web UI port.
+  reference:
+    - https://github.com/garethgeorge/backrest
+    - https://github.com/garethgeorge/backrest/blob/v1.15.1/internal/auth/middleware.go
+    - https://github.com/garethgeorge/backrest/blob/v1.15.1/cmd/backrest/backrest.go
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    vendor: garethgeorge
+    product: backrest
+    shodan-query: http.title:"Backrest"
+    fofa-query: title="Backrest"
+  tags: misconfig,backrest,unauth,backup
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "<title>Backrest</title>", "<div id=\"app\">")'
+        condition: and
+
+  - raw:
+      - |
+        POST /v1.Backrest/GetConfig HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Connect-Protocol-Version: 1
+
+        {}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"version\"\\s*:\\s*[0-9]+", body)'
+          - 'contains_all(body, "\"auth\"", "\"repos\"", "\"plans\"", "\"instance\"", "\"modno\"")'
+        condition: and
+# digest: 490a00463044022026bec005b8987d5e77eb38080029f62cc7dfa95368a1d9c9e0a1a7869218fcf4022027a989d60bfe05f218d2de9576788428f7043c2eb2c875fe131cce76716b6db4:922c64590222798bb761d5b6d8e72950
