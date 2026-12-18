@@ -1,0 +1,45 @@
+id: opcua-detect
+
+info:
+  name: OPC UA Binary (opc.tcp) Service - Detect
+  author: Johnbjoseph-cybersec
+  severity: info
+  description: |
+    Detects OPC UA servers that speak the binary OPC UA Connection Protocol (opc.tcp) on TCP port 4840. The template sends one Hello (HEL) message with protocol version 0 and 64 KiB buffers, and matches either an Acknowledge (ACK, fixed 28-byte message) or an OPC UA Error (ERR) reply. Both replies come from the UA Connection Protocol layer before any SecureChannel or Session is opened, so no node is read or written.
+  reference:
+    - https://reference.opcfoundation.org/Core/Part6/v105/docs/7.1.2.2
+    - https://reference.opcfoundation.org/Core/Part6/v105/docs/7.1.2.3
+    - https://reference.opcfoundation.org/Core/Part6/v105/docs/7.1.2.4
+    - https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=4840
+  metadata:
+    max-request: 1
+    shodan-query: port:4840
+  tags: ics,ot,opcua,opc-ua,detect,network,tcp
+
+tcp:
+  - inputs:
+      # "HELF", MessageSize 56, ProtocolVersion 0, ReceiveBufferSize 65536, SendBufferSize 65536,
+      # MaxMessageSize 0, MaxChunkCount 0, EndpointUrl "opc.tcp://localhost:4840"
+      - data: "48454c46380000000000000000000100000001000000000000000000180000006f70632e7463703a2f2f6c6f63616c686f73743a34383430"
+        type: hex
+        read: 1024
+
+    host:
+      - "{{Hostname}}"
+    port: 4840
+    read-size: 1024
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # Acknowledge: "ACKF" with MessageSize 28 (8-byte header + five UInt32 fields)
+          - 'regex("^41434b461c000000", hex_encode(raw))'
+          # Error: "ERRF" (for example Bad_TcpEndpointUrlInvalid or Bad_ProtocolVersionUnsupported)
+          - 'regex("^45525246", hex_encode(raw))'
+        condition: or
+
+      - type: dsl
+        dsl:
+          # ACK is 28 bytes; an ERR carries at least the 8-byte header, a 4-byte error and a 4-byte reason length
+          - 'len(raw) >= 16'
