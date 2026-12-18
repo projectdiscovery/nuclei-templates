@@ -4,8 +4,7 @@ info:
   name: Unauthenticated TCP Bind Shell - Detect
   author: Pratham Pawar
   severity: high
-  description: |
-    Detects an open, unauthenticated TCP bind shell by sending basic OS identification commands ('id' and 'whoami') and matching the deterministic execution output.
+  description: Detects an open unauthenticated TCP bind shell by sending OS identification commands (id, whoami) and matching deterministic execution output for Linux and Windows.
   reference:
     - https://book.hacktricks.xyz/generic-methodologies-and-resources/shells/linux
     - https://www.sans.org/blog/pen-test-poster-white-board-post-exploitation-without-a-meterpreter/
@@ -15,33 +14,41 @@ info:
   metadata:
     verified: true
     max-request: 2
+    shodan-query: '"uid=" "gid=" "groups="'
+    fofa-query: banner="uid=" && banner="gid="
   tags: network,c2,shell,misconfig,detect
 
-network:
+stop-at-first-match: true
+
+tcp:
   - inputs:
-      # Hex for 'id\n'
       - data: "69640a"
         type: hex
     host:
       - "{{Hostname}}"
-    read-size: 1024
+    read-size: 2048
+
     matchers:
       - type: regex
-        part: data
         regex:
           - "uid=[0-9]+.*gid=[0-9]+"
 
+    extractors:
+      - type: regex
+        regex:
+          - "uid=[0-9]+\\([^)]+\\)\\s+gid=[0-9]+\\([^)]+\\)"
+
   - inputs:
-      # Hex for 'whoami\n'
-      - data: "77686f616d690a"
+      - data: "77686f616d690d0a"
         type: hex
     host:
       - "{{Hostname}}"
-    read-size: 1024
+    read-size: 2048
+
     matchers:
       - type: word
-        part: data
         words:
           - "nt authority"
           - "administrator"
         condition: or
+        case-insensitive: true
