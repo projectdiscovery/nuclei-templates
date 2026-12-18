@@ -1,4 +1,3 @@
-
 id: ntp-monlist-enabled
 
 info:
@@ -19,9 +18,9 @@ info:
     cwe-id: CWE-406
   metadata:
     max-request: 1
-    verified: false
+    verified: true
     shodan-query: port:123
-  tags: dns,udp,ntp,monlist,js,misconfig,intrusive,vuln
+  tags: network,udp,ntp,js,misconfig,intrusive,vuln
 
 javascript:
   - pre-condition: |
@@ -29,30 +28,55 @@ javascript:
 
     code: |
       let c = require("nuclei/net");
+      let b = require("nuclei/bytes");
       let conn = c.Open('udp', `${Host}:${Port}`);
-      let packet = "1700032a" + "00".repeat(44);
-      conn.SendHex(packet);
+      conn.SendHex("1700032a" + "00".repeat(36));
       let resp = conn.Recv(4096);
-      if (!resp || resp.length < 12) {
+      if (!resp || resp.length === 0) {
         "";
       } else {
-        let b0 = resp.charCodeAt(0);
-        let ok = (b0 & 0x80) !== 0 && (b0 & 0x07) === 7;
-        ok ? resp : "";
+        let buf = new b.Buffer();
+        buf.Write(resp);
+        let hex = buf.Hex();
+        let b0 = parseInt(hex.substring(0, 2), 16);
+        let isResp = (b0 & 0x80) !== 0;
+        let isMode7 = (b0 & 0x07) === 7;
+        if (!isResp || !isMode7) {
+          "";
+        } else {
+          let errCount = parseInt(hex.substring(8, 12), 16);
+          let numItems = errCount & 0x0fff;
+          let mbzSize = parseInt(hex.substring(12, 16), 16);
+          let itemSize = mbzSize & 0x0fff;
+          let ips = [];
+          if (numItems > 0 && itemSize > 0) {
+            for (let i = 0; i < numItems && i < 10; i++) {
+              let off = 16 + (i * itemSize * 2) + 32;
+              if (off + 8 <= hex.length) {
+                let a = parseInt(hex.substring(off, off+2), 16);
+                let bb = parseInt(hex.substring(off+2, off+4), 16);
+                let cc = parseInt(hex.substring(off+4, off+6), 16);
+                let d = parseInt(hex.substring(off+6, off+8), 16);
+                if (a > 0) ips.push(a+"."+bb+"."+cc+"."+d);
+              }
+            }
+          }
+          ips.length > 0 ? ips.join(",") : "monlist-enabled";
+        }
       }
 
     args:
       Host: "{{Host}}"
       Port: 123
 
-    matchers-condition: and
     matchers:
       - type: dsl
         dsl:
           - "success == true"
-          - "len(response) > 12"
+          - "len(response) > 0"
+        condition: and
 
     extractors:
-      - type: regex
-        regex:
-          - "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}"
+      - type: dsl
+        dsl:
+          - response
