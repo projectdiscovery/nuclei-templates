@@ -1,0 +1,170 @@
+id: nfs-mountd-export-enum
+
+info:
+  name: NFS mountd Export List - Enumeration
+  author: meisterlos
+  severity: low
+  description: |
+    Lists NFS export paths and client entries returned by mountd (SunRPC program 100005), equivalent to `showmount -e`. Unauthenticated export disclosure helps scope follow-up checks such as world-accessible or misconfigured exports.
+  reference:
+    - https://book.hacktricks.xyz/pentesting/pentesting-nfs-service
+    - https://nmap.org/nsedoc/scripts/nfs-showmount.html
+  metadata:
+    max-request: 2
+    shodan-query: port:111 product:"portmapper"
+    fofa-query: protocol="nfs" || port="111"
+  tags: js,network,nfs,rpc,mountd,enum,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, Port);
+    code: |
+      const net = require('nuclei/net');
+
+      const EXPORTALL_V1 = '80000028414141410000000000000002000186a5000000010000000600000000000000000000000000000000';
+      const EXPORT_V3 = '80000028424242420000000000000002000186a5000000030000000500000000000000000000000000000000';
+
+      function recvHex(conn, max) {
+        try {
+          const data = conn.RecvHex(max || 65535);
+          return data || '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function fromHex(hex) {
+        if (!hex) return Buffer.alloc(0);
+        const h = hex.replace(/\s+/g, '');
+        return Buffer.from(h, 'hex');
+      }
+
+      function readU32(buf, off) {
+        if (off + 4 > buf.length) return [0, off, false];
+        return [buf.readUInt32BE(off), off + 4, true];
+      }
+
+      function readXDRString(buf, off) {
+        let [len, next, ok] = readU32(buf, off);
+        if (!ok || len < 0 || len > 4096) return ['', off, false];
+        if (next + len > buf.length) return ['', off, false];
+        const s = buf.slice(next, next + len).toString('utf8');
+        const pad = (4 - (len % 4)) % 4;
+        return [s, next + len + pad, true];
+      }
+
+      function rpcBody(buf) {
+        if (buf.length < 28) return buf;
+        if (buf.length >= 4 && (buf[0] & 0x80) !== 0) {
+          const fragLen = buf.readUInt32BE(0) & 0x7fffffff;
+          if (fragLen > 0 && fragLen + 4 <= buf.length) {
+            return buf.slice(4, 4 + fragLen);
+          }
+        }
+        return buf;
+      }
+
+      function rpcAccepted(body) {
+        if (body.length < 28) return false;
+        const msgType = body.readUInt32BE(4);
+        const replyStat = body.readUInt32BE(8);
+        const acceptStat = body.readUInt32BE(24);
+        return msgType === 1 && replyStat === 0 && acceptStat === 0;
+      }
+
+      function parseGroups(buf, off) {
+        const clients = [];
+        let [present, next, ok] = readU32(buf, off);
+        if (!ok) return { clients, next: off };
+        off = next;
+        if (present === 0) {
+          clients.push('*');
+          return { clients, next: off };
+        }
+        while (present === 1) {
+          let [name, afterName, okName] = readXDRString(buf, off);
+          if (!okName) break;
+          off = afterName;
+          clients.push(name === '' ? '*' : name);
+          [present, off, ok] = readU32(buf, off);
+          if (!ok) break;
+        }
+        return { clients, next: off };
+      }
+
+      function parseExports(buf, off) {
+        const entries = [];
+        let [present, next, ok] = readU32(buf, off);
+        if (!ok) return { entries };
+        off = next;
+        while (present === 1) {
+          let [path, afterPath, okPath] = readXDRString(buf, off);
+          if (!okPath) break;
+          off = afterPath;
+          const groups = parseGroups(buf, off);
+          off = groups.next;
+          entries.push({ path: path, clients: groups.clients });
+          [present, off, ok] = readU32(buf, off);
+          if (!ok) break;
+        }
+        return { entries };
+      }
+
+      function probe(proto, hexPayload) {
+        let conn;
+        try {
+          conn = net.Open(proto, `${Host}:${Port}`);
+          conn.SendHex(hexPayload);
+          const hex = recvHex(conn, 65535);
+          conn.Close();
+          if (!hex || hex.length < 24) return null;
+          const body = rpcBody(fromHex(hex));
+          if (!rpcAccepted(body)) return null;
+          const parsed = parseExports(body, 28);
+          if (parsed.entries.length === 0) return null;
+          return parsed;
+        } catch (e) {
+          if (conn) {
+            try { conn.Close(); } catch (_) {}
+          }
+          return null;
+        }
+      }
+
+      function formatEntries(entries) {
+        return entries
+          .map(function (e) {
+            return e.path + '|' + e.clients.join(',');
+          })
+          .join(';');
+      }
+
+      let result = probe('tcp', EXPORTALL_V1);
+      if (!result) {
+        result = probe('tcp', EXPORT_V3);
+      }
+
+      if (!result) {
+        'NO_EXPORTS';
+      } else {
+        'NFS_EXPORTS count=' + result.entries.length + ' entries=' + formatEntries(result.entries);
+      }
+
+    args:
+      Host: "{{Host}}"
+      Port: "111"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(response, "NFS_EXPORTS count=")'
+          - '!contains(response, "NO_EXPORTS")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: nfs_exports
+        regex:
+          - 'entries=(.+)$'
