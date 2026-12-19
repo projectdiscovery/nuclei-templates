@@ -1,0 +1,71 @@
+id: smtp-open-relay-detect
+
+info:
+  name: SMTP Open Relay - Detect
+  author: meisterlos
+  severity: high
+  description: |
+    Tests whether an SMTP server accepts an unauthenticated mail transaction where both the envelope sender and recipient use non-local example domains, matching common open-relay checks (e.g. nmap smtp-open-relay). A positive result indicates the host may relay third-party mail.
+  impact: |
+    Open relays are abused for spam, phishing, and reputation damage; they often bypass intended perimeter mail controls.
+  remediation: |
+    Restrict relay to authenticated users or trusted networks (Postfix `smtpd_relay_restrictions`, Sendmail access rules). Block inbound SMTP from the internet when the server is not a public MX.
+  reference:
+    - https://nmap.org/nsedoc/scripts/smtp-open-relay.html
+    - https://book.hacktricks.xyz/pentesting/pentesting-smtp
+  metadata:
+    max-request: 2
+    shodan-query: product:postfix port:25
+    fofa-query: protocol="smtp"
+  tags: js,network,smtp,mail,misconfig,relay,intrusive,vuln
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, SmtpPort);
+    code: |
+      const smtp = require('nuclei/smtp');
+      const client = new smtp.Client(Host, SmtpPort);
+      const message = new smtp.SMTPMessage();
+      message.From(FromAddr);
+      message.To(ToAddr);
+      message.Subject('Nuclei open-relay probe');
+      message.Body(Body);
+      try {
+        if (client.IsOpenRelay(message) === true) {
+          'OPEN_RELAY port=' + SmtpPort;
+        } else {
+          'NO_RELAY port=' + SmtpPort;
+        }
+      } catch (err) {
+        'NO_RELAY port=' + SmtpPort;
+      }
+
+    args:
+      Host: "{{Host}}"
+      SmtpPort: "{{smtp_port}}"
+      FromAddr: "nuclei-relay-probe@example.com"
+      ToAddr: "relay-target@example.com"
+      Body: "Nuclei SMTP open-relay connectivity check; please discard."
+
+    payloads:
+      smtp_port:
+        - "25"
+        - "587"
+
+    attack: pitchfork
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(response, "OPEN_RELAY port=")'
+          - '!contains(response, "NO_RELAY")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: smtp_open_relay_port
+        regex:
+          - 'OPEN_RELAY port=(\d+)'
