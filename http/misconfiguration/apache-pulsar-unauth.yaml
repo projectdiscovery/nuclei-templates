@@ -1,0 +1,49 @@
+id: apache-pulsar-unauth
+
+info:
+  name: Apache Pulsar Admin REST API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache Pulsar broker admin REST API listed its tenants without authentication. Pulsar ships with authenticationEnabled=false, so an anonymous user of the /admin/v2 API can manage tenants, namespaces, topics and subscriptions and read broker configuration.
+  impact: |
+    An attacker can enumerate and control the messaging cluster: create or delete tenants, namespaces and topics, change policies, skip or reset subscriptions and peek at messages.
+  remediation: |
+    Set authenticationEnabled=true with an authentication provider (token, mTLS, OAuth2, basic) and authorizationEnabled=true on brokers and proxies, and restrict network access to the broker web service port.
+  reference:
+    - https://pulsar.apache.org/docs/next/security-overview/
+    - https://pulsar.apache.org/admin-rest-api/
+    - https://github.com/apache/pulsar/blob/master/pulsar-broker/src/main/java/org/apache/pulsar/broker/admin/impl/TenantsBase.java
+    - https://github.com/apache/pulsar/blob/master/pulsar-broker/src/main/java/org/apache/pulsar/broker/admin/impl/ClustersBase.java
+  classification:
+    cpe: cpe:2.3:a:apache:pulsar:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: pulsar
+    shodan-query: "\"pulsar_version_info\""
+  tags: misconfig,unauth,exposure,apache,pulsar
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/v2/tenants"
+      - "{{BaseURL}}/admin/v2/clusters/nuclei-nonexistent-cluster"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'regex("^\\s*\\[\\s*(\"[^\"]*\"\\s*,?\\s*)*\\]\\s*$", body_1)'
+          - 'status_code_2 == 404'
+          - 'contains(body_2, "{\"reason\":\"Cluster does not exist\"}")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: tenants
+        part: body_1
+        group: 1
+        regex:
+          - '^\s*\[(.*)\]\s*$'

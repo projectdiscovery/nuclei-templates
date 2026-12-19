@@ -1,0 +1,52 @@
+id: grafana-pyroscope-unauth
+
+info:
+  name: Grafana Pyroscope - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Grafana Pyroscope query API answered without authentication. Pyroscope has no built-in authentication and runs with multi-tenancy disabled by default, so anyone who reaches the HTTP port can list profiled services and read CPU, memory and lock profiles.
+  impact: |
+    Unauthenticated users can read profiling data that reveals service names, host names, source repositories, function and call-stack names of internal applications, and can push forged profiles.
+  remediation: |
+    Do not expose Pyroscope to untrusted networks. Put it behind an authenticating reverse proxy, and enable multi-tenancy with a proxy that sets X-Scope-OrgID from an authenticated identity.
+  reference:
+    - https://grafana.com/docs/pyroscope/latest/configure-server/about-tenant-ids/
+    - https://grafana.com/docs/pyroscope/latest/reference-server-api/
+  classification:
+    cpe: cpe:2.3:a:grafana:pyroscope:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: grafana
+    product: pyroscope
+    shodan-query: http.title:"Grafana Pyroscope"
+    fofa-query: title="Grafana Pyroscope" || title="Pyroscope"
+  tags: misconfig,unauth,grafana,pyroscope,profiling,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/pyroscope/label-values?label=__name__"
+      - "{{BaseURL}}/admin"
+      - "{{BaseURL}}/"
+
+    req-condition: true
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_3 > 0 && status_code_1 == 200 && regex("^\\s*\\[\"[a-z_]+:[a-z_]+:[a-z_]+:[a-z_]*:[a-z_]*\"", body_1)'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'contains(body_2, "<h1>Grafana Pyroscope Admin</h1>")'
+          - 'contains(body_3, "<title>Grafana Pyroscope</title>") || contains(body_3, "<title>Pyroscope</title>")'
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body_1
+        name: profile_types
+        regex:
+          - '"[a-z_]+:[a-z_]+:[a-z_]+:[a-z_]*:[a-z_]*"'

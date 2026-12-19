@@ -1,0 +1,190 @@
+id: s3-bucket-acl-readable
+
+info:
+  name: Amazon S3 Bucket ACL - Anonymous Read
+  author: pdneo
+  severity: low
+  description: |
+    An Amazon S3 (or DigitalOcean Spaces) bucket returns its access control list to an unauthenticated GET /?acl request, which means READ_ACP is granted to AllUsers (or a bucket policy allows s3:GetBucketAcl to everyone). The ACL lists the owner's canonical ID and every grant, so it shows without writing anything whether AllUsers or AuthenticatedUsers also hold READ, WRITE, WRITE_ACP or FULL_CONTROL.
+    The bucket is the scanned host (virtual-hosted or path-style URL) or an S3 bucket the site's page or main JavaScript bundle loads from (at most three).
+  impact: |
+    The bucket owner's canonical user ID and all grants are disclosed. Grants of WRITE, WRITE_ACP or FULL_CONTROL to AllUsers or AuthenticatedUsers, shown in the extracted permissions, mean anyone can upload, overwrite or take over the bucket.
+  remediation: |
+    Turn on S3 Object Ownership "Bucket owner enforced" to disable ACLs, enable Block Public Access for the bucket and account, and remove any bucket-policy statement that grants s3:GetBucketAcl to "*". For buckets that must keep ACLs, remove the AllUsers and AuthenticatedUsers grants with put-bucket-acl.
+  reference:
+    - https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketAcl.html
+    - https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html
+    - https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html
+  metadata:
+    max-request: 6
+    vendor: amazon
+    product: s3
+    shodan-query: '"Server: AmazonS3"'
+    fofa-query: server="AmazonS3"
+  tags: misconfig,exposure,unauth,aws,amazon,s3,bucket,acl,cloud
+
+flow: |
+  if (!http("self")) {
+    http("page");
+    if (!(template["s3_vhost"] || template["s3_path"]) && template["s3_bundle"]) {
+      set("bundle_path", iterate(template["s3_bundle"]).sort()[0]);
+      http("bundle");
+    }
+    let todo = [];
+    let seen = {};
+    let refs = []
+      .concat(template["s3_vhost"] ? iterate(template["s3_vhost"]).sort() : [])
+      .concat(template["s3_path"] ? iterate(template["s3_path"]).sort() : []);
+    for (let r of refs) {
+      r = String(r).replace(/\\/g, "").toLowerCase();
+      let i = r.indexOf("/");
+      let host = (i < 0 ? r : r.substring(0, i)).replace(".cdn.digitaloceanspaces.com", ".digitaloceanspaces.com");
+      let path = i < 0 ? "/" : r.substring(i);
+      if (!seen[host + path]) {
+        seen[host + path] = true;
+        todo.push([host, path]);
+      }
+    }
+    for (let t of todo.slice(0, 3)) {
+      set("s3_host", t[0]);
+      set("s3_bucket_path", t[1]);
+      http("acl");
+    }
+  }
+
+http:
+  - id: self
+    method: GET
+    path:
+      - "{{BaseURL}}?acl"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<AccessControlPolicy(?:\s+xmlns="http://s3\.amazonaws\.com/doc/2006-03-01/")?\s*>'
+
+      - type: regex
+        part: body
+        regex:
+          - '<AccessControlList>\s*<Grant>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: allusers_permission
+        part: body
+        group: 1
+        regex:
+          - '<URI>http://acs\.amazonaws\.com/groups/global/AllUsers</URI>\s*</Grantee>\s*<Permission>([A-Z_]+)</Permission>'
+
+      - type: regex
+        name: authenticatedusers_permission
+        part: body
+        group: 1
+        regex:
+          - '<URI>http://acs\.amazonaws\.com/groups/global/AuthenticatedUsers</URI>\s*</Grantee>\s*<Permission>([A-Z_]+)</Permission>'
+
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: s3_vhost
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9.-])([a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.(?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|[a-z]{3}[0-9]\.(?:cdn\.)?digitaloceanspaces\.com))'
+
+      - type: regex
+        name: s3_path
+        part: response
+        group: 1
+        internal: true
+        regex:
+          - '\\?/\\?/((?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com)\\?/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])(?:[/?#"''`\s\\]|$)'
+
+      - type: regex
+        name: s3_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*(?:assets/index-[A-Za-z0-9_-]{8}|static/js/main\.[0-9a-f]{8}(?:\.chunk)?|_next/static/chunks/pages/_app-[0-9a-f]{16})\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: s3_vhost
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(?:^|[^a-z0-9.-])([a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.(?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|[a-z]{3}[0-9]\.(?:cdn\.)?digitaloceanspaces\.com))'
+
+      - type: regex
+        name: s3_path
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\\?/\\?/((?:s3(?:\.dualstack)?(?:[.-][a-z]{2}(?:-gov)?-[a-z]+-[0-9])?\.amazonaws\.com|[a-z]{3}[0-9]\.digitaloceanspaces\.com)\\?/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])(?:[/?#"''`\s\\]|$)'
+
+  - id: acl
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{s3_host}}:443
+        GET {{s3_bucket_path}}?acl HTTP/1.1
+        Host: {{s3_host}}
+        Accept: */*
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<AccessControlPolicy(?:\s+xmlns="http://s3\.amazonaws\.com/doc/2006-03-01/")?\s*>'
+
+      - type: regex
+        part: body
+        regex:
+          - '<AccessControlList>\s*<Grant>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: bucket
+        dsl:
+          - 'concat(s3_host, s3_bucket_path)'
+
+      - type: regex
+        name: allusers_permission
+        part: body
+        group: 1
+        regex:
+          - '<URI>http://acs\.amazonaws\.com/groups/global/AllUsers</URI>\s*</Grantee>\s*<Permission>([A-Z_]+)</Permission>'
+
+      - type: regex
+        name: authenticatedusers_permission
+        part: body
+        group: 1
+        regex:
+          - '<URI>http://acs\.amazonaws\.com/groups/global/AuthenticatedUsers</URI>\s*</Grantee>\s*<Permission>([A-Z_]+)</Permission>'

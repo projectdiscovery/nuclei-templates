@@ -1,0 +1,95 @@
+id: strapi-public-users-find
+
+info:
+  name: Strapi - Public Role Can List Users
+  author: pdneo
+  severity: high
+  description: |
+    The Strapi Users & Permissions Public role has the find action on the user collection, so anyone can list the application's end users (usernames, emails, confirmed/blocked flags and any custom fields) through /api/users.
+    The Strapi URL is taken from the page or bundle (*.strapiapp.com, STRAPI_URL-style env values, the @nuxtjs/strapi runtime config), or the target itself is the Strapi server. The check asks for one record with only the provider field, so only an id and the auth provider name come back.
+  remediation: |
+    In Settings > Users & Permissions plugin > Roles > Public, untick find, findOne and count for the User permissions, and review the Authenticated role the same way.
+  reference:
+    - https://docs.strapi.io/cms/features/users-permissions
+    - https://www.ghostccamm.com/blog/strapi_filter_bypass_vuln/
+    - https://github.com/strapi/strapi/blob/develop/packages/plugins/users-permissions/server/controllers/user.js
+  classification:
+    cpe: cpe:2.3:a:strapi:strapi:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 3
+    vendor: strapi
+    product: strapi
+    shodan-query: 'X-Powered-By: Strapi'
+    fofa-query: 'header="X-Powered-By: Strapi"'
+  tags: strapi,baas,misconfig,unauth,exposure
+
+flow: |
+  if (http(1)) {
+    let n = 0;
+    for (let u of iterate(template["strapi_url"])) {
+      if (n++ >= 2) { break; }
+      set("strapi_base", u);
+      if (http(2)) { break; }
+    }
+  } else {
+    http(3);
+  }
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: strapi_url
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '["''`](https://[a-z0-9][a-z0-9-]{1,62}\.strapiapp\.com)/?(?:api/?)?["''`]'
+          - '(?i)\b[a-z_]*strapi_?(?:api_?)?(?:url|host|endpoint|base_?url)["'']?\s*[:=]\s*["''`](https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?)/?(?:api/?)?["''`]'
+          - '\bstrapi\s*:\s*\{\s*"?url"?\s*:\s*"(https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?)/?"'
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'len(strapi_url) > 0'
+
+  - raw:
+      - |
+        @Host: {{strapi_base}}
+        GET /api/users?fields[0]=provider&start=0&limit=1 HTTP/1.1
+        Host: {{replace_regex(strapi_base, "^https?://", "")}}
+        Accept: application/json
+
+    disable-path-automerge: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{\s*"id"\s*:\s*[0-9]+\s*,\s*(?:"documentId"\s*:\s*"[a-z0-9]+"\s*,\s*)?"provider"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+  - method: GET
+    path:
+      - "{{RootURL}}/api/users?fields[0]=provider&start=0&limit=1"
+
+    headers:
+      Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{\s*"id"\s*:\s*[0-9]+\s*,\s*(?:"documentId"\s*:\s*"[a-z0-9]+"\s*,\s*)?"provider"\s*:'
+
+      - type: status
+        status:
+          - 200

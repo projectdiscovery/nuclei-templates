@@ -1,0 +1,72 @@
+id: glassfish-default-login
+
+info:
+  name: GlassFish / Payara Admin - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Eclipse GlassFish or Payara Server administration (DAS) REST interface accepted a default admin credential. Two documented pairs are tried: admin with an empty password (the default of a domain created from the GlassFish / Payara distribution, accepted remotely only by GlassFish 3.0.x and earlier, or when the DAS sits behind a reverse proxy on the same host) and admin/admin (set by the official Eclipse GlassFish and Payara Server Docker images, which also enable secure admin). The check reads GET /management/domain, a read-only request.
+    The admin interface listens on port 4848 by default.
+  impact: |
+    An attacker gets full control of the application server and can deploy an application (remote code execution), read JDBC and JNDI resources and their passwords, and stop the domain.
+  remediation: |
+    Set a strong admin password with "asadmin change-admin-password" (or the AS_ADMIN_PASSWORD / ADMIN_PASSWORD variable of the Docker images), and do not expose port 4848 to untrusted networks.
+  reference:
+    - https://glassfish.org/docs/latest/security-guide.html
+    - https://omnifish.ee/configure-glassfish-server-passwords-in-scripts-or-docker/
+    - https://github.com/eclipse-ee4j/glassfish.docker/wiki
+    - https://github.com/payara/Payara/blob/main/appserver/extras/docker-images/server-full/src/main/docker/Dockerfile
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/http/glassfish_login.rb
+  classification:
+    cpe: cpe:2.3:a:eclipse:glassfish:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: eclipse
+    product: glassfish
+    shodan-query:
+      - port:4848 "GlassFish"
+      - http.title:"Payara Server" port:4848
+    fofa-query:
+      - title="Login" && port="4848" && body="GlassFish"
+      - title="Payara Server" && port="4848"
+  tags: default-login,glassfish,payara,eclipse
+
+http:
+  - raw:
+      - |
+        GET /management/domain HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ':' + password)}}
+        Accept: application/json
+
+    attack: pitchfork
+    payloads:
+      username:
+        - admin
+        - admin
+      password:
+        - ""
+        - admin
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"command\"\\s*:\\s*\"domain\"", body)'
+          - 'regex("\"exit_code\"\\s*:\\s*\"SUCCESS\"", body)'
+          - 'contains_all(body, "\"childResources\"", "management\\/domain\\/")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?i)Server:\s*(?:Eclipse GlassFish|GlassFish Server Open Source Edition|Payara Server)\s+([0-9][0-9.]*)'
+
+      - type: dsl
+        dsl:
+          - username + ":" + password

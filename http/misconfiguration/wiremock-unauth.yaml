@@ -1,0 +1,55 @@
+id: wiremock-unauth
+
+info:
+  name: WireMock - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    WireMock admin API (/__admin) was reachable without authentication and returned the configured stub mappings.
+    The admin API has no authentication unless --admin-api-basic-auth is set, so anyone can read stubs and the request journal (often holding copies of partner responses and tokens) and add stubs or proxy mappings that hijack traffic.
+  remediation: |
+    Start WireMock with --admin-api-basic-auth user:password (optionally with --admin-api-require-https), and do not expose mock servers to untrusted networks.
+  reference:
+    - https://wiremock.org/docs/standalone/admin-api-reference/
+    - https://wiremock.org/docs/standalone/administration/
+    - https://wiremock.org/docs/standalone/java-jar/
+  classification:
+    cpe: cpe:2.3:a:wiremock:wiremock:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: wiremock
+    product: wiremock
+    shodan-query: '"No response could be served as there are no stub mappings in this WireMock instance"'
+    fofa-query: body="Request was not matched"
+  tags: misconfig,unauth,wiremock,mock,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/__admin/mappings?limit=1"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"mappings"\s*:\s*\['
+          - '"meta"\s*:\s*\{\s*"total"\s*:\s*[0-9]+'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: total_mappings
+        part: body
+        group: 1
+        regex:
+          - '"total"\s*:\s*([0-9]+)'

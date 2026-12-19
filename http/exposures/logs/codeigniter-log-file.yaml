@@ -1,0 +1,51 @@
+id: codeigniter-log-file
+
+info:
+  name: CodeIgniter 4 Log File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A CodeIgniter 4 log file (writable/logs/log-YYYY-MM-DD.log, today's or yesterday's) is served because the project root is the web root. These logs hold exception traces with the matched route, file paths and messages passed to log_message().
+  remediation: |
+    Point the web server document root at the CodeIgniter public/ directory, or deny requests to /writable/ (the bundled .htaccess only protects Apache), and review the logs for leaked data.
+  reference:
+    - https://codeigniter.com/user_guide/general/logging.html
+    - https://github.com/codeigniter4/CodeIgniter4/blob/develop/system/Log/Handlers/FileHandler.php
+  classification:
+    cpe: cpe:2.3:a:codeigniter:codeigniter:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: codeigniter
+    product: codeigniter
+  tags: codeigniter,logs,exposure,misconfig,php,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/writable/logs/log-{{date_time('%Y-%M-%D')}}.log"
+      - "{{BaseURL}}/writable/logs/log-{{date_time('%Y-%M-%D', unix_time()-86400)}}.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^(?:EMERGENCY|ALERT|CRITICAL|ERROR|WARNING|NOTICE|INFO|DEBUG) - \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? --> '
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206

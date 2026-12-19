@@ -1,0 +1,63 @@
+id: litmuschaos-default-login
+
+info:
+  name: LitmusChaos ChaosCenter - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    LitmusChaos ChaosCenter accepts the default administrator credentials admin / litmus, set through ADMIN_USERNAME and ADMIN_PASSWORD in the official Kubernetes manifest and Helm chart (ChaosCenter 3.x and Litmus Portal 2.x). The account keeps them until its first interactive login. An administrator can create projects and users and schedule chaos experiments against every connected chaos infrastructure.
+    The request carries the target's own origin, as a browser does, because the authentication server rejects origins outside ALLOWED_ORIGINS.
+  reference:
+    - https://docs.litmuschaos.io/docs/getting-started/installation
+    - https://github.com/litmuschaos/litmus/blob/master/chaoscenter/manifests/litmus-installation.yaml
+    - https://github.com/litmuschaos/litmus/blob/master/chaoscenter/authentication/api/handlers/rest/user_handlers.go
+    - https://github.com/litmuschaos/litmus/blob/master/chaoscenter/web/nginx/nginx.conf
+  classification:
+    cpe: cpe:2.3:a:litmuschaos:litmus:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: litmuschaos
+    product: litmus
+    shodan-query: http.title:"LitmusChaos"
+    fofa-query: title="LitmusChaos"
+  tags: default-login,litmuschaos,litmus,chaos,kubernetes
+
+variables:
+  username: admin
+  password: litmus
+
+http:
+  - raw:
+      - |
+        POST /auth/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+        Origin: {{RootURL}}
+
+        {"username":"{{username}}","password":"{{password}}"}
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: chaoscenter-3
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"accessToken\":\"eyJ", "\"projectRole\":", "\"expiresIn\":", "\"type\":\"Bearer\"")'
+        condition: and
+
+      # 2.x: {"access_token":"<HS512 JWT whose payload starts {"exp":N,"role":"admin","uid":>","expires_in":N,"type":"Bearer"}
+      - type: dsl
+        name: litmus-portal-2
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"access_token\":\"eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9\\.eyJleHAiOj[A-Za-z0-9]{14}InJvbGUiOiJhZG1pbiIsInVpZCI6", body)'
+          - 'contains_all(body, "\"expires_in\":", "\"type\":\"Bearer\"")'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

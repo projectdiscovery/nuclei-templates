@@ -1,0 +1,63 @@
+id: genieacs-unauth
+
+info:
+  name: GenieACS - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    GenieACS was accessible without authentication. Either the northbound API (NBI, default port 7557), which has no authentication of its own, answered a device query, or the web UI (default port 3000) has no users yet and offers its setup wizard to anyone.
+    The NBI reads and writes every managed CPE (parameters, firmware downloads, reboots, provisioning scripts) and its users collection returns UI password hashes; the setup wizard lets the first visitor create the admin account.
+  remediation: |
+    Bind the NBI to localhost or a management network and put an authenticating reverse proxy in front of it. Complete the UI setup wizard immediately after installation and do not expose port 3000 or 7557 to untrusted networks.
+  reference:
+    - https://github.com/genieacs/genieacs/blob/v1.2.13/lib/nbi.ts
+    - https://github.com/genieacs/genieacs/blob/v1.2.13/lib/ui.ts
+    - https://docs.genieacs.com/en/latest/api-reference.html
+  classification:
+    cpe: cpe:2.3:a:genieacs:genieacs:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: genieacs
+    product: genieacs
+    shodan-query:
+      - http.favicon.hash:-2098066288
+      - "GenieACS-Version"
+    fofa-query: body="genieacs"
+  tags: genieacs,tr069,acs,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/devices/?projection=_id&limit=1"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      # NBI collection query (lib/nbi.ts): 200, JSON array, "total" count header
+      - type: dsl
+        name: nbi-query
+        dsl:
+          - 'status_code == 200'
+          - 'regex("(?mi)^GenieACS-Version:", header)'
+          - 'regex("(?mi)^total:\\s*[0-9]+\\s*$", header)'
+          - 'regex("^\\[\\s*(\\]|\\{\"_id\")", body)'
+        condition: and
+
+      # UI with no users yet (lib/ui.ts): index page forces the setup wizard
+      - type: dsl
+        name: ui-setup-wizard
+        dsl:
+          - 'status_code == 200'
+          - 'regex("(?mi)^GenieACS-Version:", header)'
+          - 'contains(body, "window.genieacsVersion")'
+          - 'contains(body, "window.location.hash = \"#!/wizard\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^GenieACS-Version:\s*([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)'

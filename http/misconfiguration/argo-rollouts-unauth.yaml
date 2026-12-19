@@ -1,0 +1,53 @@
+id: argo-rollouts-unauth
+
+info:
+  name: Argo Rollouts Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Argo Rollouts Dashboard API is reachable without authentication. The dashboard has no authentication of its own and acts with the Kubernetes credentials of the user or service account that started it, so anyone who reaches it can list rollouts, replica sets and pods and promote, abort, retry, restart, undo or change the image of any rollout. The template reads the dashboard namespace info, a read-only request.
+  remediation: |
+    Run the dashboard only on localhost (the default `--address 127.0.0.1`) or behind an authenticating proxy, and do not expose it through a Service, Ingress or port forward reachable from untrusted networks.
+  reference:
+    - https://argo-rollouts.readthedocs.io/en/stable/dashboard/
+    - https://github.com/argoproj/argo-rollouts/blob/master/server/server.go
+    - https://github.com/argoproj/argo-rollouts/blob/master/pkg/apiclient/rollout/rollout.proto
+  metadata:
+    max-request: 2
+    vendor: argoproj
+    product: argo-rollouts
+    shodan-query: http.title:"Argo Rollouts"
+    fofa-query: title="Argo Rollouts"
+  tags: argoproj,argo-rollouts,argo,kubernetes,devops,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/namespace"
+      - "{{BaseURL}}/rollouts/api/v1/namespace"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"namespace"\s*:\s*"[^"]*"'
+
+      - type: word
+        part: header
+        words:
+          - "Grpc-Metadata-Content-Type"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: namespace
+        group: 1
+        regex:
+          - '"namespace"\s*:\s*"([^"]+)"'

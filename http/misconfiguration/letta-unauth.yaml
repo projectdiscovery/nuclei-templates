@@ -1,0 +1,51 @@
+id: letta-unauth
+
+info:
+  name: Letta Server - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A Letta (formerly MemGPT) agent server answers its REST API without authentication, which is the default unless it runs with SECURE=true / --secure and a server password. The template lists the registered tools with a read-only GET /v1/tools/ request; the built-in Letta core tools are always present.
+  impact: |
+    Remote attackers can read and change agents, their memory and conversation history, configured model providers and data sources, and create and run custom Python tools, which execute code on the server.
+  remediation: |
+    Run the server in secure mode (SECURE=true with LETTA_SERVER_PASSWORD, or letta server --secure), bind it to localhost, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://docs.letta.com/
+    - https://github.com/letta-ai/letta/tree/archive
+  classification:
+    cpe: cpe:2.3:a:letta:letta:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: letta
+    product: letta
+    shodan-query: 'http.title:"Letta"'
+  tags: misconfig,unauth,exposure,letta,memgpt,agent,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/tools/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"tool_type":\s*"letta_(?:core|memory_core|multi_agent_core|sleeptime_core|builtin)"'
+
+      - type: word
+        part: body
+        words:
+          - '"source_type":'
+          - '"json_schema":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200

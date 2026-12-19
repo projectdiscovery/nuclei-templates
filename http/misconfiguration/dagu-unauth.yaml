@@ -1,0 +1,81 @@
+id: dagu-unauth
+
+info:
+  name: Dagu - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Dagu workflow engine API is reachable without authentication. Dagu 1.x has no authentication by default, and 2.x runs without it when auth.mode is none. Anyone who can list DAGs can also create, edit and run them, and DAG steps run shell commands on the host. The template reads the API base from the UI shell and lists DAGs ({apiURL}/dags); it never starts a run.
+  impact: |
+    An unauthenticated attacker can read workflow definitions and logs, and create or run DAGs, which executes arbitrary commands on the Dagu host.
+  remediation: |
+    Enable authentication (auth.mode builtin, basic or OIDC; in 1.x set auth.basic or auth.token), upgrade to a current 2.x release, and do not expose the Dagu port to untrusted networks.
+  reference:
+    - https://github.com/dagucloud/dagu
+    - https://github.com/dagucloud/dagu/blob/main/internal/service/frontend/auth/middleware.go
+    - https://github.com/advisories/GHSA-6qr9-g2xw-cw92
+  classification:
+    cpe: cpe:2.3:a:dagu:dagu:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: dagu
+    product: dagu
+    shodan-query: http.title:"Dagu"
+    fofa-query: title="Dagu"
+  tags: dagu,workflow,scheduler,rce,unauth,misconfig,exposure
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "function getConfig()"
+          - 'apiURL: "'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: api
+        part: body
+        group: 1
+        regex:
+          - 'apiURL:\s*"(/api/v[0-9]+)"'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}{{api}}/dags"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: dag-list
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"dags\":", "\"pagination\":{", "\"totalRecords\":")'
+        condition: and
+
+      - type: dsl
+        name: dag-list-legacy
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"DAGs\":", "\"HasError\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: dags
+        group: 1
+        regex:
+          - '"fileName":"([^"]+)"'
+          - '"File":"([^"]+)"'

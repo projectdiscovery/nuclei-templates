@@ -1,0 +1,48 @@
+id: fiber-monitor-exposure
+
+info:
+  name: Go Fiber Monitor Middleware - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    The Go Fiber monitor middleware dashboard was reachable without authentication. It shows live process and host metrics of the Fiber service (CPU, memory, connections, load; the v3 contrib dashboard adds goroutines, heap, disk, request rates and latency) and serves the same data as JSON.
+  remediation: |
+    Remove the monitor handler from production builds or put an authentication middleware in front of its route.
+  reference:
+    - https://docs.gofiber.io/api/middleware/monitor/
+    - https://github.com/gofiber/fiber/tree/v2/middleware/monitor
+    - https://github.com/gofiber/contrib/tree/main/v3/monitor
+  metadata:
+    max-request: 3
+    vendor: gofiber
+    product: fiber
+    shodan-query: http.title:"Fiber Monitor"
+    fofa-query: title="Fiber Monitor"
+  tags: misconfig,debug,fiber,gofiber,go,golang,monitor,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/monitor"
+      - "{{BaseURL}}/dashboard"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: fiber-v2
+        part: body
+        words:
+          - 'id="cpuMetric"'
+          - 'id="rtimeMetric"'
+          - "json.pid.cpu"
+        condition: and
+
+      - type: word
+        name: fiber-v3-contrib
+        part: body
+        words:
+          - "Powered by github.com/gofiber/contrib/v3/monitor"
+          - 'id="pid-rss"'
+        condition: and

@@ -1,0 +1,46 @@
+id: crawl4ai-detect
+
+info:
+  name: Crawl4AI Docker API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Crawl4AI Docker API server was detected via its playground UI or OpenAPI document, with the version taken from the public /health endpoint.
+    From 0.9.x /health reports the crawl4ai package version; earlier releases report the Docker server's own hard-coded API version instead (0.2.6 in 0.5.0, 0.5.1-d1 in 0.7.x and 0.8.0), which is not the package version.
+    The API listens on port 11235 by default.
+  reference:
+    - https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/server.py
+    - https://github.com/unclecode/crawl4ai/blob/main/SECURITY.md
+  classification:
+    cpe: cpe:2.3:a:kidocode:crawl4ai:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: kidocode
+    product: crawl4ai
+    shodan-query: http.title:"Crawl4AI Playground"
+    fofa-query: title="Crawl4AI Playground"
+  tags: tech,kidocode,crawl4ai,unclecode,ai,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/playground/"
+      - "{{BaseURL}}/openapi.json"
+      - "{{BaseURL}}/health"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        name: crawl4ai
+        dsl:
+          - 'contains(body_1, "<title>Crawl4AI Playground</title>") || contains(body_2, "\"info\":{\"title\":\"Crawl4AI API\"")'
+          - 'status_code_3 > 0'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_3
+        group: 1
+        regex:
+          - '^\{"status":"ok","timestamp":[0-9.]+,"version":"([0-9][^"]*)"\}$'

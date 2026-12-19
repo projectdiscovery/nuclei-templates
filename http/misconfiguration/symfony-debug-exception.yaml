@@ -1,0 +1,54 @@
+id: symfony-debug-exception
+
+info:
+  name: Symfony Debug Mode - Verbose Exception Page
+  author: pdneo
+  severity: medium
+  description: |
+    Symfony is running with kernel debug enabled (APP_ENV=dev or APP_DEBUG=1), so an unhandled exception such as an unknown route returns the ErrorHandler debug page or a problem+json trace together with the X-Debug-Exception and X-Debug-Exception-File headers, disclosing stack traces, source code excerpts, absolute file paths, logs and the Symfony version.
+  remediation: |
+    Deploy with APP_ENV=prod and APP_DEBUG=0 (composer dump-env prod), clear the cache for the prod environment, and do not expose development front controllers.
+  reference:
+    - https://symfony.com/doc/current/configuration.html#selecting-the-active-environment
+    - https://github.com/symfony/symfony/blob/8.0/src/Symfony/Component/ErrorHandler/ErrorRenderer/HtmlErrorRenderer.php
+    - https://github.com/symfony/symfony/blob/8.0/src/Symfony/Component/ErrorHandler/Resources/views/exception_full.html.php
+  classification:
+    cpe: cpe:2.3:a:sensiolabs:symfony:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: sensiolabs
+    product: symfony
+    shodan-query: http.html:"Symfony Exception"
+    fofa-query: body="Symfony Exception" && body="exception-message"
+  tags: misconfig,debug,symfony,php,exposure,sensiolabs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: debug-headers
+        part: header
+        regex:
+          - '(?mi)^X-Debug-Exception: '
+          - '(?mi)^X-Debug-Exception-File: '
+        condition: and
+
+      - type: regex
+        name: exception-page
+        part: body
+        regex:
+          - '(?:</svg>|<span>)\s*Symfony Exception</'
+          - 'class="(?:exception-message-wrapper|exceptions-header)"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'symfony\.com/doc/([0-9]+\.[0-9]+(?:\.[0-9]+)?)/index\.html'

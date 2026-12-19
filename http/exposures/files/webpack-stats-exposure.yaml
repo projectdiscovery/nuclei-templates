@@ -1,0 +1,52 @@
+id: webpack-stats-exposure
+
+info:
+  name: Webpack Stats / webpack-bundle-tracker JSON - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A webpack build statistics file is served from the web root: webpack-stats.json written by webpack-bundle-tracker (django-webpack-loader) or the stats.json produced by `webpack --json`. They disclose absolute build paths on the build host, every module and chunk of the bundle and the webpack version.
+  remediation: |
+    Write build statistics outside the published directory, or delete them before deploying and deny them in the web server configuration.
+  reference:
+    - https://webpack.js.org/api/stats/
+    - https://github.com/django-webpack/webpack-bundle-tracker
+    - https://github.com/django-webpack/django-webpack-loader
+  metadata:
+    max-request: 5
+    vendor: webpack
+    product: webpack
+  tags: exposure,files,webpack,javascript,build
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/webpack-stats.json"
+      - "{{BaseURL}}/static/webpack-stats.json"
+      - "{{BaseURL}}/stats.json"
+      - "{{BaseURL}}/dist/stats.json"
+      - "{{BaseURL}}/build/stats.json"
+
+    stop-at-first-match: true
+    max-size: 524288
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # webpack-bundle-tracker (0.x and 1.x+ layouts)
+          - 'regex("\"status\"\\s*:\\s*\"(done|compile|compiling|error)\"", body) && regex("\"chunks\"\\s*:\\s*\\{", body) && (regex("\"publicPath\"\\s*:", body) || regex("\"assets\"\\s*:\\s*\\{", body) || regex("\"path\"\\s*:\\s*\"[^\"]*/", body))'
+          # webpack --json stats
+          - 'contains(body, "\"assetsByChunkName\"") && regex("\"(outputPath|namedChunkGroups|entrypoints|modules)\"\\s*:", body) && regex("\"version\"\\s*:\\s*\"[0-9]+\\.[0-9]+", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

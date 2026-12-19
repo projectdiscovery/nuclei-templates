@@ -1,0 +1,56 @@
+id: unleash-default-key
+
+info:
+  name: Unleash - Default API Token
+  author: pdneo
+  severity: high
+  description: |
+    Unleash accepts an API token published in its own Docker Compose files. The backend token default:development.unleash-insecure-api-token from the official docker-compose.yml reads every feature flag definition, strategy and constraint in the default project. The admin token *:*.unleash-insecure-admin-api-token, used in Unleash's Terraform provider compose and copied into many guides, grants full Admin API access.
+  reference:
+    - https://github.com/Unleash/unleash/blob/main/docker-compose.yml
+    - https://github.com/Unleash/unleash/blob/main/README.md
+    - https://github.com/Unleash/terraform-provider-unleash/blob/main/docker-compose.yml
+    - https://docs.getunleash.io/reference/api-tokens-and-client-keys
+  classification:
+    cpe: cpe:2.3:a:getunleash:unleash:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: getunleash
+    product: unleash
+    shodan-query: http.favicon.hash:-608690655
+    fofa-query: icon_hash="-608690655"
+  tags: unleash,default-login,token
+
+http:
+  - raw:
+      - |
+        GET /api/client/features HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: default:development.unleash-insecure-api-token
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        name: backend-token
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\s*\\{\\s*\"version\"\\s*:\\s*[0-9]+\\s*,\\s*\"features\"\\s*:\\s*\\[", body)'
+        condition: and
+
+  - raw:
+      - |
+        GET /api/admin/user HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: *:*.unleash-insecure-admin-api-token
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        name: admin-token
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"type\"\\s*:\\s*\"admin\"", body)'
+          - 'regex("\"permission\"\\s*:\\s*\"ADMIN\"", body)'
+        condition: and

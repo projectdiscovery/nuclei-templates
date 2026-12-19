@@ -1,0 +1,52 @@
+id: directus-self-registration
+
+info:
+  name: Directus - Public Registration Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Directus has public user registration turned on, so anyone can create an account through POST /users/register and receive the project's public registration role. The setting is read from the unauthenticated /server/info response; the extracted value shows whether email verification is still required.
+  impact: |
+    An anonymous visitor can register a Directus user and use the data model, items and files that the public registration role is allowed to read or change.
+  remediation: |
+    Turn off "User Registration" in Settings > Project Settings (public_registration = false). If registration is needed, keep "Verify Email" on, set an email filter for the allowed domains and give the registration role the smallest set of permissions.
+  reference:
+    - https://directus.com/docs/guides/auth/creating-users
+    - https://directus.com/docs/api/users
+    - https://github.com/directus/directus/blob/main/api/src/services/server.ts
+  classification:
+    cpe: cpe:2.3:a:monospace:directus:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 1
+    vendor: monospace
+    product: directus
+    shodan-query: 'X-Powered-By: Directus'
+    fofa-query: 'header="X-Powered-By: Directus"'
+  tags: misconfig,registration,directus,monospace,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server/info"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"public_registration":true'
+
+      - type: word
+        part: body
+        words:
+          - '"project_name":'
+          - '"public_registration_verify_email":'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: verify_email
+        group: 1
+        regex:
+          - '"public_registration_verify_email":(true|false)'

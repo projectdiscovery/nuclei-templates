@@ -1,0 +1,56 @@
+id: yii-log-file
+
+info:
+  name: Yii Framework Log File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Yii framework application log (Yii 2 runtime/logs/app.log for the basic and advanced templates, or Yii 1.1 protected/runtime/application.log) is served because the project root is the web root. Yii 2 file logs append $_GET, $_POST, $_COOKIE, $_SESSION and $_SERVER dumps to every error by default.
+  remediation: |
+    Point the web server document root at the web/ (Yii 2) or the public entry-script directory so runtime/ and protected/ are never served, or deny requests to them, and rotate any secrets found in the logs.
+  reference:
+    - https://www.yiiframework.com/doc/guide/2.0/en/runtime-logging
+    - https://github.com/yiisoft/yii2/blob/master/framework/log/Target.php
+    - https://github.com/yiisoft/yii/blob/master/framework/logging/CLogRoute.php
+  classification:
+    cpe: cpe:2.3:a:yiiframework:yii:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: yiiframework
+    product: yii
+  tags: yii,logs,exposure,misconfig,php,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/runtime/logs/app.log"
+      - "{{BaseURL}}/frontend/runtime/logs/app.log"
+      - "{{BaseURL}}/backend/runtime/logs/app.log"
+      - "{{BaseURL}}/protected/runtime/application.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? \[[^\]\r\n]*\]\[[^\]\r\n]*\]\[[^\]\r\n]*\]\[(?:error|warning|info|trace|profile(?: begin| end)?)\]\[[^\]\r\n]+\] '
+          - '(?m)^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \[(?:error|warning|info|trace|profile)\] \[[^\]\r\n]+\] '
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206

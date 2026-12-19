@@ -1,0 +1,77 @@
+id: slurm-restd-unauth
+
+info:
+  name: Slurm REST API (slurmrestd) - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Slurm REST API daemon (slurmrestd) answers requests without a token. slurmrestd rejects unauthenticated TCP requests with "401 Authentication failure" when rest_auth/jwt is used, so an open API means it is published through a proxy or socket bridge that authenticates on the caller's behalf (rest_auth/local behind socat/nginx, or a proxy injecting X-SLURM-USER-TOKEN). The template reads the generated OpenAPI document (first 64 KB) to learn the data_parser version, then calls the read-only ping endpoint and extracts the Slurm release.
+  impact: |
+    Anyone who can reach the endpoint can submit batch jobs (POST /slurm/<version>/job/submit) that run shell scripts on the cluster's compute nodes as the mapped user, cancel or modify jobs, and read node, partition, job and account information.
+  remediation: |
+    Keep slurmrestd on a local UNIX socket or require JWT authentication (rest_auth/jwt) end to end; never put it behind a proxy or socket bridge that supplies credentials for unauthenticated callers, and restrict the listener to trusted networks.
+  reference:
+    - https://slurm.schedmd.com/rest.html
+    - https://slurm.schedmd.com/rest_api.html
+    - https://slurm.schedmd.com/slurmrestd.html
+    - https://github.com/google/tsunami-security-scanner-plugins/blob/master/templated/templateddetector/plugins/exposedui/Slurm_ExposedUI.textproto
+  classification:
+    cpe: cpe:2.3:a:schedmd:slurm:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: schedmd
+    product: slurm
+  tags: misconfig,unauth,exposure,schedmd,slurm,slurmrestd,hpc,rce
+
+http:
+  - raw:
+      - |
+        GET /openapi/v3 HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+      - |
+        GET /slurm/{{plugin}}/ping HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    max-size: 65536
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"pings"'
+          - '"meta"'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"(?:pinged|ping)"\s*:\s*"[A-Z]+"'
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)"slurm"\s*:\s*\{\s*"version"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: plugin
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"\\?/slurm\\?/(v0\.0\.[0-9]{2})\\?/[a-z]'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"release"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"'

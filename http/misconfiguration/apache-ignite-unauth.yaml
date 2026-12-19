@@ -1,0 +1,56 @@
+id: apache-ignite-unauth
+
+info:
+  name: Apache Ignite REST API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache Ignite HTTP REST API answered a cluster topology request without authentication. The ignite-rest-http module performs no authentication unless cluster authentication or a security plugin is enabled, so an anonymous user can list nodes and their addresses and use the same API to read and write cache entries and run SQL queries.
+  impact: |
+    An attacker can enumerate the cluster's internal addresses and read, modify or delete cached data and run SQL against the grid.
+  remediation: |
+    Enable authentication (IgniteConfiguration authenticationEnabled with native persistence, or a GridGain/third-party security plugin), remove the ignite-rest-http module where the REST API is not needed, and restrict network access to the REST port.
+  reference:
+    - https://ignite.apache.org/docs/latest/restapi
+    - https://ignite.apache.org/docs/latest/security/authentication
+    - https://github.com/apache/ignite/blob/master/modules/rest-http/src/main/java/org/apache/ignite/internal/processors/rest/protocols/http/jetty/GridJettyRestHandler.java
+  classification:
+    cpe: cpe:2.3:a:apache:ignite:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: ignite
+    shodan-query: "\"successStatus\" \"sessionToken\""
+    fofa-query: body="successStatus" && body="sessionToken"
+  tags: misconfig,unauth,exposure,apache,ignite,gridgain
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/ignite?cmd=top"
+
+    matchers-condition: and
+    matchers:
+      # successStatus 0 = SUCCESS; 2 = AUTH_FAILED when authentication is enabled
+      - type: regex
+        part: body
+        regex:
+          - '"successStatus"\s*:\s*0\b'
+
+      - type: regex
+        part: body
+        regex:
+          - '"nodeId"\s*:\s*"[0-9a-f-]{36}"'
+
+      - type: word
+        part: body
+        words:
+          - '"tcpAddresses"'
+
+    extractors:
+      - type: regex
+        name: addresses
+        part: body
+        group: 1
+        regex:
+          - '"tcpAddresses"\s*:\s*\[([^\]]*)\]'

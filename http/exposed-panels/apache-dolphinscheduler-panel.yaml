@@ -1,0 +1,65 @@
+id: apache-dolphinscheduler-panel
+
+info:
+  name: Apache DolphinScheduler Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache DolphinScheduler was detected through its OpenAPI document (3.2+, version extracted) or the title of its web UI (1.x-3.x).
+    The API server and bundled UI listen on 12345 under /dolphinscheduler by default.
+  reference:
+    - https://dolphinscheduler.apache.org/
+    - https://github.com/apache/dolphinscheduler/blob/dev/dolphinscheduler-api/src/main/java/org/apache/dolphinscheduler/api/configuration/SwaggerConfiguration.java
+    - https://github.com/apache/dolphinscheduler/blob/dev/dolphinscheduler-ui/index.html
+    - https://github.com/apache/dolphinscheduler/blob/2.0.9/dolphinscheduler-ui/src/view/home/index.html
+  classification:
+    cpe: cpe:2.3:a:apache:dolphinscheduler:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: apache
+    product: dolphinscheduler
+    shodan-query:
+      - http.title:"Dolphin Scheduler Admin"
+      - http.title:"DolphinScheduler"
+    fofa-query:
+      - title="Dolphin Scheduler Admin"
+      - title="dolphinscheduler"
+  tags: panel,apache,dolphinscheduler,scheduler,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dolphinscheduler/v3/api-docs"
+      - "{{BaseURL}}/dolphinscheduler/ui/"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-docs
+        part: body
+        words:
+          - '"title":"Apache DolphinScheduler Api Docs"'
+
+      - type: word
+        name: ui-3x
+        part: body
+        words:
+          - '<title>Dolphin Scheduler Admin</title>'
+
+      - type: dsl
+        name: ui-legacy
+        dsl:
+          - 'contains(body, "<title>DolphinScheduler</title>")'
+          - 'contains_any(body, "class=\"global-loading\"", "id=\"contextmenu\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"title":"Apache DolphinScheduler Api Docs"[^}]*?"version":"([0-9][^"]*)"'

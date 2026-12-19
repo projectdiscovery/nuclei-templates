@@ -1,0 +1,63 @@
+id: nodejs-orm-config-exposure
+
+info:
+  name: Node.js ORM Database Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Node.js ORM or datasource configuration file is served from the web root, typically because the app mounts its project root with express.static: TypeORM ormconfig.json / ormconfig.yml, Knex knexfile.js / knexfile.ts, LoopBack 3 server/datasources.json, or Sequelize config/config.json / config/database.json. These files hold the database engine, host, user and usually the password.
+  remediation: |
+    Serve only a dedicated public directory (express.static('public')), never the project root, and deny these file names at any front web server. Rotate the database credentials found in the file and load them from environment variables.
+  reference:
+    - https://expressjs.com/en/starter/static-files.html
+    - https://github.com/typeorm/typeorm/blob/0.2.45/docs/using-ormconfig.md
+    - https://knexjs.org/guide/#configuration-options
+    - https://loopback.io/doc/en/lb3/datasources.json.html
+    - https://sequelize.org/docs/v6/other-topics/migrations/
+  metadata:
+    max-request: 7
+    vendor: nodejs
+    product: node.js
+  tags: exposure,config,nodejs,express,typeorm,knex,loopback,sequelize,database,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/ormconfig.json"
+      - "{{BaseURL}}/ormconfig.yml"
+      - "{{BaseURL}}/knexfile.js"
+      - "{{BaseURL}}/knexfile.ts"
+      - "{{BaseURL}}/server/datasources.json"
+      - "{{BaseURL}}/config/config.json"
+      - "{{BaseURL}}/config/database.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # TypeORM ormconfig.json: a database "type" plus entities / migrations / subscribers
+          - '(?s)"type"\s*:\s*"(?:postgres|mysql|mariadb|mssql|sqlite|better-sqlite3|mongodb|oracle|cockroachdb|sap|aurora-mysql|aurora-postgres|spanner)".*?"(?:entities|migrations|subscribers)"\s*:|"(?:entities|migrations|subscribers)"\s*:.*?"type"\s*:\s*"(?:postgres|mysql|mariadb|mssql|sqlite|better-sqlite3|mongodb|oracle|cockroachdb|sap|aurora-mysql|aurora-postgres|spanner)"'
+          # TypeORM ormconfig.yml: type: <engine> plus entities / connection keys
+          - '(?ms)^[ \t]*type:[ \t]*["'']?(?:postgres|mysql|mariadb|mssql|sqlite|better-sqlite3|mongodb|oracle|cockroachdb)["'']?[ \t]*\r?$.*?^[ \t]*(?:entities|migrations|subscribers|username|password|database):|^[ \t]*(?:entities|migrations|subscribers|username|password|database):.*?^[ \t]*type:[ \t]*["'']?(?:postgres|mysql|mariadb|mssql|sqlite|better-sqlite3|mongodb|oracle|cockroachdb)["'']?[ \t]*\r?$'
+          # Knex knexfile: an exported config with client: <driver> and connection
+          - '(?s)(?:module\.exports|export\s+default|Knex\.Config).*?\bclient\s*:\s*[''"](?:pg|postgres|postgresql|mysql|mysql2|sqlite3|better-sqlite3|oracledb|mssql|tedious|cockroachdb|redshift|pgnative)[''"].*?\bconnection\s*:'
+          # LoopBack 3 datasources.json: a datasource object with a database or mail connector
+          - '"[A-Za-z0-9_-]+"\s*:\s*\{[^{}]*"connector"\s*:\s*"(?:loopback-connector-)?(?:mysql|postgresql|mongodb|mssql|oracle|db2|redis|kv-redis|cassandra|cloudant|couchdb2|mail)"'
+          # Sequelize config/config.json or config/database.json: an environment object with a dialect
+          - '"(?:development|production|test|staging)"\s*:\s*\{[^{}]*"dialect"\s*:\s*"(?:mysql|mariadb|postgres|sqlite|mssql|db2|snowflake|oracle)"'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

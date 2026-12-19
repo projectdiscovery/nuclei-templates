@@ -1,0 +1,59 @@
+id: apache-openmeetings-panel
+
+info:
+  name: Apache OpenMeetings Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache OpenMeetings web conferencing sign-in page was detected. The version is read from the unauthenticated /services/info/version endpoint.
+    The Docker image and the default Tomcat setup listen on 5443 (HTTPS) and 5080 (HTTP).
+  reference:
+    - https://openmeetings.apache.org/
+    - https://github.com/apache/openmeetings/blob/master/openmeetings-webservice/src/main/java/org/apache/openmeetings/webservice/InfoWebService.java
+    - https://github.com/apache/openmeetings/blob/master/openmeetings-web/src/main/java/org/apache/openmeetings/web/pages/auth/SignInPage.java
+  classification:
+    cpe: cpe:2.3:a:apache:openmeetings:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: apache
+    product: openmeetings
+    shodan-query: http.html:"org-apache-openmeetings"
+    fofa-query: body="org.apache.openmeetings.web.pages.auth.SignInPage"
+  tags: panel,apache,openmeetings,conferencing,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openmeetings/signin"
+      - "{{BaseURL}}/openmeetings/services/info/version"
+      - "{{BaseURL}}/signin"
+      - "{{BaseURL}}/services/info/version"
+
+    # matchers are re-evaluated after every response: wait for the 4th one, so a host reports once
+    req-condition: true
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "org.apache.openmeetings.web.pages.auth.SignInPage") || contains(body_1, "org-apache-openmeetings-web-pages-auth-SignInPage")'
+          - 'contains(body_3, "org.apache.openmeetings.web.pages.auth.SignInPage") || contains(body_3, "org-apache-openmeetings-web-pages-auth-SignInPage")'
+        condition: or
+
+      - type: dsl
+        dsl:
+          - 'status_code_4 > 0'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - '"info":\s*\{\s*"version":\s*"([0-9][^"]*)",\s*"revision"'
+
+      - type: regex
+        name: version
+        part: body_4
+        group: 1
+        regex:
+          - '"info":\s*\{\s*"version":\s*"([0-9][^"]*)",\s*"revision"'

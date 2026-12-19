@@ -1,0 +1,56 @@
+id: bloomreach-xm-detect
+
+info:
+  name: Bloomreach Experience Manager (Hippo CMS) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Bloomreach Experience Manager (brXM, formerly Hippo CMS) was detected via its CMS login page or the CMS/delivery ping endpoints.
+  reference:
+    - https://docs.content.bloomreach.com/deploy/administration/general/servlets-in-use
+    - https://docs.content.bloomreach.com/deploy/administration/pingfilter
+    - https://github.com/bloomreach/brxm
+  classification:
+    cpe: cpe:2.3:a:bloomreach:experience_manager:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: bloomreach
+    product: experience_manager
+    shodan-query: http.html:"/binaries/content/gallery/"
+    fofa-query: body="/binaries/content/gallery/"
+  tags: tech,bloomreach,experience_manager,brxm,hippo,cms,java,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cms/"
+      - "{{BaseURL}}/cms/ping/"
+      - "{{BaseURL}}/site/ping/"
+      - "{{BaseURL}}/ping/"
+
+    stop-at-first-match: true
+    redirects: true
+    max-redirects: 3
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: cms-login
+        part: body
+        regex:
+          - '(?i)<title>\s*(?:Bloomreach Experience|Hippo CMS)[^<]*</title>'
+          - 'wicket/resource/org\.hippoecm\.frontend\.plugins\.login\.'
+
+      - type: regex
+        name: ping
+        part: body
+        regex:
+          - '^OK - (?:Repository online(?:, accessible and writable| and accessible)\.|HST Application is ready to serve requests)'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '(?i)<title>\s*Bloomreach Experience\s+([0-9]+(?:\.[0-9]+)*)\s*</title>'

@@ -1,0 +1,48 @@
+id: varnish-detect
+
+info:
+  name: Varnish Cache - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Varnish Cache HTTP accelerator was detected through its Via or X-Varnish response headers or its built-in Guru Meditation error page.
+    Fastly edge responses (Varnish-derived, X-Served-By cache-* headers) are excluded unless the Via header carries a Varnish version.
+  reference:
+    - https://varnish-cache.org/
+    - https://github.com/varnishcache/varnish-cache/blob/master/bin/varnishd/cache/cache_http.c
+    - https://github.com/varnishcache/varnish-cache/blob/master/bin/varnishd/builtin.vcl
+  classification:
+    cpe: cpe:2.3:a:varnish-software:varnish_cache:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: varnish-software
+    product: varnish_cache
+    shodan-query: '"X-Varnish"'
+    fofa-query: header="X-Varnish"
+  tags: tech,varnish-software,varnish,cache,proxy,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: via-version
+        part: header
+        regex:
+          - '(?mi)^Via: [^\r\n]*\(Varnish/[0-9]+(?:\.[0-9]+)*\)'
+
+      - type: dsl
+        name: varnish
+        dsl:
+          - '(regex("(?mi)^X-Varnish: [0-9]+(?: [0-9]+)?\\s*$", header) || (contains(body, "<h3>Guru Meditation:</h3>") && regex("(?i)<p>Varnish cache server</p>", body))) && !regex("(?mi)^(?:X-Served-By: cache-|Fastly-|X-Fastly-)", header)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)\(Varnish/([0-9]+(?:\.[0-9]+)*)\)'

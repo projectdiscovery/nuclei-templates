@@ -1,0 +1,42 @@
+id: rudderstack-detect
+
+info:
+  name: RudderStack Data Plane - Detect
+  author: pdneo
+  severity: info
+  description: |
+    RudderStack data plane (rudder-server) event gateway was detected through its health endpoint.
+    The gateway listens on port 8080 by default.
+  reference:
+    - https://github.com/rudderlabs/rudder-server
+    - https://github.com/rudderlabs/rudder-server/blob/master/app/app.go
+    - https://www.rudderstack.com/docs/get-started/rudderstack-open-source/data-plane-setup/
+  classification:
+    cpe: cpe:2.3:a:rudderstack:rudder-server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: rudderstack
+    product: rudder-server
+    shodan-query: '"acceptingEvents"'
+    fofa-query: body="acceptingEvents"
+  tags: tech,rudderstack,rudder-server,cdp,analytics,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+      - "{{BaseURL}}/version"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"acceptingEvents\":\\s*\"(TRUE|FALSE)\"", body_1) && regex("\"backendConfigMode\":\\s*\"", body_1) && regex("\"routingEvents\":\\s*\"", body_1) && status_code_2 > 0'  # evaluated once both responses are in, so it reports once
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '"Version":\s*"v?([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

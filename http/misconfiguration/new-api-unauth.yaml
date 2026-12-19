@@ -1,0 +1,50 @@
+id: new-api-unauth
+
+info:
+  name: New API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The New API LLM gateway has not completed its first-run setup and has no root user yet. GET /api/setup is public and reports "status":false and "root_init":false, which means any anonymous visitor can open the setup wizard and create the root administrator account, then manage the upstream LLM provider channels and their API keys, tokens, quotas and users.
+  remediation: |
+    Complete the New API setup wizard immediately with a strong root password, or keep the instance off the internet until it is initialised. Review users and channels for unknown accounts if the instance was exposed while uninitialised.
+  reference:
+    - https://github.com/QuantumNous/new-api
+    - https://github.com/QuantumNous/new-api/blob/main/controller/setup.go
+  classification:
+    cpe: cpe:2.3:a:newapi:new_api:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: newapi
+    product: new_api
+    shodan-query: http.title:"New API"
+    fofa-query: title="New API"
+  tags: misconfig,unauth,newapi,new_api,new-api,llm,ai-gateway,setup
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/setup"
+
+    headers:
+      Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"status"\s*:\s*false'
+          - '"root_init"\s*:\s*false'
+          - '"database_type"\s*:\s*"[a-z]+"'
+          - '"success"\s*:\s*true'
+        condition: and
+
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^x-(?:new-api-version|oneapi-request-id):'
+
+      - type: status
+        status:
+          - 200

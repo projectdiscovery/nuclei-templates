@@ -1,0 +1,60 @@
+id: manageengine-oputils-panel
+
+info:
+  name: ManageEngine OpUtils Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ManageEngine OpUtils (IP address and switch port management) login panel was detected.
+    The web console listens on 8060 by default (7080 on older releases).
+  reference:
+    - https://www.manageengine.com/products/oputils/
+    - https://www.exploit-db.com/exploits/39449
+    - https://www.manageengine.com/itom/advisory/cve-2022-36923.html
+  classification:
+    cpe: cpe:2.3:a:zohocorp:manageengine_oputils:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: zohocorp
+    product: manageengine_oputils
+    shodan-query: http.html:">OpUtils<"
+    fofa-query: body=">OpUtils<"
+  tags: panel,zohocorp,manageengine,oputils,ipam,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/apiclient/ember/Login.jsp"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: login-page
+        part: body
+        words:
+          - "OpUtils"
+          - "'info'>IP Address Management Software"
+        condition: and
+
+      - type: dsl
+        name: root-page
+        dsl:
+          - 'contains(body, ">OpUtils<") && contains(body, "ManageEngine")'
+
+      - type: regex
+        name: session-cookie
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie:\s*OPUTILSJSESSIONID(?:SSO)?='
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'OpUtils<span>\s*v\s*([0-9.]+)\s*<'
+          - '/cachestart/([0-9]+)/cacheend/'

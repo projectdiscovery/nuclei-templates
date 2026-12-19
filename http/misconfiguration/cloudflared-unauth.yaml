@@ -1,0 +1,59 @@
+id: cloudflared-unauth
+
+info:
+  name: Cloudflare Tunnel (cloudflared) Ingress Configuration - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Cloudflare Tunnel connector (cloudflared) metrics server is reachable and its /config endpoint returns the tunnel's ingress rules: every public hostname routed through the tunnel and the internal origin service behind it.
+    The metrics server has no authentication. Container builds bind it to 0.0.0.0 on ports 20241-20245 by default.
+  impact: |
+    The ingress rules map the company's tunnelled hostnames to internal service addresses (HTTP origins, SSH, RDP, TCP services), which reveals internal topology and applications that sit behind Cloudflare Access. The same server also exposes /diag/system (host name, OS, disks) and /diag/tunnel (tunnel and connector ids).
+  remediation: |
+    Bind the metrics server to localhost (--metrics 127.0.0.1:20241) or to an interface that only the monitoring system can reach, and do not publish the metrics port from the container or pod.
+  reference:
+    - https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/monitor-tunnels/metrics/
+    - https://github.com/cloudflare/cloudflared/blob/master/metrics/metrics.go
+    - https://github.com/cloudflare/cloudflared/blob/master/diagnostic/consts.go
+  metadata:
+    max-request: 1
+    vendor: cloudflare
+    product: cloudflared
+    shodan-query: '"cloudflared_tunnel"'
+  tags: misconfig,unauth,exposure,cloudflare,cloudflared,tunnel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"version":-?[0-9]+,"config":\{"ingress":\['
+
+      - type: regex
+        part: body
+        regex:
+          - '\{"hostname":"[^"]+","path":(?:null|"[^"]*"),"service":"[^"]+"'
+
+      - type: word
+        part: body
+        words:
+          - '"originRequest":{'
+          - '"warp-routing":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: hostname
+        part: body
+        group: 1
+        regex:
+          - '\{"hostname":"([^"]+)","path":'

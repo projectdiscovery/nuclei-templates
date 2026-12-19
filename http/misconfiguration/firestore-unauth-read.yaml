@@ -1,0 +1,177 @@
+id: firestore-unauth-read
+
+info:
+  name: Cloud Firestore - Unauthenticated Collection Read
+  author: pdneo
+  severity: high
+  description: |
+    The Firebase project named in the site's config (projectId and apiKey in the page, its JavaScript bundle or the Firebase Hosting /__/firebase/init.json) lets an unauthenticated client list a Cloud Firestore collection, so its Security Rules allow reads without a signed-in user.
+    Collections come from .collection("name") or collection(db, "name") calls in the code (names that look like user, order, payment or message data), with users, orders and messages as fallbacks. The proof requests one document with mask.fieldPaths=__name__, so only the document name comes back and no field values; no API key is sent.
+  remediation: |
+    Rewrite the Firestore Security Rules so reads require request.auth and match the document owner (for example allow read: if request.auth != null && request.auth.uid == userId), remove any allow read: if true or test-mode time-based rules, deploy them with firebase deploy --only firestore:rules, and review what was readable.
+  reference:
+    - https://firebase.google.com/docs/firestore/use-rest-api
+    - https://firebase.google.com/docs/firestore/reference/rest/v1/projects.databases.documents/list
+    - https://firebase.google.com/docs/firestore/security/get-started
+    - https://firebase.google.com/docs/hosting/reserved-urls
+  metadata:
+    max-request: 5
+    vendor: google
+    product: firebase
+    shodan-query: http.html:"firebaseapp.com"
+    fofa-query: body="firebaseapp.com"
+  tags: misconfig,unauth,exposure,firebase,firestore,google,baas
+
+flow: |
+  http("page");
+  let budget = 4;
+  if (!(template["fb_project"] && template["fb_apikey"]) && template["fb_bundle"]) {
+    set("bundle_path", iterate(template["fb_bundle"]).sort()[0]);
+    budget--;
+    http("bundle");
+  }
+  if (!(template["fb_project"] && template["fb_apikey"])) {
+    budget--;
+    http("init");
+  }
+  if (template["fb_project"] && template["fb_apikey"]) {
+    set("project", iterate(template["fb_project"]).sort()[0]);
+    let sensitive = /user|profile|customer|account|member|order|payment|invoice|billing|subscri|transaction|message|chat|lead|contact|booking|appointment|employee|client|address|wallet|token|secret|credential|waitlist|signup|submission/i;
+    let colls = [];
+    for (let c of iterate(template["fb_coll"]).filter(x => sensitive.test(x)).sort().concat(["users", "orders", "messages"])) {
+      if (colls.indexOf(c) === -1) {
+        colls.push(c);
+      }
+    }
+    for (let c of colls.slice(0, budget)) {
+      set("coll", c);
+      if (http("list")) {
+        break;
+      }
+    }
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: fb_project
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'projectId["'']?\s*:\s*["'']([a-z][a-z0-9-]{4,28}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+      - type: regex
+        name: fb_coll
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.collection\(\s*["''`]([A-Za-z0-9_-]{1,100})["''`]\s*\)'
+          - '\bcollection\(\s*[A-Za-z_$][A-Za-z0-9_$.]*(?:\(\))?\s*,\s*["''`]([A-Za-z0-9_-]{1,100})["''`]'
+
+      - type: regex
+        name: fb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: fb_project
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'projectId["'']?\s*:\s*["'']([a-z][a-z0-9-]{4,28}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+      - type: regex
+        name: fb_coll
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.collection\(\s*["''`]([A-Za-z0-9_-]{1,100})["''`]\s*\)'
+          - '\bcollection\(\s*[A-Za-z_$][A-Za-z0-9_$.]*(?:\(\))?\s*,\s*["''`]([A-Za-z0-9_-]{1,100})["''`]'
+
+  - id: init
+    disable-path-automerge: true
+    raw:
+      - |
+        GET /__/firebase/init.json HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    extractors:
+      - type: regex
+        name: fb_project
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'projectId["'']?\s*:\s*["'']([a-z][a-z0-9-]{4,28}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+  - id: list
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://firestore.googleapis.com:443
+        GET /v1/projects/{{project}}/databases/(default)/documents/{{coll}}?pageSize=1&mask.fieldPaths=__name__ HTTP/1.1
+        Host: firestore.googleapis.com
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"documents"\s*:\s*\[\s*\{\s*"name"\s*:\s*"projects/[a-z0-9-]+/databases/\(default\)/documents/'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: collection
+        dsl:
+          - 'concat("projects/", project, "/databases/(default)/documents/", coll)'

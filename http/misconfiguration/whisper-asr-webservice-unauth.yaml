@@ -1,0 +1,58 @@
+id: whisper-asr-webservice-unauth
+
+info:
+  name: Whisper ASR Webservice - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Whisper ASR Webservice accepts requests without an API key. Version 2.x answers /v1/models without API_KEY set, and versions before 1.11.0 have no authentication option at all (their OpenAPI document declares no security scheme).
+  impact: |
+    Anyone can submit audio for transcription, translation and language detection, using the server's CPU or GPU and its loaded model for free, and can exhaust it with large uploads.
+  remediation: |
+    Upgrade to 1.11.0 or later and set the API_KEY environment variable, or put the service behind an authenticating reverse proxy and do not expose port 9000.
+  reference:
+    - https://github.com/ahmetoner/whisper-asr-webservice
+    - https://github.com/ahmetoner/whisper-asr-webservice/blob/main/CHANGELOG.md
+    - https://github.com/ahmetoner/whisper-asr-webservice/blob/main/app/openai_api.py
+  metadata:
+    max-request: 2
+    vendor: ahmetoner
+    product: whisper-asr-webservice
+    shodan-query: http.title:"Whisper Asr Webservice - Swagger UI"
+    fofa-query: title="Whisper Asr Webservice - Swagger UI"
+  tags: misconfig,unauth,ahmetoner,whisper-asr-webservice,whisper,asr,ai,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models"
+      - "{{BaseURL}}/openapi.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: models-open
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "\"object\":\"list\"")'
+          - 'contains(body, "\"owned_by\":\"whisper-asr-webservice\"")'
+        condition: and
+
+      - type: dsl
+        name: no-auth-version
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "\"title\":\"Whisper Asr Webservice\"")'
+          - 'contains(body, "\"/asr\"")'
+          - '!contains(body, "\"securitySchemes\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: model
+        group: 1
+        regex:
+          - '"id":"([^"]+)","object":"model"'

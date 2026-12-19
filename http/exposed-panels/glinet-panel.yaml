@@ -1,0 +1,77 @@
+id: glinet-panel
+
+info:
+  name: GL.iNet Router Admin Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    GL.iNet router admin panel was detected through the unauthenticated ui.check_initialized JSON-RPC call of firmware 4.x, the "GL.iNet Admin Panel" login page of firmware 3.x/4.x, or the firmware's host-allowlist rejection page.
+  reference:
+    - https://dl.gl-inet.com/
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/exploits/linux/http/glinet_unauth_rce_cve_2023_50445.rb
+  classification:
+    cpe: cpe:2.3:o:gl-inet:gl-ar300m_firmware:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: gl-inet
+    product: gl-ar300m_firmware
+    shodan-query: http.title:"GL.iNet Admin Panel"
+    fofa-query: title="GL.iNet Admin Panel"
+  tags: panel,gl-inet,glinet,router,openwrt,iot,login,detect,discovery
+
+http:
+  - raw:
+      - |
+        POST /rpc HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/plain, */*
+
+        {"jsonrpc":"2.0","id":1,"method":"call","params":["","ui","check_initialized",{}]}
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: rpc-check-initialized
+        part: body
+        words:
+          - '"result":'
+          - '"firmware_version":"'
+          - '"model":"'
+        condition: and
+
+      - type: regex
+        name: admin-panel
+        part: body
+        regex:
+          # title plus the 4.x gl-ui bundle notice or the 3.x Vue loader script
+          - '(?s)<title>GL\.iNet Admin Panel</title>.*(?:gl-ui doesn.t work properly without JavaScript|src="/?src/lib/eval2\.js)'
+
+      - type: word
+        name: host-denied
+        part: body
+        words:
+          - "<title>This Domain Is Not Authorized to Access Admin Page</title>"
+          - "oui-httpd.main.allowed_host"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"firmware_version":"([0-9][0-9A-Za-z._-]*)"'
+
+      - type: regex
+        name: model
+        part: body
+        group: 1
+        regex:
+          - '"model":"([a-z0-9-]+)"'

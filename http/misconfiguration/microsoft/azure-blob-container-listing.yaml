@@ -1,0 +1,110 @@
+id: azure-blob-container-listing
+
+info:
+  name: Azure Blob Storage - Anonymous Container Listing
+  author: pdneo
+  severity: medium
+  description: |
+    An Azure Blob Storage container on the scanned host (an <account>.blob.core.windows.net endpoint, or a custom domain or CDN in front of one) answers anonymous List Blobs requests, so anyone can enumerate every blob in it. Its anonymous access level is "Container".
+    The template sends List Blobs (restype=container&comp=list&maxresults=1) for the input URL. If the host answers as Azure Blob Storage but that container is not listable, it tries the $root and $web containers and a few common container names. At most one blob name is returned.
+  impact: |
+    Every file in the container can be enumerated and downloaded, including backups, exports and uploads stored next to public assets.
+  remediation: |
+    Set the container's anonymous access level to Private (or Blob if only direct file links must work), or set AllowBlobPublicAccess to false on the storage account so that no container can be read anonymously. Review the listed blobs for sensitive files.
+  reference:
+    - https://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs
+    - https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-configure
+    - https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent
+    - https://www.netspi.com/blog/technical-blog/cloud-pentesting/anonymously-enumerating-azure-file-resources/
+  metadata:
+    max-request: 12
+    vendor: microsoft
+    product: azure_blob_storage
+    shodan-query: '"Server: Windows-Azure-Blob"'
+    fofa-query: server="Windows-Azure-Blob/1.0"
+  tags: misconfig,exposure,unauth,azure,microsoft,azure-blob,storage,bucket,cloud
+
+flow: |
+  if (!http("input") && template["azure_blob"]) {
+    http("containers");
+  }
+
+http:
+  - id: input
+    method: GET
+    path:
+      - "{{BaseURL}}?restype=container&comp=list&maxresults=1"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="[^"]+"'
+
+      - type: regex
+        part: body
+        regex:
+          - '<Blobs\s*/?>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: container
+        part: body
+        group: 1
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="([^"]+)"'
+
+      - type: regex
+        name: azure_blob
+        part: header
+        group: 1
+        internal: true
+        regex:
+          - '(?im)^server:\s*(Windows-Azure-Blob)/'
+          - '(?im)^x-ms-error-code:\s*(ResourceNotFound|ContainerNotFound|PublicAccessNotPermitted|NoAuthenticationInformation|AuthenticationFailed|AuthorizationFailure|InvalidQueryParameterValue|InvalidUri)\s*$'
+
+  - id: containers
+    method: GET
+    path:
+      - "{{RootURL}}/$root?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/$web?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/public?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/assets?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/static?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/images?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/media?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/uploads?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/files?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/backup?restype=container&comp=list&maxresults=1"
+      - "{{RootURL}}/data?restype=container&comp=list&maxresults=1"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="[^"]+"'
+
+      - type: regex
+        part: body
+        regex:
+          - '<Blobs\s*/?>'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: container
+        part: body
+        group: 1
+        regex:
+          - '<EnumerationResults\s[^>]*ContainerName="([^"]+)"'

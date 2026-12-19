@@ -1,0 +1,51 @@
+id: zookeeper-adminserver-unauth
+
+info:
+  name: Apache ZooKeeper AdminServer - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Apache ZooKeeper AdminServer answered the "environment" command without authentication. The AdminServer is enabled by default since 3.5.0, listens on all interfaces on TCP 8080 over plain HTTP with client authentication disabled, and serves the four-letter-word commands (configuration, connections, dump, environment) as JSON.
+  impact: |
+    Unauthenticated users can read the server environment (host name, Java and OS details, class path, user and directories), configuration, connected client addresses, sessions and ephemeral nodes, which maps the Kafka/Hadoop cluster behind ZooKeeper.
+  remediation: |
+    Disable the AdminServer (zookeeper.admin.enableServer=false), bind it to localhost (admin.serverAddress=127.0.0.1), or require HTTPS with client certificates (admin.forceHttps=true, admin.needClientAuth=true), and firewall port 8080.
+  reference:
+    - https://zookeeper.apache.org/doc/current/zookeeperAdmin.html#sc_adminserver
+    - https://github.com/apache/zookeeper/blob/branch-3.9/zookeeper-docs/src/main/resources/markdown/zookeeperAdmin.md
+  classification:
+    cpe: cpe:2.3:a:apache:zookeeper:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: zookeeper
+    shodan-query: '"Zookeeper version:"'
+    fofa-query: protocol="zookeeper"
+  tags: misconfig,unauth,apache,zookeeper,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/commands/environment"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"zookeeper.version" : "'
+          - '"java.class.path" : "'
+          - '"host.name" : "'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"zookeeper\.version" : "([0-9][^-,"]*)'

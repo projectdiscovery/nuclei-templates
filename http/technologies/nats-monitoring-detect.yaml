@@ -1,0 +1,57 @@
+id: nats-monitoring-detect
+
+info:
+  name: NATS Server Monitoring - Detect
+  author: pdneo
+  severity: info
+  description: |
+    NATS Server HTTP monitoring endpoint was detected through its /varz server information or its index page, with the server version extracted.
+    The monitoring listener is enabled with -m / http_port and usually listens on 8222.
+  reference:
+    - https://docs.nats.io/running-a-nats-service/nats_admin/monitoring
+    - https://github.com/nats-io/nats-server/blob/main/server/monitor.go
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:nats-server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: linuxfoundation
+    product: nats-server
+    shodan-query: "\"server_id\" \"nats\" port:8222"
+    fofa-query: body="nats_admin/monitoring"
+  tags: tech,linuxfoundation,nats-server,nats,messaging,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/varz"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: varz
+        part: body
+        regex:
+          - '"server_id":\s*"N[A-Z2-7]{55}"'
+          - '"max_payload":\s*[0-9]+'
+          - '"go":\s*"go[0-9.]+'
+        condition: and
+
+      - type: word
+        name: index-page
+        part: body
+        words:
+          - "https://github.com/nats-io/nats-server"
+          - "nats_admin/monitoring"
+          - "./varz"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":\s*"([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)"'
+          - "class='version'>v([0-9]+\\.[0-9]+\\.[0-9]+[0-9A-Za-z.-]*)<"

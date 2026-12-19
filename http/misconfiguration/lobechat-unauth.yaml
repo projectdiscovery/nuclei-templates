@@ -1,0 +1,88 @@
+id: lobechat-unauth
+
+info:
+  name: LobeChat - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    LobeChat runs without an ACCESS_CODE, so its server-side provider API keys are used for any anonymous request. The template confirms a LobeChat page, reads the public global config ("enabledAccessCode":false) and lists OpenAI models through /webapi/models/openai with an empty client payload (X-lobe-chat-auth is only an XOR-obfuscated JSON object, here "{}"); a model list proves the server key is used.
+  impact: |
+    Anyone can use the owner's provider API keys through the LobeChat web API, running up usage costs and reaching every model the keys allow.
+  remediation: |
+    Set ACCESS_CODE (or enable an authentication provider and upgrade to LobeHub 2.x, which requires a session), or put LobeChat behind an authenticating reverse proxy.
+  reference:
+    - https://lobehub.com/docs/self-hosting/environment-variables/basic#access-code
+    - https://github.com/lobehub/lobe-chat/blob/v1.143.3/src/app/(backend)/middleware/auth/utils.ts
+    - https://github.com/lobehub/lobe-chat/blob/v1.143.3/packages/utils/src/server/xor.ts
+  classification:
+    cpe: cpe:2.3:a:lobehub:lobe_chat:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: lobehub
+    product: lobe_chat
+    fofa-query: icon_hash="1975020705"
+    shodan-query: http.title:"LobeHub"
+  tags: misconfig,unauth,exposure,lobechat,lobehub,llm,ai
+
+flow: http(1) && http(2) && http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/chat"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '<meta property="og:site_name" content="Lobe(?:Chat|Hub)"'
+          - '<title>[^<]*\bLobe(?:Chat|Hub)\b[^<]*</title>'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/trpc/lambda/config.getGlobalConfig"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"serverConfig":{'
+          - '"enabledAccessCode":false'
+        condition: and
+
+  - raw:
+      - |
+        GET /webapi/models/openai HTTP/1.1
+        Host: {{Hostname}}
+        X-lobe-chat-auth: NxI=
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"displayName":'
+          - '"id":"'
+          - '"enabled":'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - '.[].id'

@@ -1,0 +1,53 @@
+id: neo4j-unauth
+
+info:
+  name: Neo4j - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Neo4j HTTP transaction API runs Cypher without credentials (dbms.security.auth_enabled=false, for example NEO4J_AUTH=none in Docker). Anyone who reaches the HTTP connector can read, change or delete the whole graph and, where APOC is installed, read files or make outbound requests.
+    The template commits the read-only statement RETURN 1 (a POST is required by the transaction API); it never reads or writes graph data.
+  impact: |
+    Anonymous read, modification and deletion of all graph data, and file read or SSRF through APOC procedures when they are installed.
+  remediation: |
+    Enable authentication (dbms.security.auth_enabled=true, the default; set NEO4J_AUTH=neo4j/<strong password> instead of none), and do not expose ports 7474/7473/7687 to untrusted networks.
+  reference:
+    - https://neo4j.com/docs/http-api/current/
+    - https://neo4j.com/docs/operations-manual/current/docker/introduction/
+    - https://neo4j.com/docs/operations-manual/current/configuration/configuration-settings/#config_dbms.security.auth_enabled
+  classification:
+    cpe: cpe:2.3:a:neo4j:neo4j:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: neo4j
+    product: neo4j
+    shodan-query: '"neo4j_version"'
+    fofa-query: body="neo4j_version"
+  tags: neo4j,database,graph,unauth,misconfig,exposure
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/db/neo4j/tx/commit"
+      - "{{BaseURL}}/db/data/transaction/commit"
+
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+
+    body: '{"statements":[{"statement":"RETURN 1"}]}'
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"results"\s*:\s*\[\s*\{\s*"columns"\s*:\s*\[\s*"1"\s*\]\s*,\s*"data"\s*:\s*\[\s*\{\s*"row"\s*:\s*\[\s*1\s*\]'
+          - '"errors"\s*:\s*\[\s*\]'
+        condition: and
+
+      - type: status
+        status:
+          - 200

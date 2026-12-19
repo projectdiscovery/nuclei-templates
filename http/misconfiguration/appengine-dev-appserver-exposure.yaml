@@ -1,0 +1,40 @@
+id: appengine-dev-appserver-exposure
+
+info:
+  name: Google App Engine Development Server - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The App Engine local development server (dev_appserver) is reachable over the network. Its fake Users API login page at /_ah/login lets any visitor sign in with any email address and tick "Sign in as Administrator".
+    dev_appserver serves the application on port 8080 by default when started with --host 0.0.0.0.
+  impact: |
+    Anyone can become an administrator of the application's login: admin handlers and impersonate any user, and the development server runs with local development data and settings.
+  remediation: |
+    Do not expose dev_appserver beyond localhost; start it without --host 0.0.0.0 (and without --admin_host 0.0.0.0) and deploy to App Engine for shared environments.
+  reference:
+    - https://cloud.google.com/appengine/docs/legacy/standard/python/tools/using-local-server
+    - https://github.com/GoogleCloudPlatform/python-compat-runtime/blob/master/appengine-compat/exported_appengine_sdk/google/appengine/tools/devappserver2/login.py
+  metadata:
+    max-request: 1
+    vendor: google
+    product: app_engine
+  tags: misconfig,exposure,devserver,google,appengine,gcp,dev_appserver
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_ah/login"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<label for="admin">Sign in as Administrator</label>'
+          - 'id="submit-login"'
+          - 'id="submit-logout"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

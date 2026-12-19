@@ -1,0 +1,75 @@
+id: khoj-unauth
+
+info:
+  name: Khoj - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Khoj runs in anonymous mode (--anonymous-mode, set in the project's docker-compose.yml), so every request is served as the built-in default user without a login. The template checks that / serves the Khoj app (anonymous mode skips the /home landing redirect) and reads GET /api/v1/user, which returns the signed-in user's profile (and, in recent releases, the Khoj version) only to authenticated requests.
+  impact: |
+    Anonymous users can read the conversation history and the indexed documents and notes, run searches over them, change the user's settings and use the configured chat models and their provider API keys.
+  remediation: |
+    Remove --anonymous-mode when Khoj is reachable by others, enable a login method (magic link or Google OAuth), and keep the server behind an authenticating reverse proxy or VPN.
+  reference:
+    - https://docs.khoj.dev/get-started/setup
+    - https://github.com/khoj-ai/khoj/blob/master/docker-compose.yml
+    - https://github.com/khoj-ai/khoj/blob/master/src/khoj/configure.py
+    - https://github.com/khoj-ai/khoj/blob/master/src/khoj/routers/api.py
+  classification:
+    cpe: cpe:2.3:a:khoj:khoj:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: khoj
+    product: khoj
+    fofa-query: icon_hash="-272853549"
+    shodan-query: http.title:"Khoj AI"
+  tags: misconfig,unauth,exposure,khoj,llm,ai
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '<title>Khoj AI'
+          - 'content="Khoj AI'
+        condition: or
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/user"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"email": "'
+          - '"is_active": '
+          - '"has_documents": '
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"khoj_version": "([^"]+)"'
+
+      - type: regex
+        name: email
+        part: body
+        group: 1
+        regex:
+          - '"email": "([^"]+)"'

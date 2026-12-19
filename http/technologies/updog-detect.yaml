@@ -1,0 +1,52 @@
+id: updog-detect
+
+info:
+  name: updog - Detect
+  author: pdneo
+  severity: info
+  description: |
+    updog, a Python HTTP file server with upload support, was detected through its directory listing page or its logo image, which is served without authentication even when --password is set.
+    updog listens on port 9090 by default.
+  reference:
+    - https://github.com/sc0tfree/updog
+    - https://github.com/sc0tfree/updog/blob/master/updog/templates/home.html
+  metadata:
+    max-request: 2
+    vendor: sc0tfree
+    product: updog
+    shodan-query: http.title:"updog -"
+    fofa-query: title="updog -"
+  tags: tech,sc0tfree,updog,file-server,python,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/static/images/updog.png"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: listing
+        part: body
+        words:
+          - "<title>updog - "
+          - '<img src="/static/images/updog.png" alt="updog">'
+        condition: and
+
+      - type: dsl
+        name: logo
+        dsl:
+          - 'status_code == 200'
+          - 'md5(body) == "248ebeebf85f98f259646ab7c5fcc89c"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^\s*updog v([0-9.]+)\s*$'

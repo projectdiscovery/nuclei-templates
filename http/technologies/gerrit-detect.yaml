@@ -1,0 +1,64 @@
+id: gerrit-detect
+
+info:
+  name: Gerrit Code Review - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Gerrit Code Review was detected via its REST API version endpoint or its web UI.
+  reference:
+    - https://gerrit-review.googlesource.com/Documentation/rest-api-config.html#get-version
+    - https://github.com/GerritCodeReview/gerrit/blob/master/resources/com/google/gerrit/httpd/raw/PolyGerritIndexHtml.soy
+    - https://www.gerritcodereview.com/
+  classification:
+    cpe: cpe:2.3:a:google:gerrit:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: google
+    product: gerrit
+    shodan-query:
+      - title:"Gerrit Code Review"
+      - http.favicon.hash:-481862135
+    fofa-query: title="Gerrit Code Review"
+  tags: tech,google,gerrit,code-review,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config/server/version"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: rest-api
+        part: body
+        regex:
+          - "^\\)\\]\\}'\\s*\"[0-9]+\\.[0-9]+[^\"]*\"\\s*$"
+
+      - type: word
+        name: polygerrit-ui
+        part: body
+        words:
+          - '<meta name="description" content="Gerrit Code Review">'
+          - '<gr-app'
+        condition: and
+
+      - type: word
+        name: gwt-ui
+        part: body
+        words:
+          - '<title>Gerrit Code Review</title>'
+          - 'id="gerrit_'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - "^\\)\\]\\}'\\s*\"([0-9]+\\.[0-9][^\"]*)\""
+          - '\\x22\\/config\\/server\\/version\\x22: \\x22([0-9]+\.[0-9][^\\]*)\\x22'

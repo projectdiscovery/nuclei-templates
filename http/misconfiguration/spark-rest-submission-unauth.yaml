@@ -1,0 +1,59 @@
+id: spark-rest-submission-unauth
+
+info:
+  name: Apache Spark REST Submission Server - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Apache Spark standalone Master's REST submission server (port 6066) answers without authentication. Anyone who reaches it can send a CreateSubmissionRequest that launches a driver with an attacker-chosen jar or main class on the cluster. The server is enabled by default in Spark 1.3-2.3 and again in 4.1 and later (spark.master.rest.enabled).
+    The template sends one status request for a non-existent submission ID (GET /v1/submissions/status/...) and never submits, kills or reads a real application.
+  impact: |
+    Unauthenticated remote code execution on the Spark cluster workers as the Spark user.
+  remediation: |
+    Set spark.master.rest.enabled=false, or protect the REST server with spark.master.rest.filters (for example org.apache.spark.ui.JWSFilter in Spark 4), and do not expose ports 6066 and 7077 to untrusted networks.
+  reference:
+    - https://spark.apache.org/docs/latest/spark-standalone.html#rest-api
+    - https://spark.apache.org/security.html
+    - https://github.com/apache/spark/blob/master/core/src/main/scala/org/apache/spark/deploy/rest/RestSubmissionServer.scala
+    - https://www.rapid7.com/db/modules/exploit/linux/http/spark_unauth_rce/
+  classification:
+    cpe: cpe:2.3:a:apache:spark:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: spark
+    shodan-query: port:6066 "serverSparkVersion"
+    fofa-query: port="6066" && body="serverSparkVersion"
+  tags: apache,spark,misconfig,unauth,exposure,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/submissions/status/driver-20000101000000-0000"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"action"\s*:\s*"SubmissionStatusResponse"'
+          - '"serverSparkVersion"\s*:\s*"[0-9]'
+          - '"success"\s*:\s*(?:true|false)'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"serverSparkVersion"\s*:\s*"([^"]+)"'

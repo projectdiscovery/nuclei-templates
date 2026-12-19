@@ -1,0 +1,50 @@
+id: kokoro-fastapi-unauth
+
+info:
+  name: Kokoro-FastAPI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Kokoro-FastAPI answers /v1/models without an API key. API keys (API_KEYS) are optional and empty by default, and releases before they were added have no authentication at all.
+  impact: |
+    Anyone can synthesize speech on the server's CPU or GPU through the OpenAI, ElevenLabs and Cartesia compatible endpoints, list and combine voices, and download generated audio files.
+  remediation: |
+    Set API_KEYS, bind the server to 127.0.0.1, or put it behind an authenticating reverse proxy, and keep the /debug and /dev endpoints disabled.
+  reference:
+    - https://github.com/remsky/Kokoro-FastAPI
+    - https://github.com/remsky/Kokoro-FastAPI/blob/master/api/src/core/auth.py
+    - https://github.com/remsky/Kokoro-FastAPI/blob/master/api/src/routers/openai_compatible.py
+  metadata:
+    max-request: 1
+    vendor: remsky
+    product: kokoro-fastapi
+    shodan-query: http.title:"FastKoko"
+    fofa-query: title="FastKoko"
+  tags: misconfig,unauth,remsky,kokoro-fastapi,kokoro,tts,ai,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"object":"list"'
+          - '"id":"kokoro","object":"model"'
+          - '"owned_by":"kokoro"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: model
+        group: 1
+        regex:
+          - '"id":"([^"]+)","object":"model"'

@@ -1,0 +1,55 @@
+id: zalando-postgres-operator-ui-unauth
+
+info:
+  name: Zalando Postgres Operator UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Zalando Postgres Operator UI was reachable without authentication and its /config endpoint reported read_only_mode false, so anonymous users can create, resize and delete PostgreSQL clusters.
+    The UI has no authentication since v1.12 (older releases only had optional OAuth) and also lists namespaces, teams, clusters, pods, operator logs and backups.
+  impact: |
+    Unauthenticated users can delete or modify production PostgreSQL clusters and enumerate the database estate, including team names, namespaces and backup locations.
+  remediation: |
+    Put the operator UI behind an authenticating proxy and keep it off public ingresses; set READ_ONLY_MODE=true where write access is not needed.
+  reference:
+    - https://opensource.zalando.com/postgres-operator/docs/operator-ui.html
+    - https://github.com/zalando/postgres-operator/blob/master/ui/operator_ui/main.py
+  metadata:
+    max-request: 1
+    vendor: zalando
+    product: postgres-operator-ui
+    shodan-query: http.title:"PostgreSQL Operator UI"
+    fofa-query: title="PostgreSQL Operator UI"
+  tags: misconfig,unauth,exposure,zalando,postgres-operator,postgresql,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"docs_link":\s*"https://github\.com/zalando/postgres-operator"'
+          - '"postgresql_versions":\s*\['
+          - '"read_only_mode":\s*false'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: namespaces
+        group: 1
+        regex:
+          - '"namespaces":\s*\[([^\]]*)\]'

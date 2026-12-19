@@ -1,0 +1,49 @@
+id: aspnetcore-developer-exception-page
+
+info:
+  name: ASP.NET Core Developer Exception Page - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An ASP.NET Core application served its Developer Exception Page, which the framework enables when ASPNETCORE_ENVIRONMENT is Development. The page shows the exception with its stack trace, source file paths and code lines, the request query, cookies and headers, and the matched endpoint with its routing metadata. The EF Core variant ("A database operation failed while processing the request.") also offers an Apply Migrations action.
+  remediation: |
+    Run deployed applications with ASPNETCORE_ENVIRONMENT=Production (or anything other than Development), configure UseExceptionHandler for errors, and do not call UseDeveloperExceptionPage or UseMigrationsEndPoint outside development.
+  reference:
+    - https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling#developer-exception-page
+    - https://github.com/dotnet/aspnetcore/blob/main/src/Shared/ErrorPage/ErrorPage.cshtml
+    - https://github.com/dotnet/aspnetcore/blob/main/src/Middleware/Diagnostics.EntityFrameworkCore/src/Views/DatabaseErrorPage.cshtml
+  classification:
+    cpe: cpe:2.3:a:microsoft:asp.net_core:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: asp.net_core
+    shodan-query: http.html:"An unhandled exception occurred while processing the request"
+    fofa-query: body="An unhandled exception occurred while processing the request"
+  tags: misconfig,debug,aspnetcore,dotnet,microsoft,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: developer-exception-page
+        part: body
+        words:
+          - "<h1>An unhandled exception occurred while processing the request.</h1>"
+          - '<div id="stackpage" class="page">'
+        condition: and
+
+      - type: word
+        name: database-error-page
+        part: body
+        words:
+          - "<title>Internal Server Error</title>"
+          - "<h1>A database operation failed while processing the request.</h1>"
+        condition: and

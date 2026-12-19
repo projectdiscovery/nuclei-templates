@@ -1,0 +1,43 @@
+id: llama-factory-unauth
+
+info:
+  name: LLaMA-Factory LLaMA Board - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    LLaMA-Factory LLaMA Board web UI is reachable without authentication. LLaMA Board has no login, so anyone who reaches it can start fine-tuning and evaluation jobs on the host GPUs, load models and datasets from local paths, chat with loaded models and export models to arbitrary directories. The template reads the Gradio app configuration, a read-only request that returns 401 when Gradio authentication is in front.
+  remediation: |
+    Run LLaMA Board on localhost only (GRADIO_SERVER_NAME=127.0.0.1), do not enable GRADIO_SHARE on sensitive hosts, and put remote access behind an authenticating proxy or VPN.
+  reference:
+    - https://github.com/hiyouga/LlamaFactory
+    - https://github.com/hiyouga/LlamaFactory/blob/c43870d3a1d9f84ee57b0855ea4b74aaf9ccf8db/src/llamafactory/webui/interface.py
+  metadata:
+    max-request: 1
+    vendor: hiyouga
+    product: llama-factory
+    shodan-query: http.html:"__gradio_mode__" http.html:"LLaMA Board"
+    fofa-query: body="__gradio_mode__" && (body="LLaMA Board" || body="LLaMA Factory (")
+  tags: hiyouga,llama-factory,llama-board,gradio,ai,llm,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"title"\s*:\s*"LLaMA (Board|Factory)'
+
+      - type: word
+        part: body
+        words:
+          - '"components"'
+          - '"dependencies"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

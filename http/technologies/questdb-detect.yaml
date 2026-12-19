@@ -1,0 +1,58 @@
+id: questdb-detect
+
+info:
+  name: QuestDB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    QuestDB time-series database HTTP server (REST API and Web Console) was detected.
+    The HTTP server listens on TCP 9000 by default; /settings reports the release version even when HTTP authentication is enabled.
+  reference:
+    - https://questdb.com/docs/web-console/
+    - https://questdb.com/docs/reference/api/rest/
+    - https://github.com/questdb/questdb/blob/master/core/src/main/java/io/questdb/cutlass/http/processors/SettingsProcessor.java
+  metadata:
+    max-request: 2
+    vendor: questdb
+    product: questdb
+    shodan-query: title:"QuestDB · Console"
+    fofa-query: title="QuestDB · Console"
+  tags: tech,questdb,database,timeseries,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/settings"
+      - "{{BaseURL}}/index.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: settings
+        part: body
+        regex:
+          - '"release\.type"\s*:\s*"(?:OSS|EE)"'
+          - '"release\.version"\s*:\s*"'
+        condition: and
+
+      - type: word
+        name: web-console
+        part: body
+        words:
+          - "<title>QuestDB · Console</title>"
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server: questDB/'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"release\.version"\s*:\s*"([0-9][^"]*)"'

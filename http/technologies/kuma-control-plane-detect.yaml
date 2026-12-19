@@ -1,0 +1,62 @@
+id: kuma-control-plane-detect
+
+info:
+  name: Kuma / Kong Mesh Control Plane - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Kuma or Kong Mesh service mesh control plane API server was detected through its index document or its bundled GUI.
+    The HTTP API listens on TCP 5681 by default (5682 for HTTPS).
+  reference:
+    - https://kuma.io/docs/latest/reference/http-api/
+    - https://github.com/kumahq/kuma/blob/master/pkg/api-server/index_endpoints.go
+    - https://kuma.io/docs/latest/production/secure-deployment/api-server-auth/
+  classification:
+    cpe: cpe:2.3:a:kumahq:kuma:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: kumahq
+    product: kuma
+    shodan-query: '"tagline" "Kuma" port:5681'
+    fofa-query: body="instanceId" && body="Kuma"
+  tags: tech,kumahq,kuma,kong,kong-mesh,service-mesh,kubernetes,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/gui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api-index
+        dsl:
+          - 'regex("\"(?:tagline|product)\"\\s*:\\s*\"(?:Kuma|Kong Mesh)\"", body)'
+          - 'contains_all(body, "\"hostname\"", "\"version\"")'
+        condition: and
+
+      - type: word
+        name: gui
+        part: body
+        words:
+          - "kuma-ready"
+          - "kuma-loader-v1.gif"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: product
+        part: body
+        group: 1
+        regex:
+          - '"(?:tagline|product)"\s*:\s*"(Kuma|Kong Mesh)"'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

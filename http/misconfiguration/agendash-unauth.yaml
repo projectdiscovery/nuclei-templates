@@ -1,0 +1,60 @@
+id: agendash-unauth
+
+info:
+  name: Agendash - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Agendash, the dashboard for the Agenda MongoDB job scheduler, was reachable without authentication and its /api endpoint returned the job overview and the stored jobs with their data payloads.
+    Agendash has no authentication of its own; anonymous users can read job data and requeue, retry, delete or create jobs.
+  impact: |
+    Disclosure of job payloads (user identifiers, e-mail addresses, tokens passed to background jobs) and unauthenticated control over scheduled jobs.
+  remediation: |
+    Mount Agendash behind the application's authentication middleware (or a reverse proxy with authentication) and do not expose it to the internet.
+  reference:
+    - https://github.com/agenda/agenda/tree/main/packages/agendash
+    - https://github.com/agenda/agendash
+    - https://www.npmjs.com/package/agendash
+  metadata:
+    max-request: 3
+    vendor: agenda
+    product: agendash
+    shodan-query: http.title:"Agendash"
+    fofa-query: title="Agendash"
+  tags: misconfig,unauth,exposure,agenda,agendash,queue,mongodb,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dash/api?limit=1"
+      - "{{BaseURL}}/agendash/api?limit=1"
+      - "{{BaseURL}}/api?limit=1"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"overview":\[\{"displayName":"All Jobs","total":[0-9]+'
+          - '"jobs":\['
+          - '"totalPages":[0-9]+'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: jobs
+        part: body
+        group: 1
+        regex:
+          - '"displayName":"([^"]+)","(?:total|meta)"'

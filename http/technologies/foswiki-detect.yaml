@@ -1,0 +1,54 @@
+id: foswiki-detect
+
+info:
+  name: Foswiki - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Foswiki enterprise wiki was detected through its System.WebHome topic, the foswikiNoJs/foswikiPage skin markup or its FOSWIKISID/FOSWIKISTRIKEONE cookies.
+  reference:
+    - https://foswiki.org/
+    - https://github.com/foswiki/distro/blob/master/core/templates/foswiki.tmpl
+    - https://github.com/foswiki/distro/blob/master/core/data/System/WebHome.txt
+  classification:
+    cpe: cpe:2.3:a:foswiki:foswiki:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: foswiki
+    product: foswiki
+    shodan-query: "\"FOSWIKISTRIKEONE\""
+    fofa-query: body="foswikiPage"
+  tags: tech,foswiki,wiki,perl,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/bin/view/System/WebHome"
+      - "{{BaseURL}}/foswiki/bin/view/System/WebHome"
+      - "{{BaseURL}}/System/WebHome"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: skin-markup
+        part: body
+        regex:
+          - '<body class="foswikiNoJs'
+          - '<div class="foswikiPage">'
+        condition: or
+
+      - type: regex
+        name: cookie
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie:\s*(?:FOSWIKISID|SFOSWIKISID|FOSWIKISTRIKEONE)='
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'This site is running Foswiki version <strong>(?:Foswiki-|v)?([0-9]+\.[0-9]+(?:\.[0-9]+)?)'

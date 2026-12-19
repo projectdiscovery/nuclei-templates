@@ -1,0 +1,62 @@
+id: faktory-panel
+
+info:
+  name: Faktory Web UI Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Faktory background job server web UI was detected through its /health JSON (newer releases; served even when a web password is set), its dashboard page, or its basic-auth realm.
+    The web UI listens on port 7420 by default.
+  reference:
+    - https://github.com/contribsys/faktory
+    - https://github.com/contribsys/faktory/blob/main/webui/web.go
+    - https://github.com/contribsys/faktory/wiki/Security
+  metadata:
+    max-request: 2
+    vendor: contribsys
+    product: faktory
+    shodan-query: http.title:"Faktory"
+    fofa-query: title="Faktory"
+  tags: panel,contribsys,faktory,queue,dashboard,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: health-api
+        part: body
+        words:
+          - '"description":"Faktory"'
+          - '"faktory_version":'
+        condition: and
+
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>Faktory</title>"
+          - 'class="faktory_version"'
+        condition: and
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401'
+          - 'regex("(?i)www-authenticate:\\s*basic realm=\"faktory\"", header)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"faktory_version":"([0-9][0-9a-z.\-]*)"'
+          - 'class="faktory_version">\s*([0-9][0-9a-z.\-]*)\s*<'

@@ -1,0 +1,44 @@
+id: ivanti-csa-patch-date-detect
+
+info:
+  name: Ivanti Cloud Services Appliance Last Patch Date - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Ivanti Cloud Services Appliance (CSA) was detected and the Last-Modified date of /allowed/ivanti-logo.png was extracted. The file ships with each CSA patch, so its date identifies the installed patch level even though the landing page shows no version.
+  reference:
+    - https://github.com/OWASP/Nettacker/blob/master/nettacker/modules/scan/ivanti_csa_lastpatcheddate.yaml
+    - https://github.com/Ostorlab/agent_asteroid/blob/main/agent/exploits/cve_2024_11639.py
+  classification:
+    cpe: cpe:2.3:a:ivanti:endpoint_manager_cloud_services_appliance:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: ivanti
+    product: endpoint_manager_cloud_services_appliance
+    shodan-query: http.title:"Ivanti(R) Cloud Services Appliance"
+    fofa-query: title="Ivanti(R) Cloud Services Appliance"
+  tags: tech,ivanti,csa,cloud-services-appliance,version,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        HEAD /allowed/ivanti-logo.png HTTP/1.1
+        Host: {{Hostname}}
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 == 200 && contains(tolower(content_type_2), "image/png") && regex("(?mi)^last-modified:\\s*\\S", header_2) && contains(body_1, "<title>Ivanti(R) Cloud Services Appliance</title>")'
+
+    extractors:
+      - type: regex
+        name: patch_date
+        part: header_2
+        group: 1
+        regex:
+          - '(?mi)^last-modified:\s*([^\r\n]+)'

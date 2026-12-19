@@ -1,0 +1,52 @@
+id: micronaut-management-unauth
+
+info:
+  name: Micronaut Management Endpoints - Unauthenticated Access
+  author: pdneo
+  severity: low
+  description: |
+    Micronaut management endpoints marked sensitive (/routes, /env, /beans) answered without authentication, which happens when endpoints.all.sensitive (or the per-endpoint flag) is set to false.
+    They list every route with its controller method, the property sources and property names of the environment, and the bean graph of the application; /loggers, /refresh and /stop in the same set can change log levels or reload and stop the application.
+  impact: |
+    Attackers learn the internal API surface, configuration keys, classes and dependencies of the service, which helps them target further attacks.
+  remediation: |
+    Keep management endpoints sensitive (the default), require authentication with micronaut-security, or expose them only on an internal port (endpoints.all.port).
+  reference:
+    - https://docs.micronaut.io/latest/guide/#providedEndpoints
+    - https://github.com/micronaut-projects/micronaut-core/blob/4.10.x/management/src/main/java/io/micronaut/management/endpoint/routes/impl/DefaultRouteDataCollector.java
+    - https://github.com/micronaut-projects/micronaut-core/blob/4.10.x/management/src/main/java/io/micronaut/management/endpoint/env/EnvironmentEndpoint.java
+  classification:
+    cpe: cpe:2.3:a:objectcomputing:micronaut:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: objectcomputing
+    product: micronaut
+  tags: misconfig,unauth,exposure,debug,micronaut,java
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/routes"
+      - "{{BaseURL}}/env"
+      - "{{BaseURL}}/beans"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"\{\[/[^\]"]*\],method=\[[A-Z]+\](?:,produces=\[[^\]"]*\])?\}":\{"method":"'
+          - '"activeEnvironments":\[[^\]]*\],"packages":\[[^\]]*\],"propertySources":\[\{"name":"'
+          - '^\s*\{"beans":\{"[a-zA-Z0-9_.$]+\$Definition":\{"dependencies":\['
+        condition: or
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200

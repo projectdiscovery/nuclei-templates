@@ -1,0 +1,71 @@
+id: vector-detect
+
+info:
+  name: Vector Observability API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Vector (vector.dev) observability data pipeline was detected through its API, which reports the Vector build string (version, target triple, commit). The template sends read-only POST queries: the GraphQL meta query used by Vector up to 0.54 and the equivalent gRPC GetMeta call used from 0.55 on, both on the API port (8686 by default).
+  reference:
+    - https://vector.dev/docs/reference/api/
+    - https://github.com/vectordotdev/vector/blob/v0.54.0/src/api/schema/meta.rs
+    - https://github.com/vectordotdev/vector/blob/v0.63.0/proto/vector/observability.proto
+    - https://github.com/vectordotdev/vector/releases/tag/v0.55.0
+  metadata:
+    max-request: 2
+    vendor: datadog
+    product: vector
+  tags: tech,datadog,vector,observability,graphql,grpc,detect,discovery
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"query":"{meta{versionString}}"}
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"meta":\{"versionString":"v?[0-9]+\.[0-9]+\.[0-9]+[^" ]* \([^"()]*(?:linux|darwin|windows)[^"()]*\)"'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"versionString":"v?([0-9]+\.[0-9]+\.[0-9]+[^" ]*) \('
+
+  - raw:
+      - |
+        POST /vector.observability.v1.ObservabilityService/GetMeta HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/grpc
+        TE: trailers
+
+        {{hex_decode("0000000000")}}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "application/grpc"
+
+      - type: regex
+        part: body
+        regex:
+          - '^\x00[\s\S]{4}\x0a[\s\S]v?[0-9]+\.[0-9]+\.[0-9]+[^ ]* \([^()]*(?:linux|darwin|windows)[^()]*\)'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '^\x00[\s\S]{4}\x0a[\s\S]v?([0-9]+\.[0-9]+\.[0-9]+[^ ]*) \('

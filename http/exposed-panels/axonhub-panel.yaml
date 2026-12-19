@@ -1,0 +1,50 @@
+id: axonhub-panel
+
+info:
+  name: AxonHub Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    AxonHub AI gateway admin panel and OpenAI-compatible API server was detected.
+    AxonHub listens on port 8090 by default.
+  reference:
+    - https://github.com/looplj/axonhub
+    - https://github.com/looplj/axonhub/blob/unstable/frontend/index.html
+    - https://github.com/looplj/axonhub/blob/unstable/internal/server/api/system.go
+  metadata:
+    max-request: 2
+    vendor: looplj
+    product: axonhub
+    shodan-query: http.title:"AxonHub"
+    fofa-query: title="AxonHub"
+  tags: panel,looplj,axonhub,ai,llm,gateway,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: health-api
+        dsl:
+          - 'regex("(?mi)^Ah-Request-Id: ar-[0-9a-f-]{36}", header) && contains(body, "\"build\":{\"version\":\"")'
+
+      - type: word
+        name: web-ui
+        part: body
+        condition: and
+        words:
+          - "<title>AxonHub</title>"
+          - "AxonHub is a platform that enable AI agent developer"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"build":\{"version":"v?([0-9][^"]*)"'

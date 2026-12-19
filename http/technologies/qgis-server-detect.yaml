@@ -1,0 +1,63 @@
+id: qgis-server-detect
+
+info:
+  name: QGIS Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    QGIS Server (OGC WMS/WFS/WCS/WMTS map server for QGIS projects) was detected.
+  reference:
+    - https://docs.qgis.org/latest/en/docs/server_manual/getting_started.html
+    - https://github.com/qgis/QGIS/blob/master/src/server/qgsserver.cpp
+    - https://github.com/qgis/qgis-docker/blob/main/server/README.md
+    - https://github.com/camptocamp/docker-qgis-server
+  metadata:
+    max-request: 5
+    vendor: qgis
+    product: qgis_server
+    shodan-query:
+      - '"Server: QGIS FCGI server"'
+      - '"Project file error. For OWS services"'
+    fofa-query: body="Project file error. For OWS services"
+  tags: tech,qgis,qgis_server,ogc,wms,gis,geospatial,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cgi-bin/qgis_mapserv.fcgi?SERVICE=WMS&REQUEST=GetCapabilities"
+      - "{{BaseURL}}/qgisserver?SERVICE=WMS&REQUEST=GetCapabilities"
+      - "{{BaseURL}}/ows/?SERVICE=WMS&REQUEST=GetCapabilities"
+      - "{{BaseURL}}/cgi-bin/qgis_mapserv.fcgi.exe?SERVICE=WMS&REQUEST=GetCapabilities"
+      - "{{BaseURL}}/?SERVICE=WMS&REQUEST=GetCapabilities"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: no-project
+        part: body
+        words:
+          - "<ServerException>Project file error"
+
+      - type: word
+        name: wms-capabilities
+        part: body
+        words:
+          - "<WMS_Capabilities"
+          - 'xmlns:qgs="http://www.qgis.org/wms"'
+        condition: and
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*QGIS FCGI server'
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?i)QGIS FCGI server - QGIS version ([0-9]+\.[0-9]+(?:\.[0-9]+)?)'

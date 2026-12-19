@@ -1,0 +1,74 @@
+id: spring-data-rest-unauth
+
+info:
+  name: Spring Data REST - Unauthenticated Repository Access
+  author: pdneo
+  severity: high
+  description: |
+    Spring Data REST exports repositories without authentication. The HAL root (/api or /) lists the exported repositories, and an anonymous HEAD request on the first collection is answered by Spring Data REST itself (204 with its self/profile Link header) instead of a 401/403.
+    HEAD on a collection resource builds only the links and does not run the repository query, so no records are read.
+  impact: |
+    Spring Data REST exposes create, read, update and delete operations for every exported repository by default, so an unauthenticated attacker can usually list, modify and delete the application's records (users, accounts, orders).
+  remediation: |
+    Add Spring Security rules for the Spring Data REST base path, export only the repositories that must be public (RepositoryDetectionStrategy ANNOTATED, @RepositoryRestResource(exported = false)), and disable unneeded HTTP methods per repository.
+  reference:
+    - https://docs.spring.io/spring-data/rest/reference/repository-resources.html
+    - https://github.com/spring-projects/spring-data-rest/blob/main/spring-data-rest-webmvc/src/main/java/org/springframework/data/rest/webmvc/RepositoryEntityController.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_data_rest:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: vmware
+    product: spring_data_rest
+  tags: misconfig,unauth,exposure,spring,spring-data-rest,vmware
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api"
+      - "{{BaseURL}}/"
+
+    headers:
+      Accept: application/hal+json
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(header, "application/hal+json")'
+          - 'contains(body, "\"_links\"")'
+          - 'regex("\"profile\"\\s*:\\s*\\{\\s*\"href\"\\s*:\\s*\"[^\"]*/profile\"", body)'
+          - 'regex("\"_links\"\\s*:\\s*\\{\\s*\"[^\"]+\"\\s*:\\s*\\{\\s*\"href\"\\s*:\\s*\"https?://[^/\"]+/[^\"{]*\\{\\?page,size,sort\\*?\\}\"", body)'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: collection
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"_links"\s*:\s*\{\s*"[^"]+"\s*:\s*\{\s*"href"\s*:\s*"https?://[^/"]+(/[^"{]*)\{\?page,size,sort\*?\}"'
+
+  - method: HEAD
+    path:
+      - "{{RootURL}}{{collection}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 204 || status_code == 200'
+          - 'regex("(?i)link:[^\\n]*rel=\"self\"", header)'
+          - 'regex("(?i)link:[^\\n]*/profile/[^>]+>;rel=\"profile\"", header)'
+        condition: and
+
+    extractors:
+      - type: dsl
+        name: collection
+        dsl:
+          - collection

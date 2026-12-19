@@ -1,0 +1,62 @@
+id: arize-phoenix-unauth
+
+info:
+  name: Arize Phoenix - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    An Arize Phoenix LLM observability server answers its GraphQL API without authentication. Phoenix shipped with authentication disabled until 21.0.0 and it can still be turned off with PHOENIX_ENABLE_AUTH=false. The template sends a read-only GraphQL query (POST /graphql) that lists project names; it does not read trace content.
+  impact: |
+    Remote attackers can read every trace and span the server collected, including full LLM prompts, completions and tool calls, as well as datasets, experiments and stored prompts, and can change or delete them.
+  remediation: |
+    Enable authentication (PHOENIX_ENABLE_AUTH=true, the default for non-loopback hosts since 21.0.0) with a strong PHOENIX_SECRET, change the default admin password, and keep Phoenix off untrusted networks.
+  reference:
+    - https://github.com/Arize-ai/phoenix
+    - https://arize.com/docs/phoenix/self-hosting/features/authentication
+    - https://github.com/Arize-ai/phoenix/blob/main/CHANGELOG.md
+  metadata:
+    max-request: 1
+    vendor: arize-ai
+    product: phoenix
+    shodan-query: http.html:"Arize Phoenix"
+    fofa-query: body="Arize Phoenix"
+  tags: misconfig,unauth,exposure,arize,phoenix,llm,ai,observability
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"query":"{projects(first:10){edges{node{id name}}}}"}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"data":\s*\{\s*"projects":\s*\{\s*"edges":\s*\['
+          - '"id":\s*"UHJvamVjdD'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+          - 'x-phoenix-server-version'
+        condition: and
+        case-insensitive: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: projects
+        part: body
+        group: 1
+        regex:
+          - '"name":\s*"([^"]+)"'

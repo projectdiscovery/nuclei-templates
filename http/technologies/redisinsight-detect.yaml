@@ -1,0 +1,55 @@
+id: redisinsight-detect
+
+info:
+  name: Redis Insight - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Redis Insight (RedisInsight), the Redis GUI web application, was detected.
+    The Docker image listens on TCP 5540 (older v2 images on 5000, v1 on 8001).
+  reference:
+    - https://redis.io/docs/latest/operate/redisinsight/install/install-on-docker/
+    - https://github.com/RedisInsight/RedisInsight/blob/main/redisinsight/api/src/modules/server/server.controller.ts
+    - https://github.com/RedisInsight/RedisInsight/blob/main/redisinsight/ui/index.html
+  metadata:
+    max-request: 2
+    vendor: redis
+    product: redisinsight
+    shodan-query:
+      - http.title:"Redis Insight"
+      - http.title:"RedisInsight"
+    fofa-query: title="Redis Insight" || title="RedisInsight"
+  tags: tech,redis,redisinsight,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/info"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-info
+        part: body
+        words:
+          - '"appVersion":"'
+          - '"buildType":"'
+          - '"encryptionStrategies":['
+        condition: and
+
+      - type: regex
+        name: web-ui
+        part: body
+        regex:
+          - '<title>Redis ?Insight</title>'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"appVersion"\s*:\s*"([0-9][^"]*)"'

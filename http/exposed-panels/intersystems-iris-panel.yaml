@@ -1,0 +1,71 @@
+id: intersystems-iris-panel
+
+info:
+  name: InterSystems IRIS Management Portal - Detect
+  author: pdneo
+  severity: info
+  description: |
+    InterSystems IRIS (including IRIS for Health and HealthShare) Management Portal or its Web Gateway management page was detected.
+    The private web server listens on port 52773 by default (57772 on older Cache installs).
+  reference:
+    - https://docs.intersystems.com/irislatest/csp/docbook/DocBook.UI.Page.cls?KEY=GSA_using_portal
+    - https://docs.intersystems.com/irislatest/csp/docbook/DocBook.UI.Page.cls?KEY=GCGI_oper_config
+    - https://hub.docker.com/r/intersystemsdc/iris-community
+  classification:
+    cpe: cpe:2.3:a:intersystems:cache:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: intersystems
+    product: cache
+    shodan-query: http.html:"ISC_IRIS_prod_icon"
+    fofa-query: body="ISC_IRIS_prod_icon"
+  tags: panel,intersystems,iris,cache,healthshare,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/csp/bin/Systems/Module.cxw"
+      - "{{BaseURL}}/csp/sys/UtilHome.csp"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: web-gateway
+        part: body
+        words:
+          - "<TITLE>Web Gateway: Management</TITLE>"
+          - "Web Gateway Version"
+        condition: and
+        case-insensitive: true
+
+      - type: word
+        name: login
+        part: body
+        words:
+          - 'name="IRISUsername"'
+          - 'name="IRISPassword"'
+        condition: and
+
+      - type: word
+        name: login
+        part: body
+        words:
+          - "portal/ISC_IRIS_prod_icon.svg"
+
+      - type: word
+        name: unauthenticated-portal
+        part: body
+        words:
+          - "%ZEN.Portal.Application"
+          - "InterSystems"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Web Gateway Version ([0-9]{4}\.[0-9][0-9.]*)'

@@ -1,0 +1,57 @@
+id: nuclio-dashboard-unauth
+
+info:
+  name: Nuclio Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Nuclio dashboard API is reachable without authentication. The dashboard's default auth kind is `nop`, so anyone who reaches it can list, create, deploy and invoke functions, which is code execution in the cluster or Docker host by design. The template reads the frontend spec, a read-only endpoint that the dashboard only serves to authenticated sessions when authentication is enabled.
+  impact: |
+    An unauthenticated attacker can read function code and configuration, and deploy a function that runs arbitrary code on the Nuclio platform.
+  remediation: |
+    Run the dashboard with an authenticating auth kind (`NUCLIO_AUTH_KIND=iguazio` on Iguazio/MLRun) or behind an authenticating proxy, and do not expose port 8070 or its Ingress to untrusted networks.
+  reference:
+    - https://github.com/nuclio/nuclio/blob/development/pkg/dashboard/resource/frontendspec.go
+    - https://github.com/nuclio/nuclio/blob/development/cmd/dashboard/main.go
+    - https://github.com/advisories/GHSA-wpcj-rmv4-86qg
+  classification:
+    cpe: cpe:2.3:a:iguazio:nuclio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: iguazio
+    product: nuclio
+    shodan-query: http.html:"nuclio.app"
+    fofa-query: body="nuclio.app"
+  tags: iguazio,nuclio,serverless,kubernetes,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/frontend_spec"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"platformKind":"'
+          - '"defaultFunctionConfig":'
+          - '"imageNamePrefixTemplate":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: platform
+        part: body
+        group: 1
+        regex:
+          - '"platformKind":"([^"]+)"'

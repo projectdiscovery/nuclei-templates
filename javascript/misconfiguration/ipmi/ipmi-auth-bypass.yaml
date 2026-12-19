@@ -1,0 +1,87 @@
+id: ipmi-auth-bypass
+
+info:
+  name: IPMI 2.0 - Cipher Suite 0 or Anonymous Login Enabled
+  author: pdneo
+  severity: high
+  description: |
+    The IPMI BMC on UDP 623 accepts logins without a valid password: it accepted an RMCP+ Open Session Request that proposes cipher suite 0 (authentication, integrity and confidentiality "none"), and/or its Get Channel Authentication Capabilities reply has the anonymous-login flag set (a null user with a null password is enabled).
+    The template sends the session-less capabilities request and one Open Session Request; it never sends RAKP messages, so no user name is tried and no password hash is requested.
+  impact: |
+    With cipher suite 0 anyone can open an IPMI session as any valid user (often ADMIN or root) with any password; anonymous login gives the same without a user name. Either gives control of server power, the serial-over-LAN console and BMC users.
+  remediation: |
+    Disable cipher suite 0 (e.g. "ipmitool lan set 1 cipher_privs" with X for suite 0), disable the null/anonymous user, change default BMC credentials, and keep BMC interfaces on an isolated management network.
+  reference:
+    - http://fish2.com/ipmi/cipherzero.html
+    - https://www.rapid7.com/blog/post/2013/07/02/a-penetration-testers-guide-to-ipmi/
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/ipmi/ipmi_cipher_zero.rb
+    - https://nmap.org/nsedoc/scripts/ipmi-cipher-zero.html
+    - https://www.cisa.gov/news-events/alerts/2013/07/26/risks-using-intelligent-platform-management-interface-ipmi
+  metadata:
+    max-request: 1
+    vendor: intel
+    product: ipmi
+    shodan-query: port:623
+    fofa-query: protocol="ipmi"
+  tags: js,udp,network,ipmi,bmc,misconfig,auth-bypass
+
+javascript:
+  - pre-condition: |
+      isUDPPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+
+      function udp(hex) {
+        try {
+          const conn = net.Open('udp', Host + ':' + Port);
+          conn.SetTimeout(5);
+          conn.SendHex(hex);
+          const r = conn.Recv(512);
+          conn.Close();
+          return r;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // 1. Get Channel Authentication Capabilities (session-less, IPMI v2.0 data requested)
+      const caps = udp('0600ff07000000000000000000092018c88100388e04b5');
+      if (!caps || caps.length < 30 || caps[0] !== 0x06 || caps[2] !== 0xff || caps[3] !== 0x07 ||
+          caps[4] !== 0x00 || (caps[15] >> 2) !== 0x07 || caps[19] !== 0x38 || caps[20] !== 0x00) {
+        exit();
+      }
+      const findings = [];
+      if (caps[23] & 0x01) {
+        findings.push('anonymous login enabled');
+      }
+
+      // 2. RMCP+ Open Session Request (payload 0x10), console session id 'ABCD',
+      //    authentication / integrity / confidentiality algorithm 0 = cipher suite 0.
+      if ((caps[22] & 0x80) && (caps[24] & 0x02)) {
+        const os = udp('0600ff070610000000000000000020000000000041424344000000080000000001000008000000000200000800000000');
+        // Open Session Response (payload 0x11), message tag 0, status code 0x00 = proposal accepted
+        if (os && os.length >= 24 && os[0] === 0x06 && os[3] === 0x07 && os[4] === 0x06 &&
+            (os[5] & 0x3f) === 0x11 && os[16] === 0x00 && os[17] === 0x00 &&
+            os[20] === 0x41 && os[21] === 0x42 && os[22] === 0x43 && os[23] === 0x44) {
+          findings.push('cipher suite 0 accepted');
+        }
+      }
+      if (findings.length === 0) {
+        exit();
+      }
+      Export(findings.join(', '));
+
+    args:
+      Host: "{{Host}}"
+      Port: 623
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        name: finding
+        dsl:
+          - response

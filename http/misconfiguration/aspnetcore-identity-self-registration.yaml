@@ -1,0 +1,42 @@
+id: aspnetcore-identity-self-registration
+
+info:
+  name: ASP.NET Core Identity - Open Self-Registration
+  author: pdneo
+  severity: medium
+  description: |
+    The ASP.NET Core Identity registration page is served to anonymous users, so anyone can create an account in the application: the Identity UI Razor Pages form at /Identity/Account/Register (id="registerForm") or the Blazor Web App template's /Account/Register form (FormName "register"). The check only loads the form and never submits it.
+  impact: |
+    Anyone can sign up and reach features meant for invited or internal users, unless every page also checks roles or claims beyond being signed in.
+  remediation: |
+    If the application is not meant for public sign-up, remove or override the Register page (scaffold it and return NotFound or redirect to Login, or delete Components/Account/Pages/Register.razor), and require an administrator to create accounts or approve them before sign-in.
+  reference:
+    - https://learn.microsoft.com/en-us/aspnet/core/security/authentication/scaffold-identity
+    - https://github.com/dotnet/aspnetcore/blob/main/src/Identity/UI/src/Areas/Identity/Pages/V5/Account/Register.cshtml
+    - https://github.com/dotnet/aspnetcore/blob/main/src/ProjectTemplates/Web.ProjectTemplates/content/BlazorWeb-CSharp/BlazorWebCSharp.1/Components/Account/Pages/Register.razor
+  metadata:
+    max-request: 2
+    vendor: microsoft
+    product: asp.net_core
+    shodan-query: http.html:"/Identity/Account/Register"
+  tags: misconfig,registration,aspnetcore,identity,dotnet,microsoft
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Identity/Account/Register"
+      - "{{BaseURL}}/Account/Register"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: identity-ui
+        dsl:
+          - 'status_code == 200 && contains_all(body, "id=\"registerForm\"", "name=\"Input.ConfirmPassword\"", "__RequestVerificationToken")'
+
+      - type: dsl
+        name: blazor-identity
+        dsl:
+          - 'status_code == 200 && contains_all(body, "name=\"_handler\" value=\"register\"", "name=\"Input.ConfirmPassword\"", "__RequestVerificationToken")'

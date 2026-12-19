@@ -1,0 +1,61 @@
+id: laravel-log-viewer-panel
+
+info:
+  name: Log Viewer for Laravel Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Log Viewer for Laravel (opcodesio/log-viewer) was detected through its /log-viewer page or its published asset manifest, which is served even when the viewer itself is restricted.
+  reference:
+    - https://github.com/opcodesio/log-viewer
+    - https://github.com/opcodesio/log-viewer/blob/main/resources/views/index.blade.php
+    - https://log-viewer.opcodes.io/docs
+  metadata:
+    max-request: 2
+    vendor: opcodesio
+    product: log-viewer
+    shodan-query: http.title:"Log Viewer" http.html:"window.LogViewer"
+    fofa-query: body="window.LogViewer"
+  tags: panel,opcodesio,log-viewer,laravel,php,logs,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/log-viewer"
+      - "{{BaseURL}}/vendor/log-viewer/mix-manifest.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: ui
+        part: body
+        words:
+          - '<div id="log-viewer"'
+          - "window.LogViewer = {"
+        condition: and
+
+      - type: word
+        name: ui-v1
+        part: body
+        words:
+          - "<title>Logs - "
+          - "$store.fileViewer.initScanCheck("
+        condition: and
+
+      - type: word
+        name: asset-manifest
+        part: body
+        words:
+          - '"/img/log-viewer-32.png":'
+          - '"/app.js":'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'window\.LogViewer = \{.*?"version":"v?([0-9]+\.[0-9]+\.[0-9]+)"'

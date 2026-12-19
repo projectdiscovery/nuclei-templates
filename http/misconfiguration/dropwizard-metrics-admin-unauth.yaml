@@ -1,0 +1,45 @@
+id: dropwizard-metrics-admin-unauth
+
+info:
+  name: Dropwizard Metrics AdminServlet - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Dropwizard Metrics AdminServlet (Dropwizard admin port) is reachable without authentication and returns a full JVM thread dump from /threads.
+    The same unauthenticated servlet exposes internal metrics and health check results (often with exception messages and backend hostnames); Dropwizard's admin connector also accepts operational tasks (POST /tasks/...), which this check does not call.
+  impact: |
+    Attackers can read thread dumps, stack traces, internal class and package names, connector bindings, metrics and health check details that map the internals of the Java service.
+  remediation: |
+    Do not expose the admin connector (default port 8081 or /admin) to untrusted networks. Bind it to localhost or an internal interface, or protect the admin context with authentication.
+  reference:
+    - https://github.com/dropwizard/metrics/blob/release/4.2.x/metrics-servlets/src/main/java/com/codahale/metrics/servlets/ThreadDumpServlet.java
+    - https://github.com/dropwizard/metrics/blob/release/4.2.x/metrics-jvm/src/main/java/com/codahale/metrics/jvm/ThreadDump.java
+    - https://github.com/dropwizard/dropwizard/blob/release/4.0.x/docs/source/manual/core.rst
+  metadata:
+    max-request: 2
+    vendor: dropwizard
+    product: metrics
+    shodan-query: http.html:"Operational Menu"
+    fofa-query: body="<h1>Operational Menu"
+  tags: misconfig,unauth,exposure,dropwizard,metrics,java
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/threads"
+      - "{{BaseURL}}/admin/threads"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^"[^"\r\n]*" id=[0-9]+ state=(?:NEW|RUNNABLE|BLOCKED|WAITING|TIMED_WAITING|TERMINATED)'
+          - '(?m)^    at [^\s(]+\('
+        condition: and
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,56 @@
+id: parse-dashboard-config-exposure
+
+info:
+  name: Parse Dashboard - Configuration with Master Key Exposed
+  author: pdneo
+  severity: critical
+  description: |
+    Parse Dashboard serves its parse-dashboard-config.json to anonymous remote users. This happens when the dashboard runs with --dev, or without dashboard users behind a reverse proxy on the same host in older releases.
+    The file lists every configured app with its serverURL, application id and master key, which gives full read and write access to the Parse Server data.
+  remediation: |
+    Do not run Parse Dashboard with --dev in production, configure dashboard users (users / PARSE_DASHBOARD_USER_ID), serve it over HTTPS, restrict it to trusted networks, and rotate any master key that was exposed.
+  reference:
+    - https://github.com/parse-community/parse-dashboard#running-as-express-middleware
+    - https://github.com/parse-community/parse-dashboard/blob/alpha/Parse-Dashboard/app.js
+  classification:
+    cpe: cpe:2.3:a:parseplatform:parse-dashboard:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 2
+    vendor: parseplatform
+    product: parse-dashboard
+    shodan-query: http.title:"parse dashboard"
+    fofa-query: title="parse dashboard"
+  tags: parse,parse-dashboard,parseplatform,baas,exposure,misconfig,config,unauth
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/parse-dashboard-config.json"
+      - "{{BaseURL}}/dashboard/parse-dashboard-config.json"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"apps"\s*:\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"appId":'
+          - '"masterKey":'
+          - '"serverURL":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: app_name
+        part: body
+        json:
+          - '.apps[].appName'

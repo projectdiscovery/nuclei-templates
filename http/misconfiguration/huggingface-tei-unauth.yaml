@@ -1,0 +1,48 @@
+id: huggingface-tei-unauth
+
+info:
+  name: Hugging Face Text Embeddings Inference - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A Hugging Face Text Embeddings Inference (TEI) server answers its model API without an API key. TEI only protects /info and its embed, rerank, predict and tokenize routes when started with --api-key, so a public /info disclosing the served model (on a server whose OpenAPI document identifies TEI) means anyone can use the embedding or reranking model.
+  impact: |
+    Anyone can enumerate the served model and run embedding, reranking or classification requests on the operator's hardware.
+  remediation: |
+    Start TEI with --api-key (API_KEY), bind it to an internal interface, and restrict network access.
+  reference:
+    - https://github.com/huggingface/text-embeddings-inference/blob/v1.10.1/router/src/http/server.rs
+    - https://huggingface.co/docs/text-embeddings-inference/en/cli_arguments
+  classification:
+    cpe: cpe:2.3:a:huggingface:text_embeddings_inference:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: huggingface
+    product: text_embeddings_inference
+    shodan-query: '"Text Embeddings Inference"'
+  tags: misconfig,unauth,exposure,huggingface,tei,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api-doc/openapi.json"
+      - "{{BaseURL}}/info"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^\\{\"openapi\":\"[0-9.]+\",\"info\":\\{\"title\":\"Text Embeddings Inference\"", body_1)'
+          - 'status_code_2 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'contains_all(body_2, "\"model_id\":\"", "\"max_batch_tokens\":")'
+          - 'regex("\"model_type\":\\{\"(embedding|reranker|classifier)\":", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: model_id
+        part: body_2
+        group: 1
+        regex:
+          - '"model_id":"([^"]+)"'

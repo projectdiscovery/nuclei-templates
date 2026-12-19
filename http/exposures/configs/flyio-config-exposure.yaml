@@ -1,0 +1,47 @@
+id: flyio-config-exposure
+
+info:
+  name: Fly.io fly.toml Configuration - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Fly.io application configuration file (fly.toml) is served from the web root. It names the Fly app and primary region and lists services, internal ports, mounts, release commands and the plain-text [env] variables.
+  remediation: |
+    Deploy only the site's build output, not the repository root, or deny fly.toml in the web server configuration. Keep secrets in `fly secrets` rather than [env].
+  reference:
+    - https://fly.io/docs/reference/configuration/
+    - https://fly.io/docs/apps/secrets/
+  metadata:
+    max-request: 1
+    vendor: fly
+    product: flyctl
+  tags: exposure,config,flyio,fly,paas,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/fly.toml"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?m)^app[ \\t]*=[ \\t]*[\"\\x27][A-Za-z0-9_-]+[\"\\x27]", body) && (regex("(?m)^primary_region[ \\t]*=", body) || regex("(?m)^kill_signal[ \\t]*=", body) || regex("(?m)^\\[(http_service|\\[services\\]|\\[vm\\]|\\[mounts\\]|\\[statics\\])\\]", body) || contains(body, "fly.toml app configuration file"))'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '(?m)^app[ \t]*=[ \t]*["'']([A-Za-z0-9_-]+)'

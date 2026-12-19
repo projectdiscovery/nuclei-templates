@@ -1,0 +1,56 @@
+id: hadoop-namenode-rpc-unauth
+
+info:
+  name: Apache Hadoop HDFS NameNode RPC - SIMPLE Authentication Accepted
+  author: pdneo
+  severity: high
+  description: |
+    The HDFS NameNode RPC port accepted a connection with SIMPLE authentication (no Kerberos): a ClientProtocol.getServerDefaults call sent as an arbitrary user name succeeded. Hadoop then trusts any user name the client claims, including the hdfs superuser.
+    Hadoop uses SIMPLE authentication unless hadoop.security.authentication is set to kerberos; the NameNode RPC port is 8020 (often 9000).
+  impact: |
+    An attacker can impersonate any user, including hdfs, and read, overwrite or delete every file in HDFS.
+  remediation: |
+    Enable Kerberos (hadoop.security.authentication=kerberos, hadoop.security.authorization=true), set hadoop.rpc.protection, and restrict the NameNode RPC port to the cluster network.
+  reference:
+    - https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/SecureMode.html
+    - https://github.com/apache/hadoop/blob/trunk/hadoop-common-project/hadoop-common/src/main/java/org/apache/hadoop/ipc/Server.java
+    - https://github.com/apache/hadoop/blob/trunk/hadoop-common-project/hadoop-common/src/main/proto/RpcHeader.proto
+    - https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsPermissionsGuide.html
+  classification:
+    cpe: cpe:2.3:a:apache:hadoop:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: hadoop
+    shodan-query: port:8020 "hadoop"
+    fofa-query: protocol="hadoop-ipc"
+  tags: network,apache,hadoop,hdfs,namenode,rpc,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      # connection header "hrpc", IPC version 9, service class 0, auth protocol NONE (SIMPLE);
+      # connection context (callId -3, effectiveUser "nuclei", protocol) and one call (callId 0):
+      # ClientProtocol.getServerDefaults (no arguments, read-only)
+      - data: "68727063090000000000561a08021000180522106e75636c65692d6861646f6f702d303128013a12080a066e75636c65691a2e6f72672e6170616368652e6861646f6f702e686466732e70726f746f636f6c2e436c69656e7450726f746f636f6c000000621a08021000180022106e75636c65692d6861646f6f702d30312801450a1167657453657276657244656661756c7473122e6f72672e6170616368652e6861646f6f702e686466732e70726f746f636f6c2e436c69656e7450726f746f636f6c180100"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 8020,9000
+    read-size: 2048
+
+    matchers-condition: or
+    matchers:
+      # RpcResponseHeaderProto: callId 0, status SUCCESS, serverIpcVersionNum 9, our clientId echoed
+      - type: dsl
+        name: simple-auth-accepted
+        dsl:
+          - 'regex("^[0-9a-f]{8}[0-9a-f]{2}080010001809", hex_encode(data)) && contains(hex_encode(data), "3a106e75636c65692d6861646f6f702d3031")'
+
+      # SIMPLE authentication accepted, call refused by a service-level ACL (hadoop.security.authorization):
+      # the claimed user name is still trusted, so any ACL-listed user can be impersonated
+      - type: word
+        name: simple-auth-acl-denied
+        part: data
+        words:
+          - "(auth:SIMPLE) is not authorized for protocol"

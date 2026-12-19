@@ -1,0 +1,71 @@
+id: phpbb-detect
+
+info:
+  name: phpBB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    phpBB forum software was detected through the prosilver style.cfg file, the footer credit line, the prosilver body id or its phpbb3_ session cookies.
+  reference:
+    - https://www.phpbb.com/
+    - https://github.com/phpbb/phpbb/blob/3.3.x/phpBB/styles/prosilver/style.cfg
+    - https://github.com/phpbb/phpbb/blob/3.3.x/phpBB/phpbb/controller/helper.php
+    - https://github.com/phpbb/phpbb/blob/3.3.x/phpBB/styles/prosilver/template/overall_header.html
+  classification:
+    cpe: cpe:2.3:a:phpbb:phpbb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: phpbb
+    product: phpbb
+    shodan-query: http.component:"phpbb"
+    fofa-query: app="phpbb"
+  tags: tech,phpbb,forum,cms,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/styles/prosilver/style.cfg"
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/forum/"
+      - "{{BaseURL}}/phpbb/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: style-cfg
+        part: body
+        regex:
+          - '(?m)^# phpBB Style Configuration File'
+          - '(?m)^(?:phpbb_)?version = [0-9]+\.[0-9]+'
+        condition: and
+
+      - type: regex
+        name: credit-line
+        part: body
+        regex:
+          - 'Powered by <a href="https?://www\.phpbb\.com/?"[^>]*>phpBB</a>'
+
+      - type: word
+        name: prosilver-body
+        part: body
+        words:
+          - '<body id="phpbb" class="'
+          - 'styles/prosilver/'
+        condition: and
+
+      - type: regex
+        name: session-cookie
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie: phpbb3_[a-z0-9]+_(?:sid|u|k)='
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^phpbb_version = ([0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9-]*)'
+          - '(?m)^version = (3\.0\.[0-9]+)'

@@ -1,0 +1,51 @@
+id: confluent-schema-registry-detect
+
+info:
+  name: Confluent Schema Registry - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Confluent Schema Registry was detected through its application/vnd.schemaregistry JSON responses (version from /v1/metadata/version on 7.2 and later) or, when HTTP Basic authentication is enabled, through the SchemaRegistry realm. The default port is 8081.
+  reference:
+    - https://docs.confluent.io/platform/current/schema-registry/develop/api.html
+    - https://docs.confluent.io/platform/current/schema-registry/security/index.html
+    - https://github.com/confluentinc/schema-registry/blob/master/core/src/main/java/io/confluent/kafka/schemaregistry/rest/resources/ServerMetadataResource.java
+    - https://github.com/confluentinc/schema-registry/blob/master/core/src/main/java/io/confluent/kafka/schemaregistry/rest/resources/RootResource.java
+  metadata:
+    max-request: 2
+    vendor: confluent
+    product: schema_registry
+    shodan-query: "application/vnd.schemaregistry.v1+json"
+    fofa-query: header="application/vnd.schemaregistry.v1+json"
+  tags: tech,confluent,schema-registry,kafka,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/metadata/version"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/vnd.schemaregistry")'
+        condition: and
+
+      - type: regex
+        name: basic-auth
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*basic realm="SchemaRegistry"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9][^"]*)","commitId"'

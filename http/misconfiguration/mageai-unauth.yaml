@@ -1,0 +1,38 @@
+id: mageai-unauth
+
+info:
+  name: Mage AI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Mage AI was found with user authentication disabled (REQUIRE_USER_AUTHENTICATION=False, the default up to 0.9.76). Its API lists pipelines to anonymous users (checked together with the Mage /api/status document), and the same UI lets anyone edit and run Python/SQL blocks and open a terminal on the server.
+  impact: |
+    Unauthenticated attackers can read pipeline code, secrets and connection settings, and execute arbitrary code on the Mage server through pipeline blocks or the web terminal.
+  remediation: |
+    Set REQUIRE_USER_AUTHENTICATION=True (the default since 0.9.78), change the default owner password, and do not expose Mage (port 6789) to untrusted networks.
+  reference:
+    - https://github.com/mage-ai/mage-ai/blob/master/mage_ai/settings/server.py
+    - https://docs.mage.ai/production/authentication/overview
+  metadata:
+    max-request: 2
+    vendor: mage_ai
+    product: mage-ai
+    shodan-query: http.title:"Mage"
+    fofa-query: title="Mage"
+  tags: mageai,mage,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/status"
+      - "{{BaseURL}}/api/pipelines"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body_1, "\"statuses\": [", "\"is_instance_manager\":", "\"scheduler_status\":")'
+          - 'status_code_2 == 200'
+          - 'contains_all(body_2, "{\"pipelines\": [", "\"metadata\": {")'
+          - 'contains(header_2, "application/json")'
+        condition: and

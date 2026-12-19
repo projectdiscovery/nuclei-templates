@@ -1,0 +1,63 @@
+id: phoenix-debug-errors
+
+info:
+  name: Phoenix Framework Debug Errors - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Phoenix application runs with debug_errors enabled, so Plug.Debugger renders the development error page. A request for an unknown route raises Phoenix.Router.NoRouteError, and the page lists every route of the application together with the stack trace, source code excerpts, request parameters, headers and session.
+  remediation: |
+    Set debug_errors: false on the endpoint for every environment reachable from the network (it is only enabled in config/dev.exs by default) and do not run internet-facing applications with MIX_ENV=dev.
+  reference:
+    - https://hexdocs.pm/phoenix/Phoenix.Endpoint.html#module-runtime-configuration
+    - https://hexdocs.pm/plug/Plug.Debugger.html
+    - https://github.com/elixir-plug/plug/blob/main/lib/plug/templates/debugger.html.eex
+    - https://github.com/phoenixframework/phoenix/blob/main/lib/phoenix/router.ex
+  classification:
+    cpe: cpe:2.3:a:phoenixframework:phoenix:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: phoenixframework
+    product: phoenix
+    shodan-query: http.html:"Phoenix.Router.NoRouteError"
+  tags: misconfig,debug,phoenix,elixir,plug,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+      - |
+        POST / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+        Content-Length: 0
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: html
+        part: body
+        regex:
+          - '<h5 class="struct">\s*Phoenix\.Router\.NoRouteError\s*<small>at '
+          - '<div class="banner"><h3>Available routes</h3>'
+        condition: and
+
+      - type: word
+        name: markdown
+        part: body
+        words:
+          - "** (Phoenix.Router.NoRouteError) no route found for "
+          - "## Connection details"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: router
+        part: body
+        group: 1
+        regex:
+          - 'no route found for [A-Z]+ \S+ \(([A-Za-z0-9_.]+)\)'

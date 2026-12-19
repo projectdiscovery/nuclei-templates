@@ -1,0 +1,60 @@
+id: cisco-rv-vpn-router-panel
+
+info:
+  name: Cisco RV160/RV260/RV340/RV345 VPN Router Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Cisco Small Business RV160, RV260, RV340 or RV345 series VPN router web management interface was detected.
+  reference:
+    - https://www.cisco.com/c/en/us/support/smb/product-support/small-business/Device-Emulators-Small-Business.html
+    - https://github.com/halmartin/cisco-rv34x/blob/HEAD/src-comcerto-openwrt-ls1024_7.0.0-rc0-gpl/package/nginx/files/etc/nginx/conf.d/web.conf
+    - https://github.com/chaitin/xray-plugins/blob/main/finger/ehole/CISCO-RV340.yml
+    - https://sec-consult.com/vulnerability-lab/advisory/multiple-vulnerabilities-in-cisco-router-series-rv34x-rv26x-and-rv16x/
+  classification:
+    cpe: cpe:2.3:o:cisco:rv340_firmware:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: cisco
+    product: rv340_firmware
+    shodan-query:
+      - http.html:"cisco rv340"
+      - http.title:"Cisco RV340 VPN Router"
+    fofa-query:
+      - title="cisco rv340"
+      - title="cisco rv345"
+  tags: panel,cisco,rv340,rv345,rv160,rv260,router,vpn,smb,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/login.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: rv34x
+        part: body
+        regex:
+          # title plus the RV34x login page's own crypto helper script
+          - '(?is)<title>Cisco RV34[05][a-z]? (?:VPN Router|Configuration Utility)</title>.*src="lib/encrypt/0-0-1/md5\.js"'
+
+      - type: word
+        name: rv16x-rv26x
+        part: body
+        words:
+          - 'ng-app="dniCiscoModule"'
+          - '<title ng-bind="_L.SYSTEM_TITLE">'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: model
+        part: body
+        group: 1
+        regex:
+          - '(?i)<title>Cisco (RV34[05][a-z]?) '
+          - 'id="pid_version" name="pid_version" value="(RV[0-9]+[A-Z]*)"'

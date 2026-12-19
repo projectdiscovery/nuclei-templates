@@ -1,0 +1,55 @@
+id: kafdrop-panel
+
+info:
+  name: Kafdrop Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Kafdrop, a web UI for browsing Apache Kafka brokers, topics and consumer groups, was detected through its Spring Boot build info or its broker list page.
+    Kafdrop listens on port 9000 by default.
+  reference:
+    - https://github.com/obsidiandynamics/kafdrop
+    - https://github.com/obsidiandynamics/kafdrop/blob/master/src/main/resources/templates/cluster-overview.ftlh
+    - https://github.com/obsidiandynamics/kafdrop/blob/master/src/main/resources/application.yml
+  metadata:
+    max-request: 2
+    vendor: obsidiandynamics
+    product: kafdrop
+    shodan-query: 'http.title:"Kafdrop: Broker List"'
+    fofa-query: 'title="Kafdrop: Broker List"'
+  tags: panel,obsidiandynamics,kafdrop,kafka,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/actuator/info"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: actuator-build-info
+        part: body
+        words:
+          - '"artifact":"kafdrop"'
+          - '"group":"com.obsidiandynamics.kafdrop"'
+        condition: and
+
+      - type: word
+        name: broker-list
+        part: body
+        words:
+          - "<title>Kafdrop: "
+          - "kafdrop-logo.svg"
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"build"\s*:\s*\{[^}]*"version"\s*:\s*"([^"]+)"'
+          - '<div id="kafdropVersion">([0-9][^ <]*)'

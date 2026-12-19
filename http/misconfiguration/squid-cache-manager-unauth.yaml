@@ -1,0 +1,64 @@
+id: squid-cache-manager-unauth
+
+info:
+  name: Squid Cache Manager - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Squid cache manager answered the "info" report without authentication. The manager interface is meant for localhost only (default "http_access allow localhost manager" / "http_access deny manager"); here it is reachable remotely.
+    The template requests /squid-internal-mgr/info (Squid 3.2 and later) and falls back to the legacy cache_object://<host>/info URL (Squid 3.1 and older).
+  impact: |
+    Remote users can read the Squid version, uptime and traffic statistics and, through other manager reports (client_list, active_requests, ipcache, fqdncache), client IP addresses, internal host names and the URLs other users are fetching.
+  remediation: |
+    Keep "http_access deny manager" (after "http_access allow localhost manager") ahead of any broader allow rule, protect manager actions with cachemgr_passwd, and do not expose the proxy port to untrusted networks.
+  reference:
+    - https://wiki.squid-cache.org/Features/CacheManager/Index
+    - https://www.squid-cache.org/Doc/config/cachemgr_passwd/
+    - https://hackerone.com/reports/824203
+  classification:
+    cpe: cpe:2.3:a:squid-cache:squid:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: squid-cache
+    product: squid
+    shodan-query: http.server:"squid"
+    fofa-query: server="squid"
+  tags: squid-cache,squid,proxy,cachemgr,misconfig,unauth,exposure
+
+http:
+  - raw:
+      - |+
+        GET /squid-internal-mgr/info HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+        Connection: close
+
+
+      - |+
+        GET cache_object://{{Hostname}}/info HTTP/1.0
+        Accept: */*
+
+
+    unsafe: true
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Squid Object Cache: Version"
+          - "Start Time:"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'Squid Object Cache: Version ([0-9][0-9A-Za-z.\-]*)'

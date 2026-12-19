@@ -1,0 +1,43 @@
+id: oban-web-unauth
+
+info:
+  name: Oban Web - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Oban Web job dashboard (Elixir) rendered for an anonymous request. Mounted with oban_dashboard "/oban" and the default resolver, it grants every visitor full access (resolve_access returns :all), so anyone can browse jobs and their arguments and errors, and cancel, retry or delete jobs and pause or scale queues. The standalone oban-dash image also serves it at /oban without auth unless BASIC_AUTH_USER/PASS are set.
+    The template reads the dashboard page only.
+  impact: |
+    Unauthenticated users can read background job arguments and errors and can cancel, retry or delete jobs and change queue state.
+  remediation: |
+    Mount oban_dashboard inside an authenticated pipeline and supply a resolver whose resolve_user/resolve_access deny anonymous users (or return :read_only); for the standalone image set BASIC_AUTH_USER and BASIC_AUTH_PASS.
+  reference:
+    - https://hexdocs.pm/oban_web/installation.html
+    - https://github.com/oban-bg/oban_web/blob/main/lib/oban/web/resolver.ex
+    - https://github.com/oban-bg/oban_web/blob/main/guides/introduction/standalone.md
+  metadata:
+    max-request: 1
+    vendor: oban
+    product: oban_web
+    shodan-query: http.title:"Jobs • Oban"
+  tags: misconfig,unauth,exposure,oban,oban-web,elixir,phoenix,queue,dashboard
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/oban"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "• Oban</title>"
+          - "oban:theme"
+          - "data-phx-main"
+          - 'id="nav-jobs"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

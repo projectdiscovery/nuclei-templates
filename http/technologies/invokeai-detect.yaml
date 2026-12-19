@@ -1,0 +1,49 @@
+id: invokeai-detect
+
+info:
+  name: InvokeAI - Detect
+  author: pdneo
+  severity: info
+  description: |
+    InvokeAI (Invoke Community Edition) Stable Diffusion web server was detected through the title of its web UI, and its version was read from the unauthenticated /api/v1/app/version endpoint.
+    The server listens on TCP 9090 by default.
+  reference:
+    - https://github.com/invoke-ai/InvokeAI/blob/v6.14.4/invokeai/frontend/web/index.html
+    - https://github.com/invoke-ai/InvokeAI/blob/v6.14.4/invokeai/app/api/routers/app_info.py
+    - https://github.com/invoke-ai/InvokeAI/blob/v7.0.0-beta.3/invokeai/frontend/webv2/index.html
+    - https://github.com/invoke-ai/InvokeAI/blob/v3.0.0/invokeai/frontend/web/index.html
+  metadata:
+    max-request: 2
+    vendor: invoke
+    product: invokeai
+    shodan-query:
+      - http.title:"Invoke - Community Edition"
+      - http.title:"InvokeAI - A Stable Diffusion Toolkit"
+    fofa-query:
+      - title="Invoke - Community Edition"
+      - title="InvokeAI - A Stable Diffusion Toolkit"
+  tags: tech,invoke,invokeai,stable-diffusion,ai,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/app/version"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        name: web-ui
+        dsl:
+          - 'contains_any(body_1, "<title>Invoke - Community Edition</title>", "<title>Invoke Workbench</title>", "<title>InvokeAI - A Stable Diffusion Toolkit</title>")'
+          - 'contains_any(body_1, "invoke-favicon", "invoke-icon.svg", "<div id=\"root\"></div>")'
+          - 'status_code_2 > 0'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '^\{"version":"([0-9]+\.[0-9]+\.[0-9]+(?:[a-z]+[0-9]*|\.post[0-9]+|-?(?:alpha|beta|rc)\.?[0-9]+)?)"'

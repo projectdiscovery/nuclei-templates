@@ -1,0 +1,52 @@
+id: comfyui-unauth
+
+info:
+  name: ComfyUI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    ComfyUI answers /system_stats without authentication. ComfyUI has no built-in login, so anyone who can reach it can queue workflows, upload files, read and write user data, and, through the bundled ComfyUI-Manager, install custom nodes, which run arbitrary Python on the server.
+  impact: |
+    An attacker can install a custom node from the Manager registry or abuse an installed node to execute code on the host, use the GPU for their own jobs, and read prompts, workflows and generated images. Exposed instances have been mass-exploited by cryptomining and backdoor campaigns.
+  remediation: |
+    Do not expose ComfyUI to untrusted networks. Bind it to 127.0.0.1 (omit --listen), or put it behind an authenticating reverse proxy or VPN, and keep ComfyUI-Manager at security_level normal or stronger.
+  reference:
+    - https://github.com/comfyanonymous/ComfyUI/blob/master/server.py
+    - https://github.com/Comfy-Org/ComfyUI-Manager#security-policy
+    - https://thehackernews.com/2026/04/over-1000-exposed-comfyui-instances.html
+  metadata:
+    max-request: 1
+    vendor: comfy-org
+    product: comfyui
+    shodan-query: http.title:"ComfyUI"
+    fofa-query: title="ComfyUI"
+  tags: misconfig,unauth,comfyui,comfy-org,ai,image-generation,rce,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/system_stats"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"system":'
+          - '"python_version":'
+          - '"embedded_python":'
+          - '"devices":'
+          - '"torch_vram_total":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"comfyui_version":\s*"([^"]+)"'

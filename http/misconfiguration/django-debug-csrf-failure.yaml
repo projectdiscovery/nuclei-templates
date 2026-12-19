@@ -1,0 +1,51 @@
+id: django-debug-csrf-failure
+
+info:
+  name: Django Debug Mode - CSRF Failure Page
+  author: pdneo
+  severity: medium
+  description: |
+    Django is running with DEBUG = True. A POST without a CSRF cookie or token returned Django's CSRF failure page with its debug-only help section ("Reason given for failure", CSRF_FAILURE_VIEW). This catches debug deployments whose technical 404 page is hidden by a catch-all route (single-page apps, APIs), since any CSRF-protected view answers this way.
+    The request is a POST without a body, which CsrfViewMiddleware rejects before the view runs.
+  remediation: |
+    Set DEBUG = False in production settings and do not expose the development server to untrusted networks.
+  reference:
+    - https://docs.djangoproject.com/en/stable/ref/csrf/
+    - https://docs.djangoproject.com/en/stable/ref/settings/#debug
+    - https://github.com/django/django/blob/main/django/views/templates/csrf_403.html
+  classification:
+    cpe: cpe:2.3:a:djangoproject:django:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: djangoproject
+    product: django
+  tags: django,debug,misconfig,python,csrf,djangoproject
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/admin/login/"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<p>Reason given for failure:</p>"
+          - "CSRF_FAILURE_VIEW"
+        condition: and
+
+      - type: status
+        status:
+          - 403
+
+    extractors:
+      - type: regex
+        name: reason
+        part: body
+        group: 1
+        regex:
+          - 'Reason given for failure:</p>\s*<pre>\s*([^<\n]+?)\s*</pre>'

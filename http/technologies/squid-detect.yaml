@@ -1,0 +1,51 @@
+id: squid-detect
+
+info:
+  name: Squid Proxy - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Squid caching proxy was detected through its Server, Via or X-Squid-Error response headers or its built-in error page.
+    A forward proxy usually listens on 3128 and answers a plain GET / with an ERR_INVALID_URL error page.
+  reference:
+    - https://www.squid-cache.org/
+    - https://github.com/squid-cache/squid
+    - https://www.squid-cache.org/Doc/config/httpd_suppress_version_string/
+  classification:
+    cpe: cpe:2.3:a:squid-cache:squid:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: squid-cache
+    product: squid
+    shodan-query: http.server:"squid"
+  tags: tech,squid-cache,squid,proxy,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: header
+        part: header
+        regex:
+          - '(?mi)^Server: squid(?:/[0-9][0-9.]*)?\s*$'
+          - '(?mi)^X-Squid-Error: \S+'
+          - '(?mi)^Via: [^\r\n]*\(squid(?:/[0-9][0-9.]*)?\)'
+        condition: or
+
+      - type: regex
+        name: error-page
+        part: body
+        regex:
+          - '(?m)<p>Generated [^<]+ by [^<]+ \(squid(?:/[0-9][0-9.]*)?\)</p>'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)squid/([0-9]+(?:\.[0-9]+)+)'

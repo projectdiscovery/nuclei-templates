@@ -1,0 +1,42 @@
+id: libvirt-unauth
+
+info:
+  name: libvirt - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The libvirt RPC daemon accepts connections on its plain TCP port without authentication (auth_tcp = "none"). The template opens a read-only connection to libvirt's built-in test driver (test:///default), which only succeeds when no credentials are required; with the same access a client can open the real hypervisor and control its virtual machines.
+  impact: |
+    An unauthenticated attacker can list, start, stop and define virtual machines and storage on the host, which amounts to full control of the hypervisor and usually of the host itself.
+  remediation: |
+    Disable the plain TCP listener (listen_tcp = 0, or stop libvirtd-tcp.socket / virtproxyd-tcp.socket), or set auth_tcp = "sasl" and prefer the TLS listener (16514) with client certificates. Restrict access to 16509/tcp with a firewall.
+  reference:
+    - https://libvirt.org/remote.html
+    - https://libvirt.org/auth.html
+    - https://github.com/libvirt/libvirt/blob/master/src/remote/libvirtd.conf.in
+    - https://github.com/libvirt/libvirt/blob/master/src/remote/remote_protocol.x
+  classification:
+    cpe: cpe:2.3:a:redhat:libvirt:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: redhat
+    product: libvirt
+  tags: network,redhat,libvirt,unauth,misconfig,tcp,virtualization,vuln
+
+tcp:
+  - inputs:
+      # len=56 prog=0x20008086 vers=1 proc=1 (CONNECT_OPEN) type=CALL serial=1 status=OK
+      # args: name="test:///default" (libvirt's in-memory mock driver), flags=1 (VIR_CONNECT_RO)
+      - data: "00000038200080860000000100000001000000000000000100000000000000010000000f746573743a2f2f2f64656661756c740000000001"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 16509
+    read-size: 512
+
+    matchers:
+      - type: binary
+        binary:
+          # len=28 prog vers=1 proc=1 type=REPLY serial=1 status=OK (no error payload)
+          - "0000001c200080860000000100000001000000010000000100000000"

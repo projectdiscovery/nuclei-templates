@@ -1,0 +1,45 @@
+id: marimo-notebook-unauth
+
+info:
+  name: marimo Notebook Editor - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A marimo notebook server running in edit mode without an access token was detected. Anyone who can reach it can create and run notebook cells, i.e. execute Python code on the host.
+  impact: |
+    Unauthenticated attackers can execute arbitrary Python code and shell commands with the privileges of the marimo process and read or modify notebooks and files.
+  remediation: |
+    Do not run `marimo edit` with `--no-token`; keep the default access token or set `--token-password`, bind the editor to localhost, and put it behind an authenticating proxy. Use `marimo run` for read-only apps.
+  reference:
+    - https://github.com/marimo-team/marimo/blob/main/marimo/_server/api/endpoints/health.py
+    - https://docs.marimo.io/guides/deploying/authentication/
+  metadata:
+    max-request: 2
+    vendor: marimo-team
+    product: marimo
+    shodan-query: 'http.title:"marimo"'
+  tags: marimo,notebook,python,ai,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/status"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body_1, "data-marimo=\"true\"", "<marimo-version")'
+          - 'status_code_2 == 200'
+          - 'contains_all(body_2, "\"status\":\"healthy\"", "\"mode\":\"edit\"", "\"lsp_running\":", "\"requirements\":")'
+          - 'contains(header_2, "application/json")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '"version":"([0-9][^"]*)"'

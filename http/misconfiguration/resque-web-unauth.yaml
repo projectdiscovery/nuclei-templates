@@ -1,0 +1,53 @@
+id: resque-web-unauth
+
+info:
+  name: Resque Web - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Resque Web dashboard was reachable without authentication and returned its queue overview, including the Redis connection it uses.
+    Resque Web has no authentication of its own; anonymous users can read failed job arguments and backtraces, see the Redis host, and retry or remove jobs and queues.
+  remediation: |
+    Wrap Resque::Server in authentication (for example Rack::Auth::Basic or a Rails routes constraint such as authenticate :user) or do not expose it outside trusted networks.
+  reference:
+    - https://github.com/resque/resque#the-front-end
+    - https://github.com/resque/resque/blob/master/lib/resque/server/views/overview.erb
+  classification:
+    cpe: cpe:2.3:a:resque:resque:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: resque
+    product: resque
+    shodan-query: http.title:"Resque" http.html:"Connected to Redis namespace"
+    fofa-query: body="Connected to Redis namespace"
+  tags: misconfig,unauth,resque,ruby,redis,queue
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/resque/overview"
+      - "{{BaseURL}}/overview"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<h1 class='wi'>Queues</h1>"
+          - "<table class='queues'>"
+          - "Connected to Redis namespace"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: redis
+        part: body
+        group: 1
+        regex:
+          - 'Connected to Redis namespace [^<]*?(rediss?://[^<&\s]+)'

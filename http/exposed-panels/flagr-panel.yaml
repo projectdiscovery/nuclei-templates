@@ -1,0 +1,39 @@
+id: flagr-panel
+
+info:
+  name: Flagr Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenFlagr feature flag service web UI was detected, either directly or through its basic-auth challenge combined with the Flagr health endpoint.
+    The service listens on TCP 18000 by default.
+  reference:
+    - https://github.com/openflagr/flagr
+    - https://github.com/openflagr/flagr/blob/main/browser/flagr-ui/index.html
+    - https://github.com/openflagr/flagr/blob/main/pkg/config/middleware.go
+  metadata:
+    max-request: 2
+    vendor: openflagr
+    product: flagr
+    shodan-query: http.title:"Flagr"
+    fofa-query: title="Flagr"
+  tags: panel,openflagr,flagr,feature-flags,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/v1/health HTTP/1.1
+        Host: {{Hostname}}
+
+    stop-at-first-match: true
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Flagr</title>") && contains(body_1, "flagr-ui")'
+          - 'status_code_1 == 401 && contains(header_1, "Basic realm=\"you shall not pass\"") && contains(body_1, "Not authorized") && status_code_2 == 200 && regex("^\\{\"status\":\"OK\"\\}\\s*$", body_2)'
+        condition: or

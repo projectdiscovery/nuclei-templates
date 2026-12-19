@@ -1,0 +1,58 @@
+id: fooocus-unauth
+
+info:
+  name: Fooocus - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Fooocus serves its full Gradio UI configuration to anonymous users, so it runs without an auth.json login (Fooocus only enables authentication when auth.json exists and --listen or --share is used).
+  impact: |
+    Anyone can generate images on the server's GPU, and read generated images and the per-day log.html history of other users' prompts through the /file= route that Fooocus allows for its outputs folder.
+  remediation: |
+    Create auth.json with user credentials, bind Fooocus to 127.0.0.1 (drop --listen), or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/lllyasviel/Fooocus
+    - https://github.com/lllyasviel/Fooocus/blob/main/webui.py
+    - https://github.com/lllyasviel/Fooocus/blob/main/modules/auth.py
+  metadata:
+    max-request: 1
+    vendor: lllyasviel
+    product: fooocus
+    shodan-query: 'html:"fooocus"'
+    fofa-query: body="fooocus_v2.jpg"
+  tags: misconfig,unauth,lllyasviel,fooocus,ai,image-generation,gradio,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<meta name="samples-path" content="file=[^"]*sdxl_styles/samples/fooocus_v2\.jpg'
+
+      - type: word
+        part: body
+        words:
+          - 'og:title" content="Fooocus'
+          - '"title":"Fooocus'
+          - '"components":['
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'og:title" content="Fooocus ([0-9][0-9.]*)'

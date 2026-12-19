@@ -1,0 +1,61 @@
+id: bull-board-unauth
+
+info:
+  name: Bull Board - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Bull Board queue API was reachable without authentication and returned the list of Bull/BullMQ queues with job counts and job data.
+    Bull Board has no built-in authentication, so anonymous users can read job payloads and retry, promote, clean or delete jobs and pause queues.
+  remediation: |
+    Mount Bull Board behind the application's authentication (for example an Express/Fastify auth middleware on the base path), enable readOnlyMode where writes are not needed, and do not expose the dashboard to the internet.
+  reference:
+    - https://github.com/felixmosh/bull-board
+    - https://github.com/felixmosh/bull-board/blob/master/packages/api/src/routes.ts
+    - https://github.com/felixmosh/bull-board/tree/master/examples/with-express-auth
+  metadata:
+    max-request: 5
+    vendor: felixmosh
+    product: bull-board
+    shodan-query: http.title:"Bull Dashboard"
+    fofa-query: title="Bull Dashboard"
+  tags: misconfig,unauth,felixmosh,bull-board,bullmq,redis,queue,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/queues/api/queues"
+      - "{{BaseURL}}/queues/api/queues"
+      - "{{BaseURL}}/bull-board/api/queues"
+      - "{{BaseURL}}/ui/api/queues"
+      - "{{BaseURL}}/api/queues"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"queues":['
+          - '"counts":{'
+          - '"readOnlyMode":'
+          - '"isPaused":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: queues
+        part: body
+        group: 1
+        regex:
+          - '\{"name":"([^"]+)","(?:statuses|counts)":'

@@ -1,0 +1,53 @@
+id: kohya-ss-unauth
+
+info:
+  name: Kohya_ss GUI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Kohya_ss GUI serves its full Gradio application (Dreambooth and LoRA training tabs) to anonymous users, so it was started without --username and --password.
+  impact: |
+    Anyone can start training and conversion jobs on the server's GPU with attacker-chosen paths and extra sd-scripts parameters, read and overwrite training configs and datasets under the allowed paths, and use the utilities that load and convert model files.
+  remediation: |
+    Start the GUI with --username and --password, keep --listen at 127.0.0.1, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/bmaltais/kohya_ss
+    - https://github.com/bmaltais/kohya_ss/blob/master/kohya_gui.py
+  metadata:
+    max-request: 1
+    vendor: bmaltais
+    product: kohya_ss
+    shodan-query: 'http.title:"Kohya_ss GUI"'
+    fofa-query: title="Kohya_ss GUI"
+  tags: misconfig,unauth,bmaltais,kohya_ss,kohya,stable-diffusion,training,ai,gradio,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"title":"Kohya_ss GUI'
+          - '"label":"Dreambooth"'
+          - '"label":"LoRA"'
+          - "window.gradio_config"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"title":"Kohya_ss GUI v?([0-9][0-9.]*)'

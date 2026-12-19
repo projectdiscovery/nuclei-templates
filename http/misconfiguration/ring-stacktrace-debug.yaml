@@ -1,0 +1,42 @@
+id: ring-stacktrace-debug
+
+info:
+  name: Clojure Ring Stacktrace Middleware - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    The Clojure Ring application is wrapped in ring.middleware.stacktrace/wrap-stacktrace (ring-devel, added automatically by lein-ring in development), so unhandled exceptions return the "Ring: Stacktrace" page with the exception message and the full Clojure/Java stack trace, revealing namespaces, middleware and library versions. The request sends a form Content-Type with an unknown charset, which makes Ring's params middleware throw while decoding the (empty) body.
+  remediation: |
+    Remove wrap-stacktrace / wrap-stacktrace-web from production handlers (for lein-ring, set :stacktraces? false or run an uberjar), and handle exceptions with a middleware that returns a generic 500 page.
+  reference:
+    - https://github.com/ring-clojure/ring/blob/master/ring-devel/src/ring/middleware/stacktrace.clj
+    - https://github.com/ring-clojure/ring/blob/master/ring-core/src/ring/middleware/params.clj
+    - https://github.com/weavejester/lein-ring#general-options
+  metadata:
+    max-request: 1
+    vendor: ring-clojure
+    product: ring
+    shodan-query: 'http.title:"Ring: Stacktrace"'
+  tags: misconfig,debug,ring,clojure,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+        Content-Type: application/x-www-form-urlencoded; charset=nuclei-invalid
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Ring: Stacktrace</title>"
+          - '<div id="exception"><h1>'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '<tr class="(?:clojure|java)"><td class="source">[^<]+</td><td class="method">'

@@ -1,0 +1,189 @@
+id: supabase-storage-anon-list
+
+info:
+  name: Supabase Storage - Bucket Listable with Public API Key
+  author: pdneo
+  severity: high
+  description: |
+    The page or JavaScript bundle ships a Supabase project URL and its public key (legacy anon JWT or sb_publishable_ key), and a Storage bucket the app uses can be listed with that key, because a storage.objects SELECT policy lets anonymous users read it. Anyone can then enumerate and usually download the bucket's files.
+    Buckets come from .storage.from("bucket") calls and /storage/v1/object/public|sign/<bucket>/ URLs in the code, then from the bucket list API, with uploads and documents as fallbacks. Conventional public-asset buckets (avatars, images, assets, media, logos and similar, which Supabase's own starter makes readable) are skipped. The proof is the read-only list call supabase-js uses (POST /storage/v1/object/list/<bucket>) with limit 1, which returns at most one object name and no file content.
+  remediation: |
+    Scope storage.objects SELECT policies to the owner (for example bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text) and to the authenticated role, keep buckets with private files non-public, and drop policies that grant SELECT to anon or public on whole buckets.
+  reference:
+    - https://supabase.com/docs/guides/storage/security/access-control
+    - https://supabase.com/docs/guides/storage/buckets/fundamentals
+    - https://github.com/supabase/supabase-js/blob/master/packages/core/storage-js/src/packages/StorageFileApi.ts
+    - https://github.com/supabase/storage
+  metadata:
+    max-request: 5
+    vendor: supabase
+    product: supabase
+    shodan-query: http.html:"supabase.co"
+    fofa-query: body="supabase.co"
+  tags: misconfig,unauth,exposure,supabase,baas,storage
+
+flow: |
+  http("page");
+  let budget = 4;
+  if (!(template["sb_ref"] && template["sb_key"]) && template["sb_bundle"]) {
+    set("bundle_path", iterate(template["sb_bundle"]).sort()[0]);
+    budget--;
+    http("bundle");
+  }
+  if (template["sb_ref"] && template["sb_key"]) {
+    set("ref", iterate(template["sb_ref"]).sort()[0]);
+    set("key", iterate(template["sb_key"]).sort()[0]);
+    let skip = /^(avatars?|profile[-_]?(pictures?|images?|photos?)|public|images?|img|photos?|pictures?|assets|static|media|logos?|icons?|thumbnails?|banners?|covers?|product[-_]?images?|blog[-_]?images?)$/i;
+    let names = iterate(template["sb_bucket"]).filter(b => !skip.test(b)).sort();
+    if (names.length === 0) {
+      budget--;
+      http("buckets");
+      names = iterate(template["sb_bucket_api"]).filter(b => !skip.test(b)).sort();
+    }
+    let todo = [];
+    for (let b of names.concat(["uploads", "documents"])) {
+      if (todo.indexOf(b) === -1) {
+        todo.push(b);
+      }
+    }
+    for (let b of todo.slice(0, budget)) {
+      set("bucket", b);
+      if (http("list")) {
+        break;
+      }
+    }
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+      - type: regex
+        name: sb_bucket
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.storage\s*\.\s*from\(\s*["''`]([A-Za-z0-9_.-]{1,63})["''`]\s*\)'
+          - '\.supabase\.co\\?/storage\\?/v1\\?/object\\?/(?:public|sign)\\?/([A-Za-z0-9_.-]{1,63})\\?/'
+
+      - type: regex
+        name: sb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: sb_ref
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'https?:\\?/\\?/([a-z]{20})\.supabase\.co'
+
+      - type: regex
+        name: sb_key
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJhbm9u|Jyb2xlIjoiYW5v|icm9sZSI6ImFub24i)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+          - '(sb_publishable_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+
+      - type: regex
+        name: sb_bucket
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '\.storage\s*\.\s*from\(\s*["''`]([A-Za-z0-9_.-]{1,63})["''`]\s*\)'
+          - '\.supabase\.co\\?/storage\\?/v1\\?/object\\?/(?:public|sign)\\?/([A-Za-z0-9_.-]{1,63})\\?/'
+
+  - id: buckets
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{ref}}.supabase.co:443
+        GET /storage/v1/bucket HTTP/1.1
+        Host: {{ref}}.supabase.co
+        apikey: {{key}}
+        Authorization: Bearer {{key}}
+        Accept: application/json
+
+    extractors:
+      - type: regex
+        name: sb_bucket_api
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"id"\s*:\s*"([A-Za-z0-9_.-]{1,63})"\s*,\s*"name"\s*:'
+
+  - id: list
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://{{ref}}.supabase.co:443
+        POST /storage/v1/object/list/{{bucket}} HTTP/1.1
+        Host: {{ref}}.supabase.co
+        apikey: {{key}}
+        Authorization: Bearer {{key}}
+        Accept: application/json
+        Content-Type: application/json
+
+        {"prefix":"","limit":1,"offset":0,"sortBy":{"column":"name","order":"asc"}}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{\s*"name"\s*:\s*"[^"]+"\s*,\s*"id"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: listable_bucket
+        dsl:
+          - 'concat(ref, ".supabase.co/storage/v1/object/list/", bucket)'
+
+      - type: regex
+        name: first_entry
+        part: body
+        group: 1
+        regex:
+          - '^\s*\[\s*\{\s*"name"\s*:\s*"([^"]+)"'

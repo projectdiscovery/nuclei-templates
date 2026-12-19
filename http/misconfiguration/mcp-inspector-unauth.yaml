@@ -1,0 +1,77 @@
+id: mcp-inspector-unauth
+
+info:
+  name: MCP Inspector - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    MCP Inspector is reachable without authentication. Its backend starts any local command as an MCP stdio server on request, so an unauthenticated caller can run commands on the host. The template reads only the proxy configuration (/config on the 0.x/1.x proxy, port 6277; /api/config on 2.x, port 6274) or, on 2.x, the web page that embeds the API token, and never opens /stdio, /sse or /api/mcp/connect.
+  impact: |
+    Remote command execution as the user running the Inspector, plus access to the environment variables and MCP server credentials it holds.
+  remediation: |
+    Upgrade to a current release, keep proxy authentication enabled (do not set DANGEROUSLY_OMIT_AUTH), bind the Inspector to 127.0.0.1 (do not set HOST=0.0.0.0 or DANGEROUSLY_BIND_ALL_INTERFACES), and reach it through an SSH tunnel or an authenticating reverse proxy.
+  reference:
+    - https://github.com/modelcontextprotocol/inspector
+    - https://github.com/modelcontextprotocol/inspector/security/advisories/GHSA-7f8r-222p-6f5g
+    - https://github.com/modelcontextprotocol/inspector/blob/main/clients/web/README.md#hosting-on-a-network
+    - https://nvd.nist.gov/vuln/detail/CVE-2025-49596
+  metadata:
+    max-request: 3
+    vendor: modelcontextprotocol
+    product: inspector
+    fofa-query: title="MCP Inspector"
+    shodan-query: http.title:"MCP Inspector"
+  tags: mcp,inspector,modelcontextprotocol,ai,llm,rce,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        GET /config HTTP/1.1
+        Host: {{Hostname}}
+        Origin: http://localhost:6274
+        Accept: application/json
+
+      - |
+        GET /api/config HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: proxy-config
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"defaultEnvironment\"", "\"defaultCommand\"", "\"defaultArgs\"")'
+        condition: and
+
+      - type: dsl
+        name: api-config
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"defaultEnvironment\"", "\"writable\"", "\"version\"")'
+        condition: and
+
+      - type: dsl
+        name: web-token
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "<title>MCP Inspector</title>")'
+          - 'regex("window\\.__INSPECTOR_API_TOKEN__\\s*=\\s*\"[0-9a-zA-Z]", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9][^"]*)"'

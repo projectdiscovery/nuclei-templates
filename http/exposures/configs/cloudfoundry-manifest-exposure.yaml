@@ -1,0 +1,43 @@
+id: cloudfoundry-manifest-exposure
+
+info:
+  name: Cloud Foundry Application Manifest - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Cloud Foundry application manifest (manifest.yml / manifest.yaml) is served from the web root. It lists the applications with their routes, bound service instances, buildpacks, memory and instance settings and the plain-text env block.
+  remediation: |
+    Deploy only the site's build output, not the repository root, or deny manifest.yml in the web server configuration. Provide secrets through bound services or CredHub instead of the env block.
+  reference:
+    - https://docs.cloudfoundry.org/devguide/deploy-apps/manifest-attributes.html
+    - https://github.com/cloudfoundry-samples
+  metadata:
+    max-request: 2
+    vendor: cloudfoundry
+    product: cf_cli
+  tags: exposure,config,cloudfoundry,paas,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/manifest.yml"
+      - "{{BaseURL}}/manifest.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?m)^applications:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]*-[ \\t]+name:[ \\t]*\\S", body) && regex("(?m)^[ \\t]+(memory|instances|buildpacks?|path|routes|random-route|disk_quota|stack|command|services|host|domain|health-check-type|no-route|env):", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

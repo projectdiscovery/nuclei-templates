@@ -1,0 +1,75 @@
+id: linkerd-viz-unauth
+
+info:
+  name: Linkerd Viz Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Linkerd viz dashboard (web, port 8084) is reachable without authentication and accepts the request's Host header. The dashboard has no login; its only default guard is the enforced-host check, which operators widen when they expose it. The template confirms the dashboard page and then reads /api/pods, which lists every meshed pod with its IP, owner and proxy version.
+  impact: |
+    An unauthenticated attacker can map the cluster (namespaces, pods, pod IPs, services, traffic edges and golden metrics) and, with the default web service account that is bound to tap-admin, watch live request metadata for any meshed workload through tap.
+  remediation: |
+    Do not expose the viz web service directly. Put it behind an ingress that enforces authentication (for example basic auth or OAuth), keep the default enforcedHostRegexp, and set dashboard.restrictPrivileges=true to remove tap and check privileges from the dashboard.
+  reference:
+    - https://linkerd.io/2/tasks/exposing-dashboard/
+    - https://github.com/linkerd/linkerd2/blob/main/web/srv/server.go
+    - https://github.com/linkerd/linkerd2/blob/main/viz/charts/linkerd-viz/templates/web-rbac.yaml
+    - https://github.com/linkerd/linkerd2/blob/main/viz/metrics-api/proto/viz.proto
+  classification:
+    cpe: cpe:2.3:a:linkerd:linkerd:*:*:*:*:kubernetes:*:*:*
+  metadata:
+    max-request: 2
+    vendor: linkerd
+    product: linkerd
+    shodan-query: http.html:"data-controller-namespace"
+    fofa-query: body="data-controller-namespace"
+  tags: misconfig,unauth,exposure,linkerd,service-mesh,kubernetes
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/namespaces"
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Linkerd</title>"
+          - "data-controller-namespace="
+          - "data-release-version="
+        condition: and
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/pods"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"pods":\s*\[\{"name":\s*"'
+          - '"podIP":\s*"'
+          - '"controllerNamespace":\s*"'
+          - '"proxyReady":\s*(?:true|false)'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: pods
+        group: 1
+        regex:
+          - '\{"name":\s*"([^"]+)",\s*"podIP"'

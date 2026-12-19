@@ -1,0 +1,52 @@
+id: rails-db-unauth
+
+info:
+  name: Rails DB - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The rails_db database console was reachable without authentication at /rails/db and listed the application's database tables.
+    rails_db mounts itself at /rails/db automatically and ships with HTTP basic authentication off, so anonymous users can browse and edit table data and run arbitrary SQL from its SQL editor.
+  impact: |
+    Anyone can read, change or delete every record in the application's database, including user accounts, password hashes and tokens.
+  remediation: |
+    Keep the rails_db gem in the :development group, or set config.enabled = Rails.env.development? and turn on config.http_basic_authentication_enabled with a strong password in config/initializers/rails_db.rb.
+  reference:
+    - https://github.com/igorkasyanchuk/rails_db
+    - https://github.com/igorkasyanchuk/rails_db/blob/master/lib/rails_db.rb
+    - https://github.com/igorkasyanchuk/rails_db/blob/master/app/views/rails_db/shared/_sidebar.html.erb
+  metadata:
+    max-request: 1
+    vendor: igorkasyanchuk
+    product: rails_db
+  tags: misconfig,unauth,exposure,rails-db,igorkasyanchuk,rails,ruby,database
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/rails/db"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Rails DB</title>"
+
+      # table sidebar; absent on the "RailsDB is disabled" page that enabled = false renders
+      - type: word
+        part: body
+        words:
+          - "<ul class=\"side-nav tables\" id='rails_db_tables'>"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: tables
+        part: body
+        group: 1
+        regex:
+          - 'class="sidebar_table sidebar_table_([^" ]+)"'

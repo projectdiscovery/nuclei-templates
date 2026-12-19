@@ -1,0 +1,48 @@
+id: arcanedev-log-viewer-unauth
+
+info:
+  name: ARCANEDEV LogViewer for Laravel - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The arcanedev/log-viewer dashboard was reachable without authentication at /log-viewer, giving access to the application's daily log files, their entries and stack traces, with download and delete actions.
+    The package registers its routes with no middleware unless ARCANEDEV_LOGVIEWER_MIDDLEWARE or the route config sets one.
+  remediation: |
+    Set ARCANEDEV_LOGVIEWER_MIDDLEWARE (for example web,auth plus an authorisation middleware) or route.attributes.middleware in config/log-viewer.php, or disable the routes with route.enabled = false in production.
+  reference:
+    - https://github.com/ARCANEDEV/LogViewer
+    - https://github.com/ARCANEDEV/LogViewer/blob/master/config/log-viewer.php
+    - https://github.com/ARCANEDEV/LogViewer/blob/master/views/bootstrap-5/_master.blade.php
+  metadata:
+    max-request: 1
+    vendor: arcanedev
+    product: log-viewer
+    shodan-query: http.title:"LogViewer - Created by ARCANEDEV"
+    fofa-query: title="LogViewer - Created by ARCANEDEV"
+  tags: misconfig,unauth,exposure,logs,laravel,php,arcanedev,log-viewer
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/log-viewer"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>LogViewer - Created by ARCANEDEV</title>"
+          - "by ARCANEDEV <sup>"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'LogViewer - <span class="(?:badge|label)[^"]*">version ([0-9]+\.[0-9]+\.[0-9]+)</span>'

@@ -1,0 +1,60 @@
+id: yarn-error-log
+
+info:
+  name: Yarn Error Log - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Yarn v1 yarn-error.log is served from the web root. Yarn 1.x up to 1.22.19 writes it on any unexpected install error, with the full command line, the build host PATH, the complete package.json (private registries and scoped packages) and the lockfile.
+  remediation: |
+    Remove yarn-error.log from deployed directories, add it to the deploy ignore list, and deny requests to *.log files.
+  reference:
+    - https://github.com/yarnpkg/yarn/blob/v1.22.19/src/cli/index.js
+    - https://github.com/maurosoria/dirsearch/blob/master/db/dicc.txt
+  classification:
+    cpe: cpe:2.3:a:yarnpkg:yarn:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: yarnpkg
+    product: yarn
+  tags: yarn,logs,exposure,nodejs,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/yarn-error.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^Arguments: ?\r?\n  \S'
+          - '(?m)^Yarn version: ?\r?\n  \d+\.\d+\.\d+'
+          - '(?m)^Node version: ?\r?\n  v?\d+\.\d+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '(?m)^Yarn version: ?\r?\n  (\d+\.\d+\.\d+)'

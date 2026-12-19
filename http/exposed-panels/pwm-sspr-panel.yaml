@@ -1,0 +1,59 @@
+id: pwm-sspr-panel
+
+info:
+  name: PWM / NetIQ Self Service Password Reset Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A PWM password self-service portal, or its commercial build OpenText (NetIQ) Self Service Password Reset (SSPR), was detected through its X-PWM-* / X-SSPR-* response headers or its application-info meta tag.
+  reference:
+    - https://github.com/pwm-project/pwm
+    - https://github.com/pwm-project/pwm/blob/master/server/src/main/java/password/pwm/http/HttpHeader.java
+    - https://github.com/pwm-project/pwm/blob/master/webapp/src/main/webapp/WEB-INF/jsp/fragment/header-common.jsp
+    - https://www.netiq.com/documentation/self-service-password-reset-43/pdfdoc/SSPR-REST-API_4.3.0.0/SSPR-REST-API_4.3.0.0.pdf
+  classification:
+    cpe: cpe:2.3:a:microfocus:netiq_self_service_password_reset:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: microfocus
+    product: netiq_self_service_password_reset
+    shodan-query: http.html:"Password Self Service"
+    fofa-query: body="Password Self Service" && body="application-info"
+  tags: panel,microfocus,netiq,sspr,pwm,password-reset,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/sspr/private/login"
+      - "{{BaseURL}}/pwm/private/login"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: pwm-headers
+        part: header
+        regex:
+          - '(?mi)^X-(?:PWM|SSPR)-(?:Instance|Amb|SessionID):'
+
+      - type: regex
+        name: application-info
+        part: body
+        regex:
+          - 'id="application-info" name="application-name" content="(?:PWM|SSPR) Password Self Service"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-(?:PWM|SSPR)-Version:\s*v?([0-9][0-9.]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'data-(?:pwm|sspr)-version="([^"]+)"'

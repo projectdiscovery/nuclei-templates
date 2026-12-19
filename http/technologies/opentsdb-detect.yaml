@@ -1,0 +1,59 @@
+id: opentsdb-detect
+
+info:
+  name: OpenTSDB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenTSDB time series database was detected through its /api/version endpoint or its GWT query UI.
+    The TSD HTTP API and UI listen on 4242 by default.
+  reference:
+    - http://opentsdb.net/docs/build/html/api_http/version.html
+    - https://github.com/OpenTSDB/opentsdb/blob/master/src/tsd/RpcManager.java
+    - https://github.com/OpenTSDB/opentsdb/blob/master/src/tsd/HttpQuery.java
+  classification:
+    cpe: cpe:2.3:a:opentsdb:opentsdb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: opentsdb
+    product: opentsdb
+    shodan-query:
+      - http.title:"OpenTSDB"
+      - http.favicon.hash:407286339
+    fofa-query: title="OpenTSDB"
+  tags: tech,opentsdb,tsdb,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/version"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-version
+        part: body
+        words:
+          - '"short_revision":"'
+          - '"full_revision":"'
+          - '"repo_status":"'
+        condition: and
+
+      - type: word
+        name: query-ui
+        part: body
+        words:
+          - '<title>OpenTSDB</title>'
+          - 'src=s/queryui.nocache.js'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9][^"]*)"'

@@ -1,0 +1,84 @@
+id: hfs-detect
+
+info:
+  name: Rejetto HFS (HTTP File Server) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Rejetto HFS (HTTP File Server) 2.x or 3.x was detected through its Server header, session cookie, default file-list page or admin panel.
+  reference:
+    - https://github.com/rejetto/hfs
+    - https://github.com/rejetto/hfs/blob/main/src/serveGuiAndSharedFiles.ts
+    - https://github.com/rejetto/hfs2/blob/master/default.tpl
+    - https://www.rejetto.com/hfs/
+  classification:
+    cpe: cpe:2.3:a:rejetto:http_file_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: rejetto
+    product: http_file_server
+    shodan-query:
+      - http.favicon.hash:2124459909
+      - '"Server: HFS"'
+    fofa-query: app="hfs"
+  tags: tech,rejetto,hfs,fileserver,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/~/admin/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*HFS\s+v?[0-9]'
+
+      - type: regex
+        name: session-cookie
+        part: header
+        regex:
+          - '(?mi)^Set-Cookie:\s*HFS_SID_?='
+
+      - type: word
+        name: hfs3-frontend
+        part: body
+        words:
+          - 'HFS = {'
+          - '"API_VERSION":'
+        condition: and
+
+      - type: word
+        name: hfs3-admin
+        part: body
+        words:
+          - '<title>HFS Admin-panel</title>'
+
+      - type: regex
+        name: hfs2-page
+        part: body
+        regex:
+          - '<title>HFS /</title>'
+          - 'href="http://www\.rejetto\.com/hfs/" title="Build-time: '
+          - '>HttpFileServer v?[0-9]'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*HFS\s+v?([0-9][^\s]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"VERSION":\s*"([0-9][^"]*)"'
+          - '>HttpFileServer v?([0-9][0-9a-z.]*)'

@@ -1,0 +1,58 @@
+id: graphql-ruby-dashboard-unauth
+
+info:
+  name: GraphQL-Ruby Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The GraphQL-Ruby Dashboard (GraphQL::Dashboard, a Rails engine shipped with graphql-ruby 2.4+) was served without authentication at /graphql_dashboard.
+    The dashboard has no authentication of its own; it names the schema class and gives access to recorded detailed traces (operation documents and variables) and, with GraphQL-Pro, the persisted-operation store, subscriptions and rate limiters, including delete actions.
+  impact: |
+    Anyone can read recorded production GraphQL operations and their variables, and on GraphQL-Pro delete persisted operations, clients and traces.
+  remediation: |
+    Mount GraphQL::Dashboard inside an authenticated route block (for example a Devise `authenticate :user, ->(u) { u.admin? }` block or a routes constraint), or wrap it with Rack::Auth::Basic.
+  reference:
+    - https://graphql-ruby.org/
+    - https://github.com/rmosolgo/graphql-ruby/blob/master/lib/graphql/dashboard.rb
+    - https://github.com/rmosolgo/graphql-ruby/blob/master/lib/graphql/dashboard/views/layouts/graphql/dashboard/application.html.erb
+  metadata:
+    max-request: 1
+    vendor: graphql-ruby
+    product: graphql-ruby
+  tags: misconfig,unauth,exposure,graphql,graphql-ruby,rails,ruby
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/graphql_dashboard"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<title>GraphQL Dashboard\s'
+
+      - type: word
+        part: body
+        words:
+          - "Welcome to the GraphQL-Ruby Dashboard"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<em>GraphQL-Ruby v([0-9]+\.[0-9]+\.[0-9]+)</em>'
+
+      - type: regex
+        name: schema
+        part: body
+        group: 1
+        regex:
+          - '<em>GraphQL-Ruby v[^<]+</em>[^<]*<code>([^<]+)</code>'

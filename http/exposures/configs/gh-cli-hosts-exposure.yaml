@@ -1,0 +1,53 @@
+id: gh-cli-hosts-exposure
+
+info:
+  name: GitHub CLI hosts.yml - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The GitHub CLI (gh) credentials file .config/gh/hosts.yml from a served home directory is exposed with a plain-text oauth_token (written when no system keyring is available, as on most servers and CI runners). The token carries the scopes granted at gh auth login, usually repo, read:org and gist.
+  remediation: |
+    Stop serving the home directory, remove the file from the web root and revoke the token (GitHub Settings > Applications > Authorized OAuth Apps > GitHub CLI, or gh auth logout).
+  reference:
+    - https://cli.github.com/manual/gh_auth_login
+    - https://github.com/cli/cli/blob/trunk/internal/config/config.go
+  metadata:
+    max-request: 1
+    vendor: github
+    product: cli
+  tags: exposure,config,github,gh,token,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.config/gh/hosts.yml"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+:\s*$'
+          - '(?m)^\s+oauth_token:\s*["'']?[A-Za-z0-9_]{20,}'
+          - '(?m)^\s+(?:user|users|git_protocol):'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: host
+        group: 1
+        regex:
+          - '(?m)^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+):\s*$'

@@ -1,0 +1,53 @@
+id: autogen-studio-unauth
+
+info:
+  name: AutoGen Studio - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    AutoGen Studio is reachable without authentication, which is the default unless it is started with --auth-config. The template lists the teams of the built-in default user (guestuser@gmail.com) with a read-only GET request.
+  impact: |
+    Remote attackers can read team, agent and model configurations including provider API keys, read past sessions, and build and run agent teams with code-executor agents, which run code on the server.
+  remediation: |
+    Start AutoGen Studio with an --auth-config file (GitHub, MSAL or Firebase), bind it to localhost, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://microsoft.github.io/autogen/stable/user-guide/autogenstudio-user-guide/index.html
+    - https://github.com/microsoft/autogen/tree/main/python/packages/autogen-studio
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: autogen-studio
+    shodan-query: http.html:"AutoGen Studio"
+  tags: misconfig,unauth,exposure,microsoft,autogen-studio,autogen,agent,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/teams/?user_id=guestuser@gmail.com"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"status":true'
+          - '"component_type":"team"'
+          - '"provider":"autogen_agentchat.'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: team
+        part: body
+        group: 1
+        regex:
+          - '"component_type":"team","version":[0-9]+,"component_version":[0-9]+,"description":"[^"]*","label":"([^"]+)"'

@@ -1,0 +1,61 @@
+id: cassandra-unauth
+
+info:
+  name: Apache Cassandra / ScyllaDB CQL - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache Cassandra or ScyllaDB CQL native transport answered a STARTUP frame with READY instead of AUTHENTICATE, so no authenticator is configured and anyone can read and write every keyspace.
+    Cassandra and ScyllaDB ship with AllowAllAuthenticator; the CQL native transport listens on 9042 by default.
+  remediation: |
+    Set "authenticator: PasswordAuthenticator" (and "authorizer: CassandraAuthorizer") in cassandra.yaml or scylla.yaml, change the default cassandra superuser password, enable client_encryption_options, and restrict port 9042 to trusted networks.
+  reference:
+    - https://github.com/apache/cassandra/blob/trunk/doc/native_protocol_v4.spec
+    - https://cassandra.apache.org/doc/latest/cassandra/managing/operating/security.html
+    - https://opensource.docs.scylladb.com/stable/operating-scylla/security/authentication.html
+    - https://redhuntlabs.com/blog/thousands-of-unauthenticated-databases-exposed-on-the-internet/
+  classification:
+    cpe: cpe:2.3:a:apache:cassandra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: cassandra
+    shodan-query: port:9042 cassandra
+    fofa-query: protocol="cassandra"
+  tags: network,apache,cassandra,scylladb,cql,database,tcp,unauth,misconfig
+
+flow: tcp(1) || tcp(2)
+
+tcp:
+  # protocol v4 STARTUP {CQL_VERSION: 3.0.0}: Cassandra 2.2 to 5.x and ScyllaDB
+  - inputs:
+      - data: "0400000001000000160001000b43514c5f56455253494f4e0005332e302e30"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 9042
+    read-size: 512
+
+    matchers:
+      - type: dsl
+        name: cql-v4-ready
+        dsl:
+          # response frame: version 0x84, any flags, stream 0, opcode READY (0x02), empty body
+          - 'regex("^84[0-9a-f]{2}00000200000000$", hex_encode(raw))'
+
+  # protocol v2 STARTUP for Cassandra 2.0/2.1, which reject v4 with a protocol error
+  - inputs:
+      - data: "02000001000000160001000b43514c5f56455253494f4e0005332e302e30"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 9042
+    read-size: 512
+
+    matchers:
+      - type: dsl
+        name: cql-v2-ready
+        dsl:
+          - 'regex("^82[0-9a-f]{2}000200000000$", hex_encode(raw))'

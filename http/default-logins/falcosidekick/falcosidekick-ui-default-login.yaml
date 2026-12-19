@@ -1,0 +1,47 @@
+id: falcosidekick-ui-default-login
+
+info:
+  name: Falcosidekick UI - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Falcosidekick UI accepts the default credentials admin / admin (the built-in default of FALCOSIDEKICK_UI_USER since 2.1.0, and webui.user in the falcosidekick Helm chart). Anyone who logs in sees every Falco runtime security event the UI stores, with container names, command lines and file paths.
+    The check reads the read-only /api/v1/configuration endpoint with HTTP Basic authentication; the response masks the password.
+  reference:
+    - https://github.com/falcosecurity/falcosidekick-ui/blob/master/main.go
+    - https://github.com/falcosecurity/falcosidekick-ui/blob/master/internal/api/api.go
+    - https://github.com/falcosecurity/charts/blob/falcosidekick-0.9.11/charts/falcosidekick/values.yaml
+    - https://falco.org/blog/falcosidekick-ui-2-2-0/
+  metadata:
+    max-request: 1
+    vendor: falcosecurity
+    product: falcosidekick-ui
+    shodan-query: http.title:"Falcosidekick UI"
+    fofa-query: title="Falcosidekick UI"
+  tags: default-login,falcosidekick,falcosecurity,falco,kubernetes
+
+variables:
+  username: admin
+  password: admin
+
+http:
+  - raw:
+      - |
+        GET /api/v1/configuration HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"listen-port\":", "\"redis-server\":", "\"credentials\":\"admin:*******\"")'
+          - '!contains(body, "\"disable-auth\":true")'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

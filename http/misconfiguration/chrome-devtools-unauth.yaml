@@ -1,0 +1,76 @@
+id: chrome-devtools-unauth
+
+info:
+  name: Chrome DevTools Protocol - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Chromium-based browser (Chrome, headless Chrome, chrome-headless-shell, Edge, Electron, Browserless) started with --remote-debugging-port and a non-loopback --remote-debugging-address is reachable without authentication. Its /json/version endpoint advertised the browser WebSocket debugger URL, and any client that attaches can drive the browser: open file:// and internal URLs, read cookies and page content of every logged-in site, and run JavaScript in any tab.
+    The debugging port is 9222 by default (9223 and 9229 are also common). The template only reads /json/version; it never opens the WebSocket, lists tabs or sends a protocol command.
+  impact: |
+    Full control of the browser: local file read through file:// URLs, SSRF into the internal network from the browser host, and theft of session cookies and page data.
+  remediation: |
+    Do not pass --remote-debugging-address=0.0.0.0 (or run a TCP forwarder in front of the debugging port) on reachable hosts. Keep the debugging port on 127.0.0.1, reach it through an SSH tunnel or a pipe (--remote-debugging-pipe), and firewall ports 9222/9223. For Browserless, set a TOKEN.
+  reference:
+    - https://chromedevtools.github.io/devtools-protocol/
+    - https://github.com/chromium/chromium/blob/main/content/browser/devtools/devtools_http_handler.cc
+    - https://developer.chrome.com/blog/remote-debugging-port
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/gather/chrome_debugger.rb
+    - https://embracethered.com/blog/posts/2020/chrome-spy-remote-control/
+  classification:
+    cpe: cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: google
+    product: chrome
+    shodan-query: '"webSocketDebuggerUrl"'
+    fofa-query: body="webSocketDebuggerUrl"
+  tags: misconfig,unauth,exposure,google,chrome,chromium,devtools,cdp,headless,browser
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/json/version"
+
+    # Chrome answers 500 "Host header is specified and is not an IP address or localhost."
+    # to any other Host value (DNS-rebinding protection), so the header is pinned for scans
+    # by hostname.
+    headers:
+      Host: localhost
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"Browser"\s*:\s*"[A-Za-z][A-Za-z ]*/[0-9]+\.[0-9.]+"'
+          - '"webSocketDebuggerUrl"\s*:\s*"wss?://'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"V8-Version"'
+          - '"WebKit-Version"'
+          - '"Protocol-Version"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"Browser"\s*:\s*"[A-Za-z][A-Za-z ]*/([0-9]+\.[0-9.]+)"'
+
+      - type: regex
+        name: browser
+        part: body
+        group: 1
+        regex:
+          - '"Browser"\s*:\s*"([A-Za-z][A-Za-z ]*)/[0-9]'

@@ -1,0 +1,46 @@
+id: golang-net-trace-exposure
+
+info:
+  name: Go x/net/trace Debug Pages - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The golang.org/x/net/trace debug pages (/debug/requests and /debug/events) were reachable. They list recent requests and event logs of the Go service with their trace text; gRPC servers that enable tracing log RPC method names and request payloads there.
+    The package only serves these pages to loopback clients by default, so they are exposed when trace.AuthRequest is overridden or a reverse proxy on the same host forwards them.
+  remediation: |
+    Do not register the x/net/trace handlers on a public listener: keep the default trace.AuthRequest (loopback only), serve them on a separate internal port, or block /debug/ at the reverse proxy.
+  reference:
+    - https://pkg.go.dev/golang.org/x/net/trace
+    - https://github.com/golang/x-net/blob/master/trace/trace.go
+  metadata:
+    max-request: 2
+    vendor: golang
+    product: x-net-trace
+    shodan-query: http.title:"/debug/requests"
+    fofa-query: title="/debug/requests"
+  tags: misconfig,debug,golang,go,trace,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/debug/requests"
+      - "{{BaseURL}}/debug/events"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: requests
+        part: body
+        words:
+          - "<title>/debug/requests</title>"
+          - '<table id="tr-status">'
+        condition: and
+
+      - type: word
+        name: events
+        part: body
+        words:
+          - "<h1>/debug/events</h1>"
+          - '<table id="req-status">'
+        condition: and

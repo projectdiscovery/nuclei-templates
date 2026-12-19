@@ -1,0 +1,54 @@
+id: listmonk-default-login
+
+info:
+  name: listmonk - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    listmonk v3 and earlier protects its admin dashboard and API with HTTP Basic authentication from config.toml, and the sample config shipped in the official Docker image sets listmonk / listmonk. These credentials were accepted, giving full control over subscriber lists, campaigns, SMTP settings and the subscriber data export.
+  reference:
+    - https://github.com/knadh/listmonk/blob/v3.0.0/config.toml.sample
+    - https://github.com/knadh/listmonk/blob/v3.0.0/Dockerfile
+    - https://github.com/knadh/listmonk/blob/v3.0.0/cmd/handlers.go
+    - https://listmonk.app/docs/installation/
+  classification:
+    cpe: cpe:2.3:a:nadh:listmonk:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: nadh
+    product: listmonk
+    shodan-query: http.html:"listmonk.app"
+    fofa-query: body="https://listmonk.app"
+  tags: listmonk,default-login
+
+variables:
+  username: listmonk
+  password: listmonk
+
+http:
+  - raw:
+      - |
+        GET /api/config HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ":" + password)}}
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"messengers\"", "\"langs\"", "\"needs_restart\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"v?([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: dsl
+        dsl:
+          - username + ":" + password

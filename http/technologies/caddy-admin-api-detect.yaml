@@ -1,0 +1,43 @@
+id: caddy-admin-api-detect
+
+info:
+  name: Caddy Admin API - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Caddy admin API endpoint was detected, whether it serves the configuration or rejects the request with its Host or Origin check.
+    The admin API listens on port 2019 by default.
+  reference:
+    - https://caddyserver.com/docs/api
+    - https://github.com/caddyserver/caddy/blob/master/admin.go
+  classification:
+    cpe: cpe:2.3:a:caddyserver:caddy:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: caddyserver
+    product: caddy
+    shodan-query: port:2019 "application/json"
+  tags: tech,caddy,caddyserver,admin,api,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET /config/ HTTP/1.1
+        Host: localhost:2019
+        Accept: application/json
+
+    disable-path-automerge: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: dsl
+        dsl:
+          - 'status_code == 200 && regex("(?mi)^etag:\\s*\"/config/ [0-9a-f]{8,16}\"", header) && regex("^\\s*(?:\\{\"(?:admin|apps|logging|storage)\":\\{|null\\s*$)", body)'
+          - 'status_code == 200 && regex("^\\s*\\{\"(?:admin|apps|logging|storage)\":\\{", body) && (regex("\"http\":\\{[^{}]*\"servers\":\\{\"[^\"]+\":\\{", body) || regex("\"admin\":\\{\"(?:config|disabled|enforce_origin|identity|listen|origins|remote)\":", body) || regex("\"tls\":\\{\"(?:automation|cache|certificates|disable_ocsp_stapling|dns|ech|session_tickets)\":", body) || regex("\"logging\":\\{\"(?:logs|sink)\":\\{", body))'
+          - 'status_code == 403 && regex("^\\{\"error\":\"(?:host not allowed: |client is not allowed to access from origin |required Origin header is missing or invalid\")", body)'
+        condition: or

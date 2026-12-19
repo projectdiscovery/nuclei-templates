@@ -1,0 +1,47 @@
+id: ory-kratos-detect
+
+info:
+  name: Ory Kratos - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Ory Kratos identity server public API was detected through its session whoami error or its bundled WebAuthn script.
+    The public API listens on port 4433 by default and is usually served on an auth subdomain; the admin API listens on 4434.
+  reference:
+    - https://github.com/ory/kratos
+    - https://github.com/ory/kratos/blob/v1.3.1/session/error.go
+    - https://www.ory.com/docs/kratos/reference/api
+  classification:
+    cpe: cpe:2.3:a:ory:kratos:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: ory
+    product: kratos
+    shodan-query: http.html:"No valid session credentials found in the request."
+    fofa-query: body="No valid session credentials found in the request."
+  tags: tech,ory,kratos,identity,sso,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/sessions/whoami"
+      - "{{BaseURL}}/.well-known/ory/webauthn.js"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: whoami
+        dsl:
+          - 'status_code == 401'
+          - 'contains(body, "\"error\":{")'
+          - 'contains(body, "\"reason\":\"No valid session credentials found in the request.\"")'
+        condition: and
+
+      - type: word
+        name: webauthn-script
+        part: body
+        words:
+          - "window.__oryWebAuthnInitialized"
+          - "__oryWebAuthnBufferDecode"
+        condition: and

@@ -1,0 +1,53 @@
+id: tensorzero-gateway-unauth
+
+info:
+  name: TensorZero Gateway - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A TensorZero gateway answers its internal API without authentication. Gateway authentication is off unless gateway.auth.enabled is set (it also needs Postgres), so /internal/ui_config returns the configured functions, variants, prompt templates and model names to anyone. The template reads only that configuration.
+  impact: |
+    Remote attackers can read the gateway configuration and prompt templates, list and read stored inferences, datasets and feedback through the same unauthenticated API, and run inference with the operator's provider credentials.
+  remediation: |
+    Enable gateway authentication (gateway.auth.enabled = true with Postgres and TensorZero API keys), and do not expose the gateway or the UI to untrusted networks.
+  reference:
+    - https://github.com/tensorzero/tensorzero
+    - https://www.tensorzero.com/docs/operations/set-up-auth-for-tensorzero
+  metadata:
+    max-request: 1
+    vendor: tensorzero
+    product: tensorzero
+    shodan-query: "x-tensorzero-gateway-version"
+    fofa-query: header="x-tensorzero-gateway-version"
+  tags: misconfig,unauth,exposure,tensorzero,gateway,llm,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/internal/ui_config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^x-tensorzero-gateway-version:\s*[0-9]'
+
+      - type: word
+        part: body
+        words:
+          - '"functions":{'
+          - '"model_names":['
+          - '"config_hash":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - '.model_names[]'

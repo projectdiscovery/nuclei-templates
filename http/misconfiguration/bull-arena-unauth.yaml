@@ -1,0 +1,53 @@
+id: bull-arena-unauth
+
+info:
+  name: Bull Arena - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Arena, the web dashboard for Bull, BullMQ and Bee-Queue Redis job queues, was reachable without authentication and listed the configured queues.
+    Arena has no authentication of its own; anonymous users can browse queues and job payloads and add, retry, promote or remove jobs.
+  impact: |
+    Disclosure of job payloads (user data and secrets passed to background jobs), Redis statistics, and unauthenticated control over queued jobs.
+  remediation: |
+    Mount Arena behind the application's authentication middleware or an authenticating reverse proxy, and do not expose it to the internet.
+  reference:
+    - https://github.com/bee-queue/arena
+    - https://www.npmjs.com/package/bull-arena
+  metadata:
+    max-request: 2
+    vendor: bee-queue
+    product: arena
+    shodan-query: http.title:"Arena" html:"Queue Navigation Tree"
+  tags: misconfig,unauth,exposure,arena,bull-arena,bull,bullmq,queue,redis,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/arena/"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Arena</title>"
+          - "<h4>Queue Navigation Tree</h4>"
+          - '<input type="hidden" id="basePath" value="'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: queues
+        part: body
+        group: 1
+        regex:
+          - '<li class="list-group-item">\s*<a href="[^"]*?/([^"/]+/[^"/]+)">'
+          - '<td><a href="[^"]*?/([^"/]+/[^"/]+)">'

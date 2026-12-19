@@ -1,0 +1,65 @@
+id: confluent-kafka-rest-unauth
+
+info:
+  name: Confluent Kafka REST Proxy - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Confluent REST Proxy for Apache Kafka (or Confluent Server's embedded Admin REST API) answered without credentials. authentication.method defaults to NONE, so anyone who reaches it can list topics, consume and produce messages, and manage topics, configs and ACLs on the cluster.
+    The check is read-only: it lists topic names (v2 GET /topics) or clusters (v3 GET /v3/clusters, /kafka/v3/clusters) and never creates consumers, produces records or changes anything.
+  remediation: |
+    Set authentication.method=BASIC (or mTLS / RBAC) on REST Proxy and on Confluent Server's HTTP listener, enable broker-side authorization, and do not expose ports 8082/8090 to untrusted networks.
+  reference:
+    - https://docs.confluent.io/platform/current/kafka-rest/api.html
+    - https://docs.confluent.io/platform/current/kafka-rest/production-deployment/rest-proxy/security.html
+    - https://github.com/confluentinc/kafka-rest
+  metadata:
+    max-request: 3
+    vendor: confluent
+    product: kafka_rest
+    shodan-query: "application/vnd.kafka.v2+json"
+    fofa-query: header="application/vnd.kafka.v2+json"
+  tags: confluent,kafka-rest,kafka,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/topics"
+      - "{{BaseURL}}/v3/clusters"
+      - "{{BaseURL}}/kafka/v3/clusters"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: v2-topics
+        dsl:
+          - 'status_code == 200'
+          - 'contains(to_lower(content_type), "application/vnd.kafka.v2+json")'
+          - 'regex("^\\s*\\[\\s*\"[^\"]+\"", body)'
+        condition: and
+
+      - type: dsl
+        name: v3-clusters
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"kind\"\\s*:\\s*\"KafkaClusterList\"", body)'
+          - 'regex("\"kind\"\\s*:\\s*\"KafkaCluster\"", body)'
+          - 'regex("\"cluster_id\"\\s*:\\s*\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: topics
+        part: body
+        group: 1
+        regex:
+          - '^\s*\[(\s*"[^"]+".*)\]\s*$'
+
+      - type: regex
+        name: cluster_id
+        part: body
+        group: 1
+        regex:
+          - '"cluster_id"\s*:\s*"([^"]+)"'

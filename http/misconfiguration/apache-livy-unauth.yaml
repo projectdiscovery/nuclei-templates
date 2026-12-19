@@ -1,0 +1,53 @@
+id: apache-livy-unauth
+
+info:
+  name: Apache Livy - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Apache Livy REST API answers without authentication, which is the default unless livy.server.auth.type is set to kerberos or ldap. The template lists batch sessions (GET /batches), a read-only call, and reports the session total; it never creates a session or batch. Livy listens on 8998 by default.
+  impact: |
+    Anyone who can reach the API can create interactive sessions or batches (POST /sessions, /sessions/{id}/statements, /batches) and run arbitrary Scala, Python, R or SQL code and jobs on the Spark cluster as the Livy user, and read the logs and output of other users' sessions.
+  remediation: |
+    Enable authentication (livy.server.auth.type = kerberos or ldap) and access control (livy.server.access-control.enabled = true), enable impersonation only together with authentication, and do not expose port 8998 to untrusted networks.
+  reference:
+    - https://livy.apache.org/docs/latest/rest-api.html
+    - https://github.com/apache/incubator-livy/blob/master/server/src/main/scala/org/apache/livy/server/LivyServer.scala
+    - https://github.com/google/tsunami-security-scanner-plugins/blob/master/templated/templateddetector/plugins/exposedui/ApacheLivy_ExposedUI.textproto
+  classification:
+    cpe: cpe:2.3:a:apache:livy:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: livy
+    shodan-query: http.title:"Livy - Sessions"
+  tags: misconfig,unauth,exposure,apache,livy,spark,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/batches"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"from"\s*:\s*[0-9]+\s*,\s*"total"\s*:\s*[0-9]+\s*,\s*"sessions"\s*:\s*\['
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: total
+        part: body
+        group: 1
+        regex:
+          - '"total"\s*:\s*([0-9]+)'

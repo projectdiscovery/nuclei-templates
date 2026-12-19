@@ -1,0 +1,50 @@
+id: cheshire-cat-unauth
+
+info:
+  name: Cheshire Cat AI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A Cheshire Cat AI core answers its HTTP API without credentials, which is the default when CCAT_API_KEY is not set (every request then gets full permissions). The template lists the installed plugins with a read-only GET /plugins/.
+  impact: |
+    Remote attackers have full admin permissions over the Cat: they can read LLM and embedder settings including provider API keys (/llm/settings), read and wipe the vector memory, and upload or install plugins, which are arbitrary Python code executed by the server.
+  remediation: |
+    Set CCAT_API_KEY (and CCAT_API_KEY_WS) and a strong CCAT_JWT_SECRET, change the default admin user password, and keep the Cat behind an authenticating proxy.
+  reference:
+    - https://github.com/cheshire-cat-ai/core/blob/main/core/cat/factory/custom_auth_handler.py
+    - https://github.com/cheshire-cat-ai/core/blob/main/core/cat/env.py
+  metadata:
+    max-request: 1
+    vendor: cheshire-cat-ai
+    product: cheshire-cat
+    shodan-query: http.html:"We're all mad here, dear!"
+  tags: misconfig,unauth,exposure,cheshire-cat-ai,cheshire-cat,llm,ai,agent,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/plugins/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"filters":\{"query":[^}]*\},"installed":\['
+
+      - type: word
+        part: body
+        words:
+          - '"id":"core_plugin","name":"Core CCat"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: plugin
+        group: 1
+        regex:
+          - '"id":"([a-z0-9_\-]+)","name":"'

@@ -1,0 +1,71 @@
+id: django-debug-toolbar-unauth
+
+info:
+  name: Django Debug Toolbar - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Django Debug Toolbar is shown to anonymous remote users, and its render_panel endpoint returns stored panel data. The template reads the toolbar's request id from the home page and fetches the Settings panel, which lists the application's Django settings. The same toolbar exposes SQL queries with parameters, request headers, session data, templates and the history of other clients' requests.
+  impact: |
+    Remote attackers can read application settings, database queries and request data of other users, which helps further attacks against the application.
+  remediation: |
+    Never run Django with DEBUG=True or django-debug-toolbar in production. Remove debug_toolbar from INSTALLED_APPS and MIDDLEWARE, and do not use a SHOW_TOOLBAR_CALLBACK or INTERNAL_IPS setting (such as the Docker gateway address) that trusts proxied requests.
+  reference:
+    - https://django-debug-toolbar.readthedocs.io/en/latest/installation.html
+    - https://django-debug-toolbar.readthedocs.io/en/latest/configuration.html
+    - https://github.com/django-commons/django-debug-toolbar/blob/main/debug_toolbar/views.py
+    - https://nvd.nist.gov/vuln/detail/CVE-2021-30459
+  classification:
+    cpe: cpe:2.3:a:jazzband:django_debug_toolbar:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: jazzband
+    product: django_debug_toolbar
+    shodan-query: http.html:"djDebug"
+    fofa-query: body="djDebug"
+  tags: misconfig,unauth,exposure,jazzband,django-debug-toolbar,django,python,debug
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    extractors:
+      - type: regex
+        name: djdt_id
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'data-(?:store|request)-id="([0-9a-f]{32})"'
+
+      - type: regex
+        name: djdt_panel_url
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'data-render-panel-url="(/[^"?<>]*)"'
+
+  - method: GET
+    path:
+      - "{{RootURL}}{{djdt_panel_url}}?store_id={{djdt_id}}&request_id={{djdt_id}}&panel_id=SettingsPanel"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '{"content": "'
+          - '<td>INSTALLED_APPS</td>'
+          - '<td>ROOT_URLCONF</td>'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200

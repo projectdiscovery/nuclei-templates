@@ -1,0 +1,56 @@
+id: wiremock-detect
+
+info:
+  name: WireMock - Detect
+  author: pdneo
+  severity: info
+  description: |
+    WireMock API mock server was detected through its admin health endpoint or the "Request was not matched" response it returns for unmatched requests.
+  reference:
+    - https://wiremock.org/docs/standalone/admin-api-reference/
+    - https://github.com/wiremock/wiremock/blob/master/wiremock-core/src/main/java/com/github/tomakehurst/wiremock/admin/tasks/HealthCheckTask.java
+  classification:
+    cpe: cpe:2.3:a:wiremock:wiremock:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: wiremock
+    product: wiremock
+    shodan-query: '"No response could be served as there are no stub mappings in this WireMock instance"'
+    fofa-query: body="Request was not matched"
+  tags: tech,wiremock,mock,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/__admin/health"
+      - "{{BaseURL}}/{{randstr}}"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: admin-health
+        part: body
+        regex:
+          - '"message"\s*:\s*"Wiremock is ok"'
+
+      - type: word
+        name: no-stub-mappings
+        part: body
+        words:
+          - "No response could be served as there are no stub mappings in this WireMock instance."
+
+      - type: regex
+        name: request-not-matched
+        part: body
+        regex:
+          - '(?s)Request was not matched\s*\n\s*=+\s*\n.*\|\s*Closest stub\s*\|'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9][0-9A-Za-z.-]*)"'

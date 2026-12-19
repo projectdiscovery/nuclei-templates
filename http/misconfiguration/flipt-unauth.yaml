@@ -1,0 +1,49 @@
+id: flipt-unauth
+
+info:
+  name: Flipt - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Flipt feature flag server management API is reachable without authentication. Flipt v1 and v2 default authentication.required to false, so anyone who reaches the HTTP API (port 8080 by default) can read and change flags, segments, variants and rollouts.
+    The template reads the environment list (v2) or the first namespace (v1), read-only requests that return 401 when authentication is required.
+  impact: |
+    Attackers can read every flag and segment, including targeting constraints, and switch features on or off in the applications that evaluate them.
+  remediation: |
+    Set authentication.required to true and enable an authentication method (token, OIDC, GitHub, JWT or Kubernetes), and keep the Flipt API on an internal network.
+  reference:
+    - https://github.com/flipt-io/flipt/blob/v2/internal/config/authentication.go
+    - https://docs.flipt.io/v2/configuration/authentication
+    - https://docs.flipt.io/v1/authentication/overview
+  metadata:
+    max-request: 2
+    vendor: flipt
+    product: flipt
+    shodan-query: http.title:"Flipt"
+    fofa-query: title="Flipt"
+  tags: misconfig,unauth,exposure,flipt,feature-flags
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2/environments"
+      - "{{BaseURL}}/api/v1/namespaces?limit=1"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: v2-environments
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\s*\\{\"environments\":\\s*\\[\\{\"key\":\\s*\"[^\"]+\",\\s*\"name\":", body)'
+        condition: and
+
+      - type: dsl
+        name: v1-namespaces
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\s*\\{\"namespaces\":\\s*\\[\\{\"key\":\\s*\"[^\"]+\",\\s*\"name\":", body)'
+          - 'contains_all(body, "\"protected\":", "\"nextPageToken\":")'
+        condition: and

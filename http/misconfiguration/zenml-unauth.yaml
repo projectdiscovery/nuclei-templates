@@ -1,0 +1,58 @@
+id: zenml-unauth
+
+info:
+  name: ZenML - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    ZenML server is open to anonymous users: either it has not been activated yet, so the unauthenticated PUT /api/v1/activate endpoint lets anyone create the admin account, or it runs with the NO_AUTH scheme (the local-server default), which maps every request to the default user. The template only reads the public /api/v1/info endpoint and matches "active": false or "auth_scheme": "NO_AUTH".
+  impact: |
+    Remote attackers can claim the server by creating the initial admin account, then read stacks, service connectors and stored secrets (cloud credentials) and run pipelines on the connected infrastructure.
+  remediation: |
+    Activate the server right after deployment (create the admin account in the dashboard), do not run NO_AUTH servers on reachable interfaces, and do not expose the server to untrusted networks before it is secured.
+  reference:
+    - https://github.com/zenml-io/zenml/blob/main/src/zenml/zen_server/routers/server_endpoints.py
+    - https://github.com/zenml-io/zenml/blob/main/src/zenml/zen_server/auth.py
+    - https://docs.zenml.io/deploying-zenml/deploying-zenml
+  classification:
+    cpe: cpe:2.3:a:zenml:zenml:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: zenml
+    product: zenml
+    shodan-query: http.title:"ZenML Dashboard"
+    fofa-query: body="ZenML"
+  tags: misconfig,unauth,exposure,zenml,mlops,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/info"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: not-activated
+        dsl:
+          - 'status_code == 200 && contains(content_type, "application/json")'
+          - 'contains(header, "zenml.hellonext.co") || contains(header, "sdkdocs.zenml.io")'
+          - 'regex("\"deployment_type\"\\s*:\\s*\"[a-z_]+\"\\s*,\\s*\"database_type\"\\s*:\\s*\"(sqlite|mysql|other)\"", body) && contains(body, "\"auth_scheme\":")'
+          - 'regex("\"active\"\\s*:\\s*false", body)'
+        condition: and
+
+      - type: dsl
+        name: no-auth
+        dsl:
+          - 'status_code == 200 && contains(content_type, "application/json")'
+          - 'contains(header, "zenml.hellonext.co") || contains(header, "sdkdocs.zenml.io")'
+          - 'regex("\"deployment_type\"\\s*:\\s*\"[a-z_]+\"\\s*,\\s*\"database_type\"\\s*:\\s*\"(sqlite|mysql|other)\"", body)'
+          - 'regex("\"auth_scheme\"\\s*:\\s*\"NO_AUTH\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"'

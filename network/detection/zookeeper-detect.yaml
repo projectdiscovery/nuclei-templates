@@ -1,0 +1,46 @@
+id: zookeeper-detect
+
+info:
+  name: Apache ZooKeeper - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache ZooKeeper client port was detected through the "srvr" four-letter-word command, which is whitelisted by default; servers that restrict four-letter words still identify themselves in the refusal message.
+  reference:
+    - https://zookeeper.apache.org/doc/current/zookeeperAdmin.html#sc_4lw
+    - https://github.com/apache/zookeeper/blob/master/zookeeper-server/src/main/java/org/apache/zookeeper/server/command/StatCommand.java
+  classification:
+    cpe: cpe:2.3:a:apache:zookeeper:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: zookeeper
+    shodan-query: '"Zookeeper version:"'
+    fofa-query: protocol="zookeeper"
+  tags: network,apache,zookeeper,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      - data: "srvr"
+
+    host:
+      - "{{Hostname}}"
+    port: 2181
+    read-size: 1024
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Zookeeper version: "
+          - "srvr is not executed because it is not in the whitelist."
+          - "This ZooKeeper instance is not currently serving requests"
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'Zookeeper version: ([0-9][^-,\s]*)'

@@ -1,0 +1,44 @@
+id: semaphore-ci-config-exposure
+
+info:
+  name: Semaphore CI Pipeline Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Semaphore CI pipeline file (.semaphore/semaphore.yml) is served from the web root. It lists the agent machine types, blocks, jobs, commands, secrets names and promotions used to build and deploy the project.
+  remediation: |
+    Remove the .semaphore folder and the other repository files from the web root, or deny access to dot-folders in the web server configuration.
+  reference:
+    - https://docs.semaphoreci.com/reference/pipeline-yaml
+    - https://github.com/semaphoreci/toolbox/blob/master/.semaphore/semaphore.yml
+  metadata:
+    max-request: 1
+    vendor: semaphoreci
+    product: semaphore
+  tags: exposure,config,cicd,semaphore,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.semaphore/semaphore.yml"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^version:[ \t]*["'']?v1\.0'
+          - '(?m)^blocks:[ \t]*$'
+          - '(?m)^[ \t]+commands:'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

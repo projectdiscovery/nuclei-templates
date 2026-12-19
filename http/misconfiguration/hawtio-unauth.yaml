@@ -1,0 +1,50 @@
+id: hawtio-unauth
+
+info:
+  name: Hawtio - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Hawtio management console had authentication disabled: its Jolokia endpoint answered an anonymous read of the hawtio:type=About MBean, which returns the Hawtio version.
+    Anonymous Jolokia access through Hawtio gives full JMX read/write and operation invocation on the JVM (Camel routes, ActiveMQ queues, logging, diagnostic commands), which is commonly turned into remote code execution.
+  remediation: |
+    Enable Hawtio authentication (hawtio.authenticationEnabled=true with a JAAS realm, Spring Security, Keycloak or OIDC), restrict hawtio.roles, and do not expose the console to untrusted networks.
+  reference:
+    - https://hawt.io/docs/configuration.html
+    - https://github.com/hawtio/hawtio
+    - https://jolokia.org/reference/html/manual/protocol.html
+  classification:
+    cpe: cpe:2.3:a:hawt:hawtio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hawt
+    product: hawtio
+    shodan-query: http.title:"Hawtio"
+    fofa-query: title="Hawtio"
+  tags: hawt,hawtio,jolokia,jmx,java,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/hawtio/jolokia/read/hawtio:type=About"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"value"\s*:\s*\{\s*"HawtioVersion"\s*:\s*"[^"]+"'
+          - '"status"\s*:\s*200'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"HawtioVersion"\s*:\s*"([^"]+)"'

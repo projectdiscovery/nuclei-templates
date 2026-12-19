@@ -1,0 +1,54 @@
+id: pulp-detect
+
+info:
+  name: Pulp - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Pulp 3 content management server was detected through its unauthenticated REST API status endpoint, which lists the installed plugin versions, online workers and content apps.
+    Galaxy NG / Ansible Automation Hub serves the same endpoint under /api/galaxy/pulp/.
+  reference:
+    - https://pulpproject.org/pulpcore/restapi/#tag/Status
+    - https://github.com/pulp/pulpcore/blob/main/pulpcore/app/serializers/status.py
+    - https://github.com/ansible/galaxy_ng/blob/master/galaxy_ng/app/dynaconf_hooks.py
+  classification:
+    cpe: cpe:2.3:a:pulpproject:pulp:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: pulpproject
+    product: pulp
+    shodan-query: http.html:"online_workers"
+    fofa-query: body="online_content_apps"
+  tags: tech,pulpproject,pulp,pulpcore,repository,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/pulp/api/v3/status/"
+      - "{{BaseURL}}/api/galaxy/pulp/api/v3/status/"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"versions"'
+          - '"online_workers"'
+          - '"online_content_apps"'
+          - '"database_connection"'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"component"\s*:\s*"(?:core|pulpcore)"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"component"\s*:\s*"(?:core|pulpcore)"\s*,\s*"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

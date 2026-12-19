@@ -1,0 +1,49 @@
+id: quarkus-dev-mode
+
+info:
+  name: Quarkus Dev Mode - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    A Quarkus application is running in dev mode (mvn quarkus:dev / quarkus dev) and is reachable remotely: unknown paths return the dev-mode 404 page that lists every REST endpoint, servlet mapping, static resource and /q/ dev endpoint, and the ArC dev endpoints (/q/arc) answer without authentication.
+    Dev mode also shows the source code and stack trace of failing requests on its 500 page. This fires even when the 3.x+ Dev UI host check blocks /q/dev-ui/ for non-local clients.
+  impact: |
+    Attackers get the full route map, CDI bean and configuration details, and source snippets and stack traces from any request that fails.
+  remediation: |
+    Never expose quarkus:dev to untrusted networks; deploy the production build (quarkus-run.jar or a native image) instead.
+  reference:
+    - https://quarkus.io/guides/dev-mode-differences
+    - https://quarkus.io/guides/cdi-reference#dev-mode
+    - https://github.com/quarkusio/quarkus/blob/main/extensions/vertx-http/runtime/src/main/java/io/quarkus/vertx/http/runtime/devmode/ResourceNotFoundData.java
+  classification:
+    cpe: cpe:2.3:a:quarkus:quarkus:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: quarkus
+    product: quarkus
+  tags: misconfig,debug,devmode,quarkus,redhat,java,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+      - "{{BaseURL}}/q/arc"
+
+    headers:
+      Accept: "*/*"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: dev-404-endpoint-listing
+        part: body
+        regex:
+          - '404 - Resource Not Found\s+-{10,}\s+(?:Resource Endpoints|Additional endpoints|Servlet mappings|Static resources)\s+\t- '
+
+      - type: regex
+        name: arc-dev-endpoint
+        part: body
+        regex:
+          - '^\{"beans":[0-9]+,"removedBeans":[0-9]+,"observers":[0-9]+,"interceptors":[0-9]+,"scopes":\['

@@ -1,0 +1,54 @@
+id: llamacpp-unauth
+
+info:
+  name: llama.cpp Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A llama.cpp server (llama-server) answers its API without an API key. GET /v1/models returns the loaded GGUF model path and metadata (owned_by llamacpp) to anyone; llama-server only requires a bearer token when started with --api-key, and without one /props (model path, chat template), /slots and the completion endpoints are open as well.
+  impact: |
+    Anyone can enumerate and use the loaded model (resource abuse), read server properties, and reach the request parsing code of the many llama.cpp CVEs.
+  remediation: |
+    Start llama-server with --api-key (or --api-key-file), bind it to 127.0.0.1 or an internal interface, and restrict network access.
+  reference:
+    - https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+    - https://github.com/ggml-org/llama.cpp/tree/master/tools/server
+  classification:
+    cpe: cpe:2.3:a:ggml:llama.cpp:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ggml
+    product: llama.cpp
+    shodan-query: 'http.headers.server:"llama.cpp"'
+    fofa-query: 'server="llama.cpp"'
+  tags: misconfig,unauth,exposure,llamacpp,ggml,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"object":"list"'
+          - '"owned_by":"llamacpp"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - ".data[].id"

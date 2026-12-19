@@ -1,0 +1,66 @@
+id: glances-detect
+
+info:
+  name: Glances - Detect
+  author: pdneo
+  severity: info
+  description: |
+    The Glances system monitoring web server was detected through its /api/4/status endpoint (Glances 4.x), its /status endpoint (Glances 5.x), both public even when a password is set, or its web UI page (Glances 3.4 and later). The default port is 61208.
+  reference:
+    - https://github.com/nicolargo/glances
+    - https://github.com/nicolargo/glances/blob/v4.5.2/glances/outputs/glances_restful_api.py
+    - https://glances.readthedocs.io/en/latest/api/restful.html
+  classification:
+    cpe: cpe:2.3:a:nicolargo:glances:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: nicolargo
+    product: glances
+    shodan-query: http.title:"Glances"
+    fofa-query: title="Glances"
+  tags: tech,nicolargo,glances,monitoring,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/4/status"
+      - "{{BaseURL}}/status"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api-status
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"version\":\\s*\"4\\.[0-9][0-9a-z.]*\"\\}\\s*$", body)'
+        condition: and
+
+      - type: dsl
+        name: status-5
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"status\":\\s*\"ok\"", body)'
+          - 'regex("\"glances_version\":\\s*\"[0-9]", body)'
+        condition: and
+
+      - type: regex
+        name: web-ui
+        part: body
+        regex:
+          - '<title>Glances</title>'
+          - '<script src="(?:static/)?glances\.js"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '^\{"version":\s*"([0-9][^"]*)"\}'
+          - '"glances_version":\s*"([0-9][^"]*)"'

@@ -1,0 +1,52 @@
+id: fastchat-unauth
+
+info:
+  name: FastChat OpenAI API Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A FastChat (lm-sys) OpenAI-compatible API server answers without an API key, which is the default when fastchat.serve.openai_api_server is started without --api-keys. The template lists the served models with a read-only GET /v1/models (FastChat marks every model owned_by "fastchat").
+  impact: |
+    Remote attackers can enumerate the served models and run chat, completion and embedding requests on the operator's GPUs without authentication.
+  remediation: |
+    Start the OpenAI API server with --api-keys, or put it behind an authenticating reverse proxy, and do not expose it to untrusted networks.
+  reference:
+    - https://github.com/lm-sys/FastChat/blob/main/fastchat/serve/openai_api_server.py
+    - https://github.com/lm-sys/FastChat/blob/main/fastchat/protocol/openai_api_protocol.py
+    - https://github.com/lm-sys/FastChat/blob/main/docs/openai_api.md
+  classification:
+    cpe: cpe:2.3:a:lm-sys:fastchat:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: lm-sys
+    product: fastchat
+  tags: misconfig,unauth,exposure,fastchat,lm-sys,llm,ai,openai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"object":"list","data":\[\{"id":"[^"]+","object":"model","created":[0-9]+,"owned_by":"fastchat"'
+
+      - type: word
+        part: body
+        words:
+          - '"object":"model_permission"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: model
+        group: 1
+        regex:
+          - '"id":"([^"]+)","object":"model"'

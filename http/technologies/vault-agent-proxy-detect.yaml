@@ -1,0 +1,51 @@
+id: vault-agent-proxy-detect
+
+info:
+  name: HashiCorp Vault Agent / Vault Proxy - Detect
+  author: pdneo
+  severity: info
+  description: |
+    HashiCorp Vault Proxy or Vault Agent listener was detected through its own metrics endpoint (/proxy/v1/metrics or /agent/v1/metrics), which a Vault server does not serve.
+    Agent and Proxy listeners have no fixed port; 8100, 8200 and 8007 are common.
+  reference:
+    - https://developer.hashicorp.com/vault/docs/agent-and-proxy/proxy
+    - https://developer.hashicorp.com/vault/docs/agent-and-proxy/agent
+    - https://developer.hashicorp.com/vault/docs/agent-and-proxy/proxy/apiproxy
+  classification:
+    cpe: cpe:2.3:a:hashicorp:vault:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: hashicorp
+    product: vault
+  tags: tech,hashicorp,vault,vault-agent,vault-proxy,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/proxy/v1/metrics"
+      - "{{BaseURL}}/agent/v1/metrics"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"Timestamp":"[^"]+","Gauges":\['
+
+      - type: regex
+        part: body
+        regex:
+          - '\{"Name":"vault\.(?:runtime|agent|proxy)\.[a-z_.]+","Value":'
+
+      - type: word
+        part: body
+        words:
+          - '"Counters":'
+          - '"Samples":'
+        condition: and
+
+      - type: status
+        status:
+          - 200

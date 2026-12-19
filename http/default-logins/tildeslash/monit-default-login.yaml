@@ -1,0 +1,62 @@
+id: monit-default-login
+
+info:
+  name: Monit - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Monit web interface accepted the default credentials admin/monit from the stock monitrc ("allow admin:monit"). The template first confirms that the interface asks for Monit's Basic authentication, then reads the read-only XML status document with the default pair.
+    The Monit HTTP interface listens on port 2812 by default.
+  impact: |
+    An attacker can read the status of the host and every supervised service and can start, stop, restart or unmonitor those services.
+  remediation: |
+    Replace the admin:monit pair in the "set httpd" block with a strong password (or a PAM group), bind the interface to localhost and restrict the allowed client networks.
+  reference:
+    - https://mmonit.com/monit/documentation/monit.html#Authentication
+    - https://bitbucket.org/tildeslash/monit/src/master/monitrc
+  classification:
+    cpe: cpe:2.3:a:tildeslash:monit:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: tildeslash
+    product: monit
+    shodan-query: '"Server: monit"'
+    fofa-query: server="monit"
+  tags: default-login,monit,tildeslash
+
+variables:
+  username: admin
+  password: monit
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /_status?format=xml HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 401'
+          - 'regex("(?i)WWW-Authenticate:\\s*Basic realm=\"monit\"", header_1)'
+          - 'status_code_2 == 200'
+          - 'contains(body_2, "<monit") && contains_all(body_2, "<server>", "<localhostname>", "<controlfile>")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '<monit[^>]*><server>.*?<version>([0-9][0-9.]*)</version>'
+
+      - type: dsl
+        dsl:
+          - username + ":" + password

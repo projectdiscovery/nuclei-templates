@@ -1,0 +1,70 @@
+id: cisco-secure-acs-panel
+
+info:
+  name: Cisco Secure ACS Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Cisco Secure Access Control System / Access Control Server (ACS) web administration panel was detected.
+    ACS 5.x serves /acsadmin on 443; ACS 3.x/4.x for Windows and the Solution Engine serve the admin UI on port 2002.
+  reference:
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+    - https://github.com/jbeasl7/openvas-feed-sync-local/blob/main/openvas-feeds/nvt-feed/gb_cisco_secure_acs_detect.nasl
+    - https://github.com/RedSiege/EyeWitness/blob/master/Python/signatures.txt
+    - https://github.com/zhzyker/dismap/blob/main/configs/rule.go
+    - https://nvd.nist.gov/vuln/detail/CVE-2018-0147
+  classification:
+    cpe: cpe:2.3:a:cisco:secure_access_control_system:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: cisco
+    product: secure_access_control_system
+    shodan-query:
+      - http.title:"CiscoSecure ACS"
+      - http.html:">Cisco Secure ACS Login<"
+    fofa-query:
+      - title="CiscoSecure ACS"
+      - body=">Cisco Secure ACS Login<"
+  tags: panel,cisco,secure-acs,acs,aaa,tacacs,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/acsadmin/login.jsp"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: acs-legacy
+        part: body
+        regex:
+          - '<title>CiscoSecure ACS(?: for Windows 2000/NT| Trial)? Login</title>'
+
+      - type: dsl
+        name: acs5-launch-page
+        dsl:
+          - 'contains(to_lower(body), "href=\"/acsadmin\">launch acs") || (contains(to_lower(body), "content=\"0;url=/acsadmin\"") && contains(to_lower(body), "cisco"))'
+
+      - type: word
+        name: acs5-login
+        part: body
+        words:
+          - '>Cisco Secure ACS Login<'
+          - 'ProductName">Cisco Secure ACS'
+
+      - type: dsl
+        name: acs5-login-redirect
+        dsl:
+          - 'regex("(?mi)^Server: ACS\\s*$", header) && regex("(?mi)^Location: [^\\r\\n]*/acsadmin", header)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?i)>Launch ACS ([0-9]+\.[0-9.]+)<'
+          - '(?s)Cisco Secure ACS.{0,600}?Version ([0-9]+\.[0-9.]+)'

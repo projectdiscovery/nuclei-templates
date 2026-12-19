@@ -1,0 +1,46 @@
+id: koboldcpp-unauth
+
+info:
+  name: KoboldCpp - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A KoboldCpp server runs without a password. Its /api/extra/version endpoint reports "protected": false and /api/v1/model returns the loaded model name instead of koboldcpp/protected-model, so the KoboldAI, OpenAI- and Ollama-compatible generation endpoints are open to anyone. KoboldCpp only requires a key when started with --password.
+  impact: |
+    Anyone can enumerate and use the loaded text (and, if enabled, image, speech and embedding) models on the host's hardware.
+  remediation: |
+    Start KoboldCpp with --password (and --adminpassword for admin features), avoid exposing it with --host 0.0.0.0 or remote tunnels, and restrict network access.
+  reference:
+    - https://github.com/LostRuins/koboldcpp/blob/v1.126/koboldcpp.py
+    - https://github.com/LostRuins/koboldcpp/wiki
+  metadata:
+    max-request: 2
+    vendor: lostruins
+    product: koboldcpp
+    shodan-query: 'http.headers.server:"KoboldCppServer"'
+  tags: misconfig,unauth,exposure,koboldcpp,kobold,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/extra/version"
+      - "{{BaseURL}}/api/v1/model"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^\\{\"result\":\\s*\"KoboldCpp\",", body_1)'
+          - 'regex("\"protected\":\\s*false", body_1)'
+          - 'status_code_2 == 200'
+          - 'regex("^\\{\"result\":\\s*\"[^\"]+\"\\}", body_2)'
+          - '!contains(body_2, "koboldcpp/protected-model")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: model
+        part: body_2
+        group: 1
+        regex:
+          - '^\{"result":\s*"([^"]+)"\}'

@@ -1,0 +1,53 @@
+id: warpgate-panel
+
+info:
+  name: Warpgate Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Warpgate SSH/HTTP/MySQL/PostgreSQL bastion web interface was detected.
+    The web UI and API listen on port 8888 (HTTPS) by default.
+  reference:
+    - https://github.com/warp-tech/warpgate
+    - https://github.com/warp-tech/warpgate/blob/main/warpgate-protocol-http/src/lib.rs
+  classification:
+    cpe: cpe:2.3:a:warpgate_project:warpgate:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: warpgate_project
+    product: warpgate
+    shodan-query: http.title:"Warpgate"
+    fofa-query: title="Warpgate"
+  tags: panel,warpgate_project,warpgate,bastion,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/@warpgate/api/openapi.json"
+      - "{{BaseURL}}/@warpgate"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: openapi
+        part: body
+        regex:
+          - '"title":\s*"Warpgate (?:user API|HTTP proxy)"'
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Warpgate</title>"
+          - '<base href="/@warpgate'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"title":\s*"Warpgate (?:user API|HTTP proxy)",\s*"version":\s*"v?([0-9]+\.[0-9]+[^"]*)"'

@@ -1,0 +1,51 @@
+id: freeswitch-sip-detect
+
+info:
+  name: FreeSWITCH SIP (mod_sofia) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    FreeSWITCH mod_sofia SIP profile was detected through the User-Agent header of its reply to a SIP OPTIONS request over TCP, with the FreeSWITCH version taken from that header.
+    The default internal and external profiles listen on TCP 5060 and 5080.
+  reference:
+    - https://github.com/signalwire/freeswitch/blob/master/src/mod/endpoints/mod_sofia/sofia.c
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+    - https://developer.signalwire.com/freeswitch/FreeSWITCH-Explained/Configuration/Sofia-SIP-Stack/
+  classification:
+    cpe: cpe:2.3:a:freeswitch:freeswitch:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: freeswitch
+    product: freeswitch
+    shodan-query: product:"FreeSWITCH"
+    fofa-query: app="FreeSWITCH"
+  tags: network,freeswitch,signalwire,sip,voip,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      - data: "OPTIONS sip:nm SIP/2.0\r\nVia: SIP/2.0/TCP nm;branch=foo\r\nFrom: <sip:nm@nm>;tag=root\r\nTo: <sip:nm2@nm2>\r\nCall-ID: 50000\r\nCSeq: 42 OPTIONS\r\nMax-Forwards: 70\r\nContent-Length: 0\r\nContact: <sip:nm@nm>\r\nAccept: application/sdp\r\n\r\n"
+
+    host:
+      - "{{Hostname}}"
+    port: 5060,5080
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '^SIP/2\.0 [1-6][0-9]{2} '
+
+      - type: regex
+        part: data
+        regex:
+          - '(?mi)^User-Agent:\s*FreeSWITCH'
+
+    extractors:
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - '(?mi)^User-Agent:\s*FreeSWITCH-mod_sofia/([0-9]+\.[0-9]+\.[0-9]+)'

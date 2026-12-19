@@ -1,0 +1,52 @@
+id: goahead-detect
+
+info:
+  name: Embedthis GoAhead Web Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Embedthis GoAhead embedded web server was detected through its Server header or its built-in error page.
+    GoAhead ships inside OEM firmware (IP cameras, routers, BMCs), so this identifies the web server, not the device.
+  reference:
+    - https://github.com/embedthis/goahead
+    - https://github.com/embedthis/goahead/blob/master/src/http.c
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:embedthis:goahead:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: embedthis
+    product: goahead
+    shodan-query: '"Server: GoAhead-Webs"'
+    fofa-query: server="GoAhead-Webs" || server="GoAhead-http"
+  tags: tech,embedthis,goahead,webserver,iot,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/{{randstr}}.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*GoAhead(?:-Webs|-http)?(?:/[0-9][^\r\n]*)?\s*$'
+
+      - type: regex
+        name: error-page
+        part: body
+        regex:
+          - '<html>\s*<head><title>Document Error: [A-Za-z ]+</title></head>\s*<body>\s*<h2>Access Error: [A-Za-z ]+</h2>'
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*GoAhead(?:-Webs)?/([0-9][\w.]*)'

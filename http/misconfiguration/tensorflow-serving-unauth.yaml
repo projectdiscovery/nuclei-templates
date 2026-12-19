@@ -1,0 +1,53 @@
+id: tensorflow-serving-unauth
+
+info:
+  name: TensorFlow Serving - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    TensorFlow Serving REST API returns the signature metadata of its default model without credentials. The template reads GET /v1/models/model/metadata (the official Docker image's default MODEL_NAME is "model") and GET /v1/models/default/metadata (the tensorflow_model_server --model_name default).
+  impact: |
+    Anyone who can reach the port can read the model's input and output signatures and run predict, classify and regress calls against it at the owner's compute cost. TensorFlow Serving has no authentication of its own.
+  remediation: |
+    Do not expose the TensorFlow Serving REST (8501) or gRPC (8500) ports. Bind them to an internal interface and put an authenticating reverse proxy or service mesh policy in front of them.
+  reference:
+    - https://www.tensorflow.org/tfx/serving/api_rest
+    - https://www.tensorflow.org/tfx/serving/docker
+    - https://github.com/tensorflow/serving/blob/master/tensorflow_serving/tools/docker/Dockerfile
+  metadata:
+    max-request: 2
+    vendor: tensorflow
+    product: tensorflow_serving
+    shodan-query: '"Missing model name in request"'
+  tags: misconfig,unauth,tensorflow,tensorflow-serving,ai,ml,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models/model/metadata"
+      - "{{BaseURL}}/v1/models/default/metadata"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"model_spec"\s*:\s*\{\s*"name"\s*:\s*"(?:model|default)"\s*,\s*"version"\s*:\s*"[0-9]+"'
+
+      - type: word
+        part: body
+        words:
+          - '"signature_def"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: signature
+        group: 1
+        regex:
+          - '"signature_def"\s*:\s*\{\s*"signature_def"\s*:\s*\{\s*"([^"]+)"'

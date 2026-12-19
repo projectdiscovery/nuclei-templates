@@ -1,0 +1,69 @@
+id: aspnet-customerrors-off
+
+info:
+  name: ASP.NET Detailed Error Page (customErrors Off) - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A classic ASP.NET (System.Web) application returned its detailed error page ("Yellow Screen of Death") to a remote client, which happens when customErrors mode is Off. The page and its HTML comments carry the exception stack trace and the .NET Framework / ASP.NET versions; for unhandled exceptions it also shows source file paths and source code lines. A request for a non-existent .aspx page is enough to produce it.
+  remediation: |
+    Set <customErrors mode="RemoteOnly"/> (the default) or mode="On" with a defaultRedirect page in web.config, so remote clients only get the generic error page.
+  reference:
+    - https://learn.microsoft.com/en-us/previous-versions/dotnet/netframework-4.0/h0hfz6fc(v=vs.100)
+    - https://github.com/microsoft/referencesource/blob/main/System.Web/ErrorFormatter.cs
+    - https://github.com/microsoft/referencesource/blob/main/System.Web/HttpResponse.cs
+    - https://github.com/mono/mono/blob/main/mcs/class/System.Web/System.Web/HttpException.cs
+  classification:
+    cpe: cpe:2.3:a:microsoft:asp.net:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: asp.net
+    shodan-query: http.html:"ASP.NET is configured to show verbose error messages"
+    fofa-query: body="ASP.NET is configured to show verbose error messages"
+  tags: misconfig,debug,aspnet,dotnet,iis,microsoft,mono,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}.aspx"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: customerrors-off-warning
+        part: body
+        words:
+          - 'ASP.NET is configured to show verbose error messages using &lt;customErrors mode="Off"/&gt;'
+
+      - type: word
+        name: ysod-stack-trace
+        part: body
+        words:
+          - "<span><H1>Server Error in '"
+          - "<b>Stack Trace:</b>"
+        condition: and
+
+      - type: regex
+        name: ysod-exception-comment
+        part: body
+        regex:
+          - "<span><H1>Server Error in '[^']*' Application\\."
+          - '<!-- \r?\n\[[A-Za-z]*Exception\]: '
+        condition: and
+
+      - type: regex
+        name: mono-stack-trace
+        part: body
+        regex:
+          - 'Powered by <a href="http://mono-project\.com/">Mono</a>'
+          - '<div class="details">\s+at [A-Za-z]'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'ASP\.NET Version:\s*(?:<tt>)?([0-9][0-9.]+)'

@@ -1,0 +1,63 @@
+id: prometheus-alertmanager-detect
+
+info:
+  name: Prometheus Alertmanager - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Prometheus Alertmanager was detected through its alertmanager_build_info metric, its /api/v2/status API or its web UI title, with the version taken from the build info.
+    Alertmanager listens on 9093 by default.
+  reference:
+    - https://prometheus.io/docs/alerting/latest/alertmanager/
+    - https://github.com/prometheus/alertmanager/blob/main/api/v2/openapi.yaml
+    - https://github.com/prometheus/alertmanager/blob/main/ui/app/index.html
+  classification:
+    cpe: cpe:2.3:a:prometheus:alertmanager:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: prometheus
+    product: alertmanager
+    shodan-query: http.title:"alertmanager"
+    fofa-query: title="alertmanager"
+  tags: tech,prometheus,alertmanager,monitoring,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/api/v2/status"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: build-info
+        part: body
+        regex:
+          - 'alertmanager_build_info\{[^}]*version="'
+
+      - type: word
+        name: status-api
+        part: body
+        words:
+          - '"versionInfo":{'
+          - '"config":{"original":'
+          - '"uptime":"'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<title>Alertmanager</title>'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'alertmanager_build_info\{[^}]*version="([^"]+)"'
+          - '"versionInfo":\{[^}]*"version":"([^"]+)"'

@@ -1,0 +1,55 @@
+id: laravel-log-viewer-unauth
+
+info:
+  name: Log Viewer for Laravel - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Log Viewer for Laravel (opcodesio/log-viewer) API was reachable without authentication and listed the application's log folders and files with download links.
+    Access is only gated in the production environment by default; an app running with APP_ENV=local or a permissive viewLogViewer gate exposes every log file (tokens, personal data, stack traces) for reading, download and deletion.
+  remediation: |
+    Define a restrictive viewLogViewer gate or LogViewer::auth() callback, keep APP_ENV=production on deployed apps, add authentication middleware to config/log-viewer.php, or disable the routes with LOG_VIEWER_ENABLED=false.
+  reference:
+    - https://github.com/opcodesio/log-viewer
+    - https://github.com/opcodesio/log-viewer/blob/main/config/log-viewer.php
+    - https://log-viewer.opcodes.io/docs/3.x/configuration/access
+  metadata:
+    max-request: 1
+    vendor: opcodesio
+    product: log-viewer
+    shodan-query: http.title:"Log Viewer" http.html:"window.LogViewer"
+    fofa-query: body="window.LogViewer"
+  tags: misconfig,unauth,opcodesio,log-viewer,laravel,php,logs,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/log-viewer/api/folders"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"identifier":"'
+          - '"download_url":"'
+          - '"can_download":'
+          - '"files":['
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: log-files
+        part: body
+        group: 1
+        regex:
+          - '"name":"([^"]+\.log)"'

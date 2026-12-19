@@ -1,0 +1,37 @@
+id: camunda8-unauth
+
+info:
+  name: Camunda 8 - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Camunda 8 orchestration cluster has no user yet and redirects its web apps to the /admin/setup page, where any visitor can create the first administrator account.
+    That account controls Operate, Tasklist and Admin: it can read all process instances and variables, deploy and start processes, and manage users, roles and authorizations.
+  remediation: |
+    Complete the initial setup right after deployment, or configure initial users (camunda.security.initialization.users) or an OIDC provider before exposing port 8080, and keep the orchestration cluster off untrusted networks.
+  reference:
+    - https://docs.camunda.io/docs/self-managed/concepts/authentication/authentication-to-orchestration-cluster/
+    - https://docs.camunda.io/docs/self-managed/concepts/secondary-storage/configuring-secondary-storage/
+  metadata:
+    max-request: 2
+    vendor: camunda
+    product: camunda
+    shodan-query: http.title:"Camunda Admin"
+    fofa-query: title="Camunda Admin"
+  tags: camunda,camunda8,operate,bpm,workflow,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/operate"
+      - "{{BaseURL}}/admin/setup"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 302'
+          - 'regex("(?mi)^Location:\\s*\\S*/admin/setup\\s*$", header_1)'
+          - 'status_code_2 == 200'
+          - 'contains(body_2, "<title>Camunda Admin</title>")'
+        condition: and

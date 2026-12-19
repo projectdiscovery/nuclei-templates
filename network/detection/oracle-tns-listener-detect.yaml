@@ -1,0 +1,68 @@
+id: oracle-tns-listener-detect
+
+info:
+  name: Oracle Database TNS Listener - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Oracle Database TNS listener was detected by sending a TNS CONNECT packet carrying the listener VERSION command and reading the TNS reply.
+    Listeners with local OS authentication (the default since 10g) refuse the command with an (ERR=1189) descriptor; listeners without it also disclose the TNSLSNR version banner.
+  reference:
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+    - https://github.com/projectdiscovery/nuclei-templates/issues/16201
+    - https://docs.oracle.com/en/database/oracle/oracle-database/23/netrf/oracle-net-listener-parameters-in-listener-ora.html
+  classification:
+    cpe: cpe:2.3:a:oracle:database_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: oracle
+    product: database_server
+    shodan-query: product:"Oracle TNS Listener"
+  tags: network,oracle,database_server,detect,detection,tcp,tns,database,discovery
+
+tcp:
+  - inputs:
+      - data: "005a0000010000000136012c000008007fff7f08000000010020003a0000000000000000000000000000000034e600000001000000000000000028434f4e4e4543545f444154413d28434f4d4d414e443d76657273696f6e2929"
+        type: hex
+        read: 2048
+
+    host:
+      - "{{Hostname}}"
+    port: 1521,1526
+    read-size: 2048
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: version-banner
+        part: raw
+        regex:
+          - 'TNSLSNR for [^:\r\n]{2,40}: Version \d+\.[\d.]+'
+
+      - type: regex
+        name: listener-reply
+        part: raw
+        regex:
+          - '\(DESCRIPTION=(?:\(TMP=\)\(VSNNUM=\d+\))?\(ERR=\d+\)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - 'TNSLSNR for [^:\r\n]{2,40}: Version (\d+\.[\d.]+)'
+
+      - type: regex
+        name: platform
+        part: raw
+        group: 1
+        regex:
+          - 'TNSLSNR for ([^:\r\n]{2,40}): Version \d'
+
+      - type: regex
+        name: listener_error
+        part: raw
+        group: 1
+        regex:
+          - '\(DESCRIPTION=(?:\(TMP=\)\(VSNNUM=\d+\))?\(ERR=([1-9]\d*)\)'

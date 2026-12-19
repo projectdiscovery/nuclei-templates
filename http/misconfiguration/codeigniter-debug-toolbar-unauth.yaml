@@ -1,0 +1,68 @@
+id: codeigniter-debug-toolbar-unauth
+
+info:
+  name: CodeIgniter 4 Debug Toolbar - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    CodeIgniter 4 Debug Toolbar data is readable without authentication because the application runs with CI_ENVIRONMENT=development. The stored toolbar record (/?debugbar_time=<time>) contains the request headers, cookies, session and POST variables, database queries, routes, loaded files and configuration, and its History collector lists earlier requests from other visitors, whose records (including their Cookie and Authorization headers) can be read the same way.
+  impact: |
+    Anonymous users can read other visitors' session cookies, authorization headers and submitted form data, and learn database queries, file paths and application configuration.
+  remediation: |
+    Set CI_ENVIRONMENT=production on internet-facing deployments (CI_DEBUG must be false) and remove the 'toolbar' filter from the global 'after' filters in app/Config/Filters.php; delete stored records under writable/debugbar/.
+  reference:
+    - https://codeigniter.com/user_guide/testing/debugging.html
+    - https://github.com/codeigniter4/CodeIgniter4/blob/develop/system/Debug/Toolbar.php
+  classification:
+    cpe: cpe:2.3:a:codeigniter:codeigniter:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: codeigniter
+    product: codeigniter
+    shodan-query: http.html:"debugbar_loader"
+    fofa-query: body="debugbar_loader"
+  tags: misconfig,unauth,exposure,codeigniter,php,debug
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+      - |
+        GET /?debugbar_time={{dbtime}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"CI_VERSION\":\\s*\"[0-9]+\\.[0-9]+", body_2)'
+          - 'contains_all(body_2, "\"collectors\":", "\"titleSafe\":", "\"vars\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: dbtime
+        internal: true
+        group: 1
+        part: body_1
+        regex:
+          - 'id="debugbar_loader"\s+data-time="([0-9]+(?:\.[0-9]+)?)"'
+
+      - type: regex
+        name: dbtime
+        internal: true
+        group: 1
+        part: header_1
+        regex:
+          - '(?mi)^Debugbar-Time:\s*([0-9]+(?:\.[0-9]+)?)'
+
+      - type: regex
+        name: version
+        group: 1
+        part: body_2
+        regex:
+          - '"CI_VERSION":\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

@@ -1,0 +1,40 @@
+id: symfony-console-exposure
+
+info:
+  name: Symfony Project Root as Document Root - bin/console Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    The Symfony bin/console script was served as a static file, which means the web server's document root is the project directory instead of public/. The rest of the project (.env, .env.local, config/, var/log/, vendor/) is then reachable over HTTP as well.
+  remediation: |
+    Point the web server's document root (nginx root, Apache DocumentRoot) at the project's public/ directory, as described in the Symfony web server configuration guide, and rotate secrets from .env files if they were reachable.
+  reference:
+    - https://symfony.com/doc/current/setup/web_server_configuration.html
+    - https://github.com/symfony/recipes/blob/main/symfony/console/5.3/bin/console
+  metadata:
+    max-request: 1
+    vendor: sensiolabs
+    product: symfony
+    shodan-query: http.component:"Symfony"
+  tags: misconfig,exposure,symfony,php,console,docroot
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/bin/console"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^#!/usr/bin/env php\s+<\?php'
+
+      - type: word
+        part: body
+        words:
+          - 'use Symfony\Bundle\FrameworkBundle\Console\Application;'
+
+      - type: status
+        status:
+          - 200

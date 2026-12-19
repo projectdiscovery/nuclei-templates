@@ -1,0 +1,58 @@
+id: apache-balancer-manager
+
+info:
+  name: Apache HTTP Server Balancer Manager - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Apache HTTP Server mod_proxy_balancer management page (/balancer-manager) is reachable without authentication. It lists every balancer:// cluster with its backend worker URLs and routes, and serves the forms (with their nonce) that drain, disable or re-point those workers. The template only reads the status page and never submits a form.
+  impact: |
+    Anyone can read internal backend hosts and ports, and change load balancer member settings, taking backends out of rotation or redirecting traffic.
+  remediation: |
+    Restrict the balancer-manager handler with "Require ip" or "Require valid-user" inside its <Location> block, or remove the "SetHandler balancer-manager" directive on internet-facing virtual hosts.
+  reference:
+    - https://httpd.apache.org/docs/2.4/mod/mod_proxy_balancer.html#balancer_manager
+    - https://github.com/apache/httpd/blob/trunk/modules/proxy/mod_proxy_balancer.c
+    - https://blog.hackcommander.com/posts/2024/12/07/breaking-the-perimeter-by-exploiting-routing-based-ssrf-via-a-misconfigured-load-balancer/
+  classification:
+    cpe: cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: http_server
+    shodan-query: http.title:"Balancer Manager"
+    fofa-query: title="Balancer Manager"
+  tags: misconfig,exposure,unauth,apache,httpd,http_server,balancer-manager
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/balancer-manager"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Balancer Manager</title>"
+          - "<h1>Load Balancer Manager for "
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Server Version: Apache/([0-9.]+)'
+
+      - type: regex
+        name: balancer
+        part: body
+        group: 1
+        regex:
+          - 'LoadBalancer Status for (?:<a [^>]+>)?(balancer://[^<]+)'

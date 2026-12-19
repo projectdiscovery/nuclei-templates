@@ -1,0 +1,84 @@
+id: envoy-proxy-detect
+
+info:
+  name: Envoy Proxy - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Envoy proxy was detected through its Server or x-envoy-* response headers, its built-in local-reply error bodies or its admin interface.
+    The version is read from /server_info when the admin interface (default port 9901, 15000 under Istio) is reachable.
+  reference:
+    - https://www.envoyproxy.io/
+    - https://github.com/envoyproxy/envoy/blob/main/source/common/http/default_server_string.h
+    - https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_conn_man/headers
+    - https://www.envoyproxy.io/docs/envoy/latest/operations/admin
+  classification:
+    cpe: cpe:2.3:a:envoyproxy:envoy:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: envoyproxy
+    product: envoy
+    shodan-query:
+      - "\"server: envoy\""
+      - "x-envoy-upstream-service-time"
+      - http.title:"Envoy Admin"
+    fofa-query: 'header="server: envoy"'
+  tags: tech,envoyproxy,envoy,proxy,detect,discovery
+
+flow: http(1) || http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server_info"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: admin-server-info
+        part: body
+        regex:
+          - '"version":\s*"[0-9a-f]{40}/[0-9]+\.[0-9]+\.[0-9]+'
+
+      - type: word
+        part: body
+        words:
+          - '"hot_restart_version"'
+          - '"command_line_options"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":\s*"[0-9a-f]{40}/([0-9]+\.[0-9]+\.[0-9]+)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^server:\s*(?:istio-)?envoy\s*$'
+
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^x-envoy-(?:upstream-service-time|decorator-operation|upstream-healthchecked-cluster|ratelimited|overloaded|degraded|peer-metadata(?:-id)?):'
+
+      - type: regex
+        part: body
+        regex:
+          - '^upstream connect error or disconnect/reset before headers\.'
+          - '^no healthy upstream\s*$'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<title>Envoy Admin</title>"

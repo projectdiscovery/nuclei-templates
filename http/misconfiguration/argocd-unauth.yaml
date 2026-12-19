@@ -1,0 +1,55 @@
+id: argocd-unauth
+
+info:
+  name: Argo CD - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Argo CD API answers without a session. With anonymous access enabled (`users.anonymous.enabled: "true"` in argocd-cm) every visitor gets the `policy.default` role, often role:readonly, and with `server.disable.auth` the whole API is open; either way anyone can read applications, their rendered manifests and live resources, projects, repositories and clusters. The template lists application names only, a read-only request.
+  impact: |
+    An unauthenticated attacker can enumerate the GitOps applications, source repositories and target clusters, and read application manifests and live Kubernetes resources, which often leak configuration and secrets.
+  remediation: |
+    Set `users.anonymous.enabled: "false"` in argocd-cm (or remove it), remove `server.disable.auth`, and keep `policy.default` in argocd-rbac-cm empty so unauthenticated or unmapped users get no permissions.
+  reference:
+    - https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/#anonymous-access
+    - https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/
+    - https://github.com/argoproj/argo-cd/blob/master/server/server.go
+    - https://www.ledger.com/argo-cd-security-misconfiguration-adventures
+  classification:
+    cpe: cpe:2.3:a:argoproj:argo_cd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: argoproj
+    product: argo_cd
+    shodan-query: http.title:"Argo CD"
+    fofa-query: title="Argo CD"
+  tags: argoproj,argocd,argo,kubernetes,gitops,devops,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/applications?fields=items.metadata.name"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?s)^\s*\{"metadata":\{[^}]*\}\s*,"items":\[\{"metadata":\{"name":"'
+
+      - type: word
+        part: header
+        words:
+          - "Grpc-Metadata-Content-Type"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: application
+        part: body
+        group: 1
+        regex:
+          - '\{"metadata":\{"name":"([^"]+)"'

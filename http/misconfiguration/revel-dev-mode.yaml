@@ -1,0 +1,46 @@
+id: revel-dev-mode
+
+info:
+  name: Revel Framework Dev Mode - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Revel (Go) application was running in dev mode. Its 404 page lists every route of the application with the controller action behind it, and the testrunner module that dev mode loads serves the Test Runner at /@tests, where anyone can run the application's test suites against the live instance.
+  remediation: |
+    Run the application in prod mode (revel run -m prod, or a package built with -m prod) and do not load the testrunner module outside development.
+  reference:
+    - https://github.com/revel/revel/blob/master/templates/errors/404-dev.html
+    - https://github.com/revel/modules/tree/master/testrunner
+    - https://revel.github.io/manual/appconf.html
+  metadata:
+    max-request: 2
+    vendor: revel
+    product: revel
+    shodan-query: http.html:"These routes have been tried, in this order"
+    fofa-query: body="These routes have been tried, in this order"
+  tags: misconfig,debug,revel,go,golang,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+      - "{{BaseURL}}/@tests"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: routes-404
+        part: body
+        words:
+          - '<div id="routes" class="block">'
+          - "These routes have been tried, in this order :"
+        condition: and
+
+      - type: word
+        name: test-runner
+        part: body
+        words:
+          - "<title>Revel Test Runner</title>"
+          - "Run your application's tests here."
+        condition: and

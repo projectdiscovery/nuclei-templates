@@ -1,0 +1,50 @@
+id: supertokens-core-unauth
+
+info:
+  name: SuperTokens Core - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    SuperTokens Core is reachable without an API key. The core's api_keys setting is unset by default, and then every core route (users, sessions, passwords, email verification, multitenancy and core configuration) answers anyone who can reach port 3567.
+    The template reads the supported API versions and the user count, read-only requests that return no user records.
+  impact: |
+    Attackers can read and change users, create sessions for any user and reset passwords for every application that uses this core, which is account takeover across the whole user base.
+  remediation: |
+    Set api_keys (API_KEYS in Docker) in the SuperTokens core config and keep the core on a private network so that only the backend SDK can reach it.
+  reference:
+    - https://github.com/supertokens/supertokens-core/blob/master/config.yaml
+    - https://github.com/supertokens/supertokens-core/blob/master/src/main/java/io/supertokens/webserver/WebserverAPI.java
+    - https://supertokens.com/docs/deployment/self-host-supertokens
+  classification:
+    cpe: cpe:2.3:a:supertokens:supertokens:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: supertokens
+    product: supertokens
+    shodan-query: port:3567 "Hello"
+    fofa-query: port="3567"
+  tags: misconfig,unauth,exposure,supertokens,auth
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/apiversion"
+      - "{{BaseURL}}/users/count"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'regex("^\\s*\\{\"versions\":\\[\"[0-9]+\\.[0-9]+\"(,\"[0-9]+\\.[0-9]+\")*\\]\\}\\s*$", body_1)'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\{\"status\":\"OK\",\"count\":[0-9]+", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: user_count
+        group: 1
+        regex:
+          - '"count":([0-9]+)'

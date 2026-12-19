@@ -1,0 +1,59 @@
+id: caddy-admin-unauth
+
+info:
+  name: Caddy Admin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Caddy admin API answers GET /config/ from the network and returns the running configuration. The API has no authentication; Caddy turns off its Host-header check when the admin listener is a wildcard address (0.0.0.0:2019 or :2019), which container and appliance setups often use.
+    The template reads /config/ with Host: localhost:2019, then with the target's own Host, and matches Caddy's config key names only. It extracts no configuration values. The admin API listens on port 2019 by default.
+  impact: |
+    Anyone who reaches the port can read the whole configuration (DNS-provider API tokens, basic-auth hashes, upstream addresses, TLS settings) and can replace it with POST /load, for example to serve files from any directory on the host or to proxy requests to internal services.
+  remediation: |
+    Bind the admin endpoint to localhost or a unix socket (the default admin localhost:2019), or turn it off with "admin off". If remote management is needed, use the remote admin endpoint with mutual TLS, and never publish port 2019 from a container.
+  reference:
+    - https://caddyserver.com/docs/api
+    - https://caddyserver.com/docs/json/admin/
+    - https://github.com/caddyserver/caddy/blob/master/admin.go
+    - https://github.com/caddyserver/caddy/issues/5815
+  classification:
+    cpe: cpe:2.3:a:caddyserver:caddy:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: caddyserver
+    product: caddy
+    shodan-query: port:2019 "application/json"
+  tags: misconfig,unauth,exposure,caddy,caddyserver,admin
+
+http:
+  - raw:
+      - |
+        GET /config/ HTTP/1.1
+        Host: localhost:2019
+        Accept: application/json
+
+      - |
+        GET /config/ HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    disable-path-automerge: true
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: dsl
+        name: caddy-config
+        dsl:
+          - 'regex("^\\s*\\{\"(?:admin|apps|logging|storage)\":\\{", body) && (regex("\"http\":\\{[^{}]*\"servers\":\\{\"[^\"]+\":\\{", body) || regex("\"admin\":\\{\"(?:config|disabled|enforce_origin|identity|listen|origins|remote)\":", body) || regex("\"tls\":\\{\"(?:automation|cache|certificates|disable_ocsp_stapling|dns|ech|session_tickets)\":", body) || regex("\"logging\":\\{\"(?:logs|sink)\":\\{", body))'
+          - 'regex("^\\s*null\\s*$", body) && regex("(?mi)^etag:\\s*\"/config/ [0-9a-f]{8,16}\"", header)'
+        condition: or

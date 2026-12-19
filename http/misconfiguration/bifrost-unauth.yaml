@@ -1,0 +1,61 @@
+id: bifrost-unauth
+
+info:
+  name: Bifrost LLM Gateway - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Bifrost LLM gateway answers its management API without authentication. Bifrost 1.x and 2.0 ship with dashboard authentication disabled, so /api/providers lists the configured LLM providers and their key names to anyone; current releases refuse the API until an admin account or setup token is configured. The template reads that list and reports only provider names; key values are never extracted.
+  impact: |
+    Remote attackers can read and change the gateway configuration, add or replace provider API keys, virtual keys and MCP clients, read request logs with full prompts and completions, and spend the owner's provider credit.
+  remediation: |
+    Upgrade Bifrost to a current release (2.1.0 or later), enable dashboard authentication (auth_config.is_enabled with an admin account), turn on enforce_auth_on_inference, and do not expose the gateway to untrusted networks.
+  reference:
+    - https://github.com/maximhq/bifrost
+    - https://docs.getbifrost.ai/
+    - https://github.com/maximhq/bifrost/security/advisories/GHSA-2qp8-4xgm-fw6g
+  metadata:
+    max-request: 1
+    vendor: maximhq
+    product: bifrost
+    shodan-query:
+      - http.html:"bifrost-shell"
+      - http.html:"getbifrost.ai"
+    fofa-query: body="bifrost-shell"
+  tags: misconfig,unauth,exposure,maximhq,bifrost,llm,ai,gateway
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/providers"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"providers"\s*:\s*\[\s*\{"name"\s*:'
+
+      - type: word
+        part: body
+        words:
+          - '"concurrency_and_buffer_size":'
+          - '"network_config":'
+          - '"total":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: providers
+        part: body
+        json:
+          - '.providers[].name'

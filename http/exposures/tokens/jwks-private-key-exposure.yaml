@@ -1,0 +1,112 @@
+id: jwks-private-key-exposure
+
+info:
+  name: JWKS Private Key Disclosure
+  author: pdneo
+  severity: high
+  description: |
+    The JSON Web Key Set published by the server contains private key material: an RSA, EC or OKP key with the private exponent "d", or a symmetric "oct" key with its secret "k". A JWKS must only carry public members (n/e, x/y). The template follows jwks_uri from /.well-known/openid-configuration and also checks the usual JWKS paths; it reports the finding without extracting key values.
+  impact: |
+    Anyone can sign (or decrypt) tokens with the published key and mint valid ID or access tokens for any user of every application that trusts this issuer.
+  remediation: |
+    Remove the private members (d, p, q, dp, dq, qi, k) from the published JWKS, serve only the public part of each key, and rotate every exposed key immediately, since tokens can already be forged with it.
+  reference:
+    - https://www.rfc-editor.org/rfc/rfc7517#section-5
+    - https://www.rfc-editor.org/rfc/rfc7517#appendix-A.2
+    - https://www.rfc-editor.org/rfc/rfc7518#section-6.2.2.1
+    - https://portswigger.net/kb/issues/00600700_json-web-key-set-disclosed
+  metadata:
+    max-request: 8
+  tags: exposure,token,jwks,jwk,jwt,oauth,oidc,misconfig
+
+flow: (http(1) && http(2)) || http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.well-known/openid-configuration"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '"jwks_uri"\s*:\s*"https?://[^/"]+/[^"]*"'
+
+    extractors:
+      - type: regex
+        name: jwks_path
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"jwks_uri"\s*:\s*"https?://[^/"]+(/[^"]*)"'
+
+  - method: GET
+    path:
+      - "{{RootURL}}{{jwks_path}}"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\{[^{}]*"kty"\s*:\s*"(?:RSA|EC|OKP)"[^{}]*"d"\s*:\s*"[A-Za-z0-9_-]{16,}'
+          - '\{[^{}]*"d"\s*:\s*"[A-Za-z0-9_-]{16,}"[^{}]*"kty"\s*:\s*"(?:RSA|EC|OKP)"'
+          - '\{[^{}]*"kty"\s*:\s*"oct"[^{}]*"k"\s*:\s*"[A-Za-z0-9_-]{16,}'
+          - '\{[^{}]*"k"\s*:\s*"[A-Za-z0-9_-]{16,}"[^{}]*"kty"\s*:\s*"oct"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"keys"\s*:\s*\['
+
+      - type: word
+        part: body
+        negative: true
+        words:
+          - "<html"
+          - "<!DOCTYPE"
+        case-insensitive: true
+
+      - type: status
+        status:
+          - 200
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/.well-known/jwks.json"
+      - "{{BaseURL}}/.well-known/jwks"
+      - "{{BaseURL}}/jwks.json"
+      - "{{BaseURL}}/jwks"
+      - "{{BaseURL}}/oauth/jwks"
+      - "{{BaseURL}}/oauth2/jwks"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\{[^{}]*"kty"\s*:\s*"(?:RSA|EC|OKP)"[^{}]*"d"\s*:\s*"[A-Za-z0-9_-]{16,}'
+          - '\{[^{}]*"d"\s*:\s*"[A-Za-z0-9_-]{16,}"[^{}]*"kty"\s*:\s*"(?:RSA|EC|OKP)"'
+          - '\{[^{}]*"kty"\s*:\s*"oct"[^{}]*"k"\s*:\s*"[A-Za-z0-9_-]{16,}'
+          - '\{[^{}]*"k"\s*:\s*"[A-Za-z0-9_-]{16,}"[^{}]*"kty"\s*:\s*"oct"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"keys"\s*:\s*\['
+
+      - type: word
+        part: body
+        negative: true
+        words:
+          - "<html"
+          - "<!DOCTYPE"
+        case-insensitive: true
+
+      - type: status
+        status:
+          - 200

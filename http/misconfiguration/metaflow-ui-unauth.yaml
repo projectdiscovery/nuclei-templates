@@ -1,0 +1,57 @@
+id: metaflow-ui-unauth
+
+info:
+  name: Metaflow UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Metaflow UI backend API is reachable without authentication; Metaflow UI has no built-in auth and relies on a VPN or authenticating proxy. The template sends a read-only GET /api/flows request and matches the paginated flow list returned by the UI backend.
+  impact: |
+    Remote attackers can list flows, runs, steps and tasks, read run metadata, parameters, logs, cards and stored artifacts (often including training data and model files from the datastore).
+  remediation: |
+    Put the Metaflow UI and its /api backend behind an authenticating reverse proxy or VPN, and do not expose them to untrusted networks.
+  reference:
+    - https://github.com/Netflix/metaflow-service/tree/master/services/ui_backend_service
+    - https://github.com/outerbounds/metaflow-tools/tree/master/charts/metaflow/charts/metaflow-ui
+  metadata:
+    max-request: 1
+    vendor: netflix
+    product: metaflow-ui
+    shodan-query: http.title:"Metaflow UI"
+  tags: misconfig,unauth,exposure,netflix,metaflow-ui,metaflow,mlops,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/flows?_limit=5"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^METADATA_SERVICE_VERSION:\s*[0-9]'
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"data":\s*\['
+
+      - type: word
+        part: body
+        words:
+          - '"links":'
+          - '"pages":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: flow
+        part: body
+        group: 1
+        regex:
+          - '"flow_id":\s*"([^"]+)"'

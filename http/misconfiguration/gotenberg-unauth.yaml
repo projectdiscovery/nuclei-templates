@@ -1,0 +1,55 @@
+id: gotenberg-unauth
+
+info:
+  name: Gotenberg - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Gotenberg document-conversion API is reachable without authentication. Basic authentication is off by default, and when it is off the /version route, which sits behind the same authentication middleware as the conversion routes, answers anonymously.
+    An unauthenticated attacker can submit HTML, URLs or office documents for rendering by Chromium and LibreOffice, a server-side request forgery and local file read primitive by design.
+  impact: |
+    Anonymous use of the conversion API lets an attacker make the server fetch internal URLs (including cloud metadata) and render the results into PDFs, and consume server resources.
+  remediation: |
+    Enable authentication with --api-enable-basic-auth (or put the API behind an authenticating proxy), keep the download/webhook deny-lists enabled, and do not expose port 3000 to untrusted networks.
+  reference:
+    - https://gotenberg.dev/docs/configuration
+    - https://github.com/gotenberg/gotenberg/blob/main/pkg/modules/api/api.go
+    - https://github.com/gotenberg/gotenberg/security/advisories/GHSA-5q7p-7jgv-ww56
+  classification:
+    cpe: cpe:2.3:a:thecodingmachine:gotenberg:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: thecodingmachine
+    product: gotenberg
+    shodan-query: http.html:"gotenberg"
+    fofa-query: body="gotenberg"
+  tags: misconfig,unauth,exposure,thecodingmachine,gotenberg,ssrf
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/version"
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^Gotenberg-(?:Trace|Version): [0-9a-z]'
+
+      - type: regex
+        part: body
+        regex:
+          - '^[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*\s*$'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '^([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)'

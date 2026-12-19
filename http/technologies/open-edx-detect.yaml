@@ -1,0 +1,59 @@
+id: open-edx-detect
+
+info:
+  name: Open edX - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Open edX learning platform (LMS or Studio) was detected through its release-line meta tag, its footer, or its /heartbeat health endpoint.
+  reference:
+    - https://github.com/openedx/edx-platform
+    - https://github.com/openedx/edx-platform/blob/master/lms/templates/main.html
+    - https://github.com/openedx/edx-platform/blob/master/openedx/core/djangoapps/heartbeat/views.py
+  classification:
+    cpe: cpe:2.3:a:edx:open_edx:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: edx
+    product: open_edx
+    shodan-query: http.html:"Open edX"
+    fofa-query: body="open edx"
+  tags: tech,edx,open_edx,openedx,lms,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/heartbeat"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: release-line
+        part: body
+        words:
+          - '<meta name="openedx-release-line" content="'
+
+      - type: word
+        name: footer
+        part: body
+        words:
+          - '<footer id="footer-openedx"'
+
+      - type: regex
+        name: heartbeat
+        part: body
+        regex:
+          - '"modulestore":\s*\{\s*"status":\s*(true|false)'
+          - '"sql":\s*\{\s*"status":\s*(true|false)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<meta name="openedx-release-line" content="([a-z0-9._-]+)"'

@@ -1,0 +1,57 @@
+id: fluentd-detect
+
+info:
+  name: Fluentd - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Fluentd log collector was detected through its monitor_agent HTTP API.
+    The monitor_agent input listens on port 24220 by default when it is enabled.
+  reference:
+    - https://docs.fluentd.org/input/monitor_agent
+    - https://github.com/fluent/fluentd/blob/master/lib/fluent/plugin/in_monitor_agent.rb
+  classification:
+    cpe: cpe:2.3:a:fluentd:fluentd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: fluentd
+    product: fluentd
+    shodan-query: port:24220 http.html:"plugin_category"
+    fofa-query: port="24220" && body="plugin_category"
+  tags: tech,fluentd,logs,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config.json"
+      - "{{BaseURL}}/api/plugins.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: config-api
+        part: body
+        words:
+          - '"pid":'
+          - '"ppid":'
+          - '"config_path":'
+        condition: and
+
+      - type: word
+        name: plugins-api
+        part: body
+        words:
+          - '"plugins":['
+          - '"plugin_id":'
+          - '"plugin_category":'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+(?:\.[0-9]+)?)"'

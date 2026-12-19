@@ -1,0 +1,58 @@
+id: ethereum-rpc-privileged-modules
+
+info:
+  name: Ethereum JSON-RPC Privileged Namespaces - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    An Ethereum execution client (go-ethereum, Erigon, Besu, Nethermind and other clients that implement rpc_modules) exposes privileged JSON-RPC namespaces (admin, personal, debug or miner) on an unauthenticated HTTP endpoint. The template sends the read-only rpc_modules call, which only lists the enabled namespaces; no privileged method is invoked.
+  impact: |
+    The admin namespace lets anyone add or remove peers, read node and peer details, and start or stop RPC listeners; personal gives access to the node's accounts (unlock, sign, send); debug can rewind the chain head, write profiles to disk and dump state; miner controls block production and the coinbase.
+  remediation: |
+    Expose only eth, net and web3 (--http.api / --ws.api) on public interfaces, keep admin, personal, debug and miner on the IPC socket or a loopback-only listener, and put the RPC endpoint behind an authenticating proxy or JWT.
+  reference:
+    - https://geth.ethereum.org/docs/interacting-with-geth/rpc
+    - https://geth.ethereum.org/docs/fundamentals/security
+    - https://reports.immunefi.com/base/76031-bc-insight-privileged-admin-and-p2p-rpc-are-publicly-exposed
+    - https://besu.hyperledger.org/public-networks/reference/api#rpc_modules
+  classification:
+    cpe: cpe:2.3:a:ethereum:go_ethereum:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ethereum
+    product: go_ethereum
+    shodan-query: port:8545 "jsonrpc"
+  tags: misconfig,exposure,unauth,ethereum,go_ethereum,geth,blockchain,rpc,web3
+
+http:
+  - raw:
+      - |
+        POST / HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"jsonrpc":"2.0","method":"rpc_modules","params":[],"id":1}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"jsonrpc"\s*:\s*"2\.0"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"result"\s*:\s*\{[^{}]*"(?:admin|personal|debug|miner)"\s*:\s*"[0-9.]+"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: privileged_modules
+        part: body
+        group: 1
+        regex:
+          - '"(admin|personal|debug|miner)"\s*:\s*"[0-9.]+"'

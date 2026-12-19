@@ -1,0 +1,49 @@
+id: onyx-unauth
+
+info:
+  name: Onyx (Danswer) - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    An Onyx (formerly Danswer) instance is open to anonymous users: either authentication is turned off (AUTH_TYPE=disabled, the default when AUTH_TYPE is unset up to Onyx 2.x, where every visitor acts as an admin), or no user exists yet and the first person to sign up becomes the admin. The template reads the public GET /api/auth/type status endpoint and confirms the Onyx/Danswer web UI; it does not register an account.
+  impact: |
+    Remote attackers can act as an Onyx admin: search and chat over every indexed document from the connected sources (Slack, Google Drive, Confluence, ...), read and change connector credentials and LLM provider settings, and add users.
+  remediation: |
+    Set AUTH_TYPE to basic, google_oauth, oidc or saml (Onyx 3.x and later default to basic) and create the admin account immediately after deployment; do not expose Onyx to untrusted networks before that.
+  reference:
+    - https://github.com/onyx-dot-app/onyx/blob/v2.0.0/backend/onyx/configs/app_configs.py
+    - https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/server/manage/get_state.py
+    - https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/auth/users.py
+  classification:
+    cpe: cpe:2.3:a:danswer-ai:danswer:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: danswer-ai
+    product: danswer
+    fofa-query: icon_hash="484766002"
+  tags: misconfig,unauth,exposure,danswer,onyx,danswer-ai,llm,ai,rag
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/auth/type"
+      - "{{BaseURL}}/auth/login"
+
+    req-condition: true
+    host-redirects: true
+    max-redirects: 2
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && contains(content_type_1, "application/json")'
+          - 'contains_any(body_1, "\"auth_type\":\"disabled\"", "\"has_users\":false")'
+          - 'contains_any(body_2, "<title>Danswer</title>", "Log In to Danswer") || regex("<link rel=\"icon\" href=\"[^\"]*/onyx\\.ico\"", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_1
+        name: auth_state
+        regex:
+          - '"auth_type":"disabled"'
+          - '"has_users":false'

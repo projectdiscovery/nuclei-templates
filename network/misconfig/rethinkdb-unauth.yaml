@@ -1,0 +1,66 @@
+id: rethinkdb-unauth
+
+info:
+  name: RethinkDB - Empty Admin Password
+  author: pdneo
+  severity: high
+  description: |
+    The RethinkDB client driver port accepted a V0_4 handshake with an empty authorization key, which RethinkDB 2.3 and later check against the password of the admin user, so the admin account has no password (the default) and anyone can read, change and drop every database, and use r.http() and r.js() from the server.
+    On RethinkDB 2.2 and older the same reply means no cluster auth key is set. The client port is 28015.
+  remediation: |
+    Set a password for the admin user (r.db('rethinkdb').table('users').get('admin').update({password: '...'}) or rethinkdb --initial-password), bind the driver port to trusted interfaces only (do not use --bind all on exposed hosts), and enable TLS for driver connections.
+  reference:
+    - https://rethinkdb.com/docs/writing-drivers/
+    - https://rethinkdb.com/docs/security/
+    - https://rethinkdb.com/docs/permissions-and-accounts/
+  metadata:
+    max-request: 2
+    vendor: rethinkdb
+    product: rethinkdb
+    shodan-query: port:28015
+    fofa-query: port="28015"
+  tags: network,rethinkdb,nosql,database,tcp,unauth,misconfig
+
+flow: tcp(1); tcp(2)
+
+tcp:
+  # V1_0 handshake magic: the server reports its version before any authentication (2.3+); used only for the version
+  - inputs:
+      - data: "c3bdc234"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 28015
+    read-size: 512
+
+    extractors:
+      - type: regex
+        name: rethink_version
+        part: raw
+        group: 1
+        internal: true
+        regex:
+          - '"server_version":"([0-9][^"]{0,40})"'
+
+  # V0_4 magic, auth key length 0 (empty key = empty admin password), JSON protocol
+  - inputs:
+      - data: "202d0c4000000000c770697e"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 28015
+    read-size: 256
+
+    matchers:
+      - type: dsl
+        dsl:
+          # exactly "SUCCESS\0"; a password or auth key gives "ERROR: Incorrect authorization key.\n\0"
+          - 'hex_encode(raw) == "5355434345535300"'
+
+    extractors:
+      - type: dsl
+        name: version
+        dsl:
+          - rethink_version

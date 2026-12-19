@@ -1,0 +1,58 @@
+id: gotenberg-detect
+
+info:
+  name: Gotenberg - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Gotenberg document-conversion API was detected through its Gotenberg-Trace response header, its /health check output or its root message.
+    The API listens on port 3000 by default.
+  reference:
+    - https://gotenberg.dev/docs/getting-started/introduction
+    - https://github.com/gotenberg/gotenberg
+    - https://github.com/gotenberg/gotenberg/blob/main/pkg/modules/api/api.go
+  classification:
+    cpe: cpe:2.3:a:thecodingmachine:gotenberg:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: thecodingmachine
+    product: gotenberg
+    shodan-query: http.html:"gotenberg"
+    fofa-query: body="gotenberg"
+  tags: tech,thecodingmachine,gotenberg,api,pdf,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/health"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: trace-header
+        part: header
+        regex:
+          - '(?mi)^Gotenberg-(?:Trace|Version): [0-9a-z]'
+
+      - type: regex
+        name: health
+        part: body
+        regex:
+          - '^\{"status":"(?:up|down)","details":\{"(?:chromium|libreoffice)":\{"status":"(?:up|down)"'
+
+      - type: word
+        name: root-message
+        part: body
+        words:
+          - "Hey, Gotenberg has no UI, it's an API."
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Gotenberg-Version: ([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)'

@@ -1,0 +1,55 @@
+id: unity-catalog-detect
+
+info:
+  name: Unity Catalog OSS - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Unity Catalog open source data and AI catalog server was detected, with or without server authorization enabled.
+    The REST API listens on TCP 8080 by default (the optional web UI on 3000).
+  reference:
+    - https://unitycatalog.io/docs/how-to/run-server-with-java/
+    - https://github.com/unitycatalog/unitycatalog/blob/main/server/src/main/java/io/unitycatalog/server/service/AuthDecorator.java
+    - https://github.com/unitycatalog/unitycatalog/blob/main/server/src/main/java/io/unitycatalog/server/exception/GlobalExceptionHandler.java
+    - https://books.japila.pl/unity-catalog-internals/server/Scim2SelfService/
+  metadata:
+    max-request: 2
+    vendor: unitycatalog
+    product: unity_catalog
+    fofa-query: title="Unity Catalog"
+  tags: tech,unitycatalog,unity-catalog,catalog,lakehouse,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/2.1/unity-catalog/catalogs"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: catalogs-api
+        part: body
+        regex:
+          - '^\s*\{\s*"catalogs"\s*:\s*\['
+          - '"next_page_token"\s*:'
+        condition: and
+
+      - type: regex
+        name: authorization-enabled
+        part: body
+        regex:
+          - '"error_code"\s*:\s*"UNAUTHENTICATED"'
+          - '"message"\s*:\s*"No authorization found\."'
+          - 'google\.rpc\.ErrorInfo'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Unity Catalog</title>"
+          - '<div id="root"></div>'
+        condition: and

@@ -1,0 +1,54 @@
+id: split-dashboard-unauth
+
+info:
+  name: Split Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Split A/B testing dashboard (Split::Dashboard) was served without authentication at /split.
+    The Split README mounts the dashboard at /split and leaves password protection optional; anonymous users can see every experiment with its alternatives and conversion data, and can reset or delete experiments and force winners.
+  impact: |
+    Anyone can read internal experiment names and results and reset, delete or end live A/B experiments.
+  remediation: |
+    Protect the dashboard, for example with Split::Dashboard.use Rack::Auth::Basic or by mounting it inside an authenticated route block.
+  reference:
+    - https://github.com/splitrb/split#web-interface
+    - https://github.com/splitrb/split/blob/main/lib/split/dashboard/views/layout.erb
+  metadata:
+    max-request: 1
+    vendor: splitrb
+    product: split
+  tags: misconfig,unauth,exposure,split,splitrb,ab-testing,rails,ruby
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/split"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Split</title>"
+          - "<h1>Split Dashboard</h1>"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Powered by <a href="https://github\.com/splitrb/split">Split</a> v([0-9]+\.[0-9]+\.[0-9]+)'
+
+      - type: regex
+        name: experiments
+        part: body
+        group: 1
+        regex:
+          - '<div class="experiment" data-name="([^"]+)"'

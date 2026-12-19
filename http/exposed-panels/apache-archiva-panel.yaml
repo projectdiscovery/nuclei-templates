@@ -1,0 +1,63 @@
+id: apache-archiva-panel
+
+info:
+  name: Apache Archiva Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Archiva Maven repository manager web UI was detected; the version is read from the unauthenticated runtime information REST endpoint.
+    The standalone distribution serves the UI at / on TCP 8080; WAR deployments use /archiva/.
+  reference:
+    - https://archiva.apache.org/docs/2.2.10/
+    - https://github.com/apache/archiva/blob/archiva-2.2.10/archiva-modules/archiva-web/archiva-webapp/src/main/webapp/index.html
+  classification:
+    cpe: cpe:2.3:a:apache:archiva:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: apache
+    product: archiva
+    shodan-query: http.title:"Apache Archiva"
+    fofa-query: title="Apache Archiva"
+  tags: panel,apache,archiva,maven,detect,discovery
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/index.html"
+      - "{{BaseURL}}/archiva/index.html"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '<title>Apache Archiva</title>'
+          - 'data-main="js/archiva/archiva.js"'
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/restServices/archivaUiServices/runtimeInfoService/archivaRuntimeInfo/en"
+      - "{{BaseURL}}/archiva/restServices/archivaUiServices/runtimeInfoService/archivaRuntimeInfo/en"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"version":"'
+          - '"copyrightRange":"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version":"([^"]+)"'

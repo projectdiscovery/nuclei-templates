@@ -1,0 +1,54 @@
+id: open-policy-agent-unauth
+
+info:
+  name: Open Policy Agent - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Open Policy Agent (OPA) REST API is reachable without authentication. OPA serves its Data and Policy APIs to anyone unless it is started with --authentication=token and --authorization=basic, so an anonymous user can read every loaded Rego policy and data document (which often hold user lists, roles and secrets) and can replace policies or data to change authorization decisions. The template lists the loaded policies, a read-only request.
+  impact: |
+    An attacker can read authorization policies and the data they use, and can upload policies or data that make the services relying on OPA allow requests they should deny.
+  remediation: |
+    Start OPA with --authentication=token --authorization=basic and a system.authz policy, bind the server to localhost or a private interface (--addr), and restrict network access to port 8181.
+  reference:
+    - https://www.openpolicyagent.org/docs/security
+    - https://www.openpolicyagent.org/docs/rest-api
+    - https://github.com/open-policy-agent/opa/blob/main/v1/server/server.go
+  classification:
+    cpe: cpe:2.3:a:openpolicyagent:open_policy_agent:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: openpolicyagent
+    product: open_policy_agent
+    shodan-query: '"Open Policy Agent - An open source project"'
+    fofa-query: body="Open Policy Agent - An open source project"
+  tags: misconfig,unauth,exposure,openpolicyagent,opa,policy,kubernetes
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/policies"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"result"\s*:\s*\[\s*\{\s*"id"\s*:\s*"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"ast"\s*:\s*\{\s*"package"\s*:\s*\{\s*"path"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: policy
+        part: body
+        group: 1
+        regex:
+          - '"id"\s*:\s*"([^"]+)"\s*,\s*"raw"\s*:'

@@ -1,0 +1,60 @@
+id: onlyoffice-docs-detect
+
+info:
+  name: ONLYOFFICE Docs - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ONLYOFFICE Docs (Document Server) was detected.
+    The version is read from the unauthenticated /index.html status line or the editor API script, which also answer when the welcome page is disabled or JWT is enabled.
+  reference:
+    - https://github.com/ONLYOFFICE/server/blob/master/DocService/sources/server.js
+    - https://github.com/ONLYOFFICE/web-apps/blob/master/apps/api/documents/api.js
+    - https://github.com/ONLYOFFICE/CommunityServer/blob/master/build/install/deb/Files/nginx/includes/onlyoffice-communityserver-proxy-to-documentserver.conf.template
+  classification:
+    cpe: cpe:2.3:a:onlyoffice:document_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: onlyoffice
+    product: document_server
+    shodan-query: http.html:"ONLYOFFICE Docs"
+    fofa-query: body="ONLYOFFICE"
+  tags: tech,onlyoffice,document-server,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/index.html"
+      - "{{BaseURL}}/web-apps/apps/api/documents/api.js"
+      - "{{BaseURL}}/ds-vpath/web-apps/apps/api/documents/api.js"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: status-page
+        part: body
+        regex:
+          - '^Server is functioning normally\. Version: [0-9][0-9.]*\. Build: [0-9]+'
+
+      - type: regex
+        name: api-js
+        part: body
+        regex:
+          - 'DocsAPI\.DocEditor\.version\s*=\s*function\s*\(\)\s*\{\s*return\s*[''"][0-9]'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '^Server is functioning normally\. Version: ([0-9][0-9.]*[0-9])\. Build: [0-9]+'
+          - 'DocsAPI\.DocEditor\.version\s*=\s*function\s*\(\)\s*\{\s*return\s*[''"]([0-9][0-9.]*[0-9])[''"]'
+
+      - type: regex
+        name: build
+        part: body
+        group: 1
+        regex:
+          - '^Server is functioning normally\. Version: [0-9.]+\. Build: ([0-9]+)'

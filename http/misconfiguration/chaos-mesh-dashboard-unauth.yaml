@@ -1,0 +1,59 @@
+id: chaos-mesh-dashboard-unauth
+
+info:
+  name: Chaos Mesh Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Chaos Mesh Dashboard was running with security mode disabled ("security_mode":false in /api/common/config), so it does not ask for a Kubernetes token and calls the cluster with its own service account.
+    Anyone who reaches it can list namespaces and pods and create, pause or delete chaos experiments, schedules and workflows across the cluster.
+  impact: |
+    Unauthenticated users can inject pod-kill, network, IO, stress, time and kernel faults into any workload the dashboard can target, causing outages, and can enumerate cluster workloads.
+  remediation: |
+    Run the dashboard with security mode enabled (Helm value dashboard.securityMode=true, the default) so every user must log in with their own Kubernetes token, or with OIDC/GCP login, and do not expose port 2333 without an authenticating proxy.
+  reference:
+    - https://chaos-mesh.org/docs/manage-user-permissions/
+    - https://chaos-mesh.org/docs/access-dashboard/
+    - https://github.com/chaos-mesh/chaos-mesh/blob/master/pkg/dashboard/collector/server.go
+    - https://jfrog.com/blog/chaotic-deputy-critical-vulnerabilities-in-chaos-mesh-lead-to-kubernetes-cluster-takeover/
+  classification:
+    cpe: cpe:2.3:a:chaos-mesh:chaos_mesh:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: chaos-mesh
+    product: chaos_mesh
+    shodan-query: http.title:"Chaos Mesh"
+    fofa-query: title="Chaos Mesh"
+  tags: misconfig,unauth,exposure,chaos-mesh,chaos_mesh,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/common/config"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"listen_port":[0-9]+,"cluster_mode":(?:true|false)'
+          - '"security_mode":false'
+          - '"dns_server_create":(?:true|false)'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"dns_server_create":(?:true|false),"version":"([^"]+)"'

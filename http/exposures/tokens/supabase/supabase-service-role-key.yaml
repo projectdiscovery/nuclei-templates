@@ -1,0 +1,98 @@
+id: supabase-service-role-key
+
+info:
+  name: Supabase Service Role / Secret Key - Exposure
+  author: pdneo
+  severity: critical
+  description: |
+    The page or its JavaScript bundle contains a privileged Supabase API key: a legacy service_role JWT or a new sb_secret_ key. Either key maps to the service_role Postgres role, which bypasses Row Level Security, so anyone who reads the frontend code has full read and write access to the project's data and storage.
+    Detection reads the response body only and sends nothing to Supabase. The CLI's well-known local development keys (iss supabase-demo, sb_secret_N7UND0...) are ignored.
+  remediation: |
+    Rotate the key at once (Settings > API Keys; for a legacy service_role JWT, migrate to sb_secret_ keys and disable the legacy keys). Use only the publishable or anon key in client code, keep secret keys in server-side environment variables without a public prefix (NEXT_PUBLIC_, VITE_), and review the database and storage for unauthorized changes.
+  reference:
+    - https://supabase.com/docs/guides/getting-started/api-keys
+    - https://supabase.com/docs/guides/security/rotate-leaked-api-keys
+    - https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys
+  metadata:
+    max-request: 2
+    vendor: supabase
+    product: supabase
+    shodan-query: http.html:"supabase.co"
+    fofa-query: body="supabase.co"
+  tags: exposure,token,secret,supabase,baas,misconfig
+
+flow: |
+  if (!http("page") && template["sb_bundle"]) {
+    set("bundle_path", iterate(template["sb_bundle"]).sort()[0]);
+    http("bundle");
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        name: privileged-key
+        dsl:
+          - 'regex("sb_secret_[A-Za-z0-9_-]{31}(?:[^A-Za-z0-9_-]|$)", body) || (regex("eyJ[A-Za-z0-9_-]{10,}\\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJzZXJ2aWNlX3JvbGUi|Jyb2xlIjoic2VydmljZV9yb2xl|icm9sZSI6InNlcnZpY2Vfcm9s)[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]{20,}", body) && contains(tolower(body), "supabase"))'
+
+      - type: dsl
+        dsl:
+          - '!contains(body, concat("sb_secret_", "N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz"))'
+          - '!contains(body, "ImlzcyI6InN1cGFiYXNlLWRlbW8i")'
+          - '!contains(body, "Jpc3MiOiJzdXBhYmFzZS1kZW1v")'
+          - '!contains(body, "iaXNzIjoic3VwYWJhc2UtZGVt")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: supabase_key
+        part: body
+        group: 1
+        regex:
+          - '(sb_secret_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJzZXJ2aWNlX3JvbGUi|Jyb2xlIjoic2VydmljZV9yb2xl|icm9sZSI6InNlcnZpY2Vfcm9s)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'
+
+      - type: regex
+        name: sb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        name: privileged-key
+        dsl:
+          - 'regex("sb_secret_[A-Za-z0-9_-]{31}(?:[^A-Za-z0-9_-]|$)", body) || (regex("eyJ[A-Za-z0-9_-]{10,}\\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJzZXJ2aWNlX3JvbGUi|Jyb2xlIjoic2VydmljZV9yb2xl|icm9sZSI6InNlcnZpY2Vfcm9s)[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]{20,}", body) && contains(tolower(body), "supabase"))'
+
+      - type: dsl
+        dsl:
+          - '!contains(body, concat("sb_secret_", "N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz"))'
+          - '!contains(body, "ImlzcyI6InN1cGFiYXNlLWRlbW8i")'
+          - '!contains(body, "Jpc3MiOiJzdXBhYmFzZS1kZW1v")'
+          - '!contains(body, "iaXNzIjoic3VwYWJhc2UtZGVt")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: supabase_key
+        part: body
+        group: 1
+        regex:
+          - '(sb_secret_[A-Za-z0-9_-]{31})(?:[^A-Za-z0-9_-]|$)'
+          - '(eyJ[A-Za-z0-9_-]{10,}\.ey[A-Za-z0-9_-]*(?:InJvbGUiOiJzZXJ2aWNlX3JvbGUi|Jyb2xlIjoic2VydmljZV9yb2xl|icm9sZSI6InNlcnZpY2Vfcm9s)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{20,})'

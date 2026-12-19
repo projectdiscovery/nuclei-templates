@@ -1,0 +1,67 @@
+id: apache-druid-detect
+
+info:
+  name: Apache Druid - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Druid was detected through the /status endpoint of a Druid service (version, modules and memory keys), Druid's JSON 401 error when basic security is enabled, or the router's web console, with the Druid version extracted.
+    The router (web console) listens on 8888; coordinator, broker and historical services use 8081, 8082 and 8083 by default.
+  reference:
+    - https://druid.apache.org/docs/latest/api-reference/service-status-api
+    - https://github.com/apache/druid/blob/master/server/src/main/java/org/apache/druid/server/StatusResource.java
+    - https://github.com/apache/druid/blob/master/web-console/unified-console.html
+    - https://github.com/apache/druid/blob/master/services/src/main/java/org/apache/druid/cli/RouterJettyServerInitializer.java
+  classification:
+    cpe: cpe:2.3:a:apache:druid:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: druid
+    shodan-query: http.title:"Apache Druid"
+    fofa-query: title="Apache Druid"
+  tags: tech,apache,druid,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/status"
+      - "{{BaseURL}}/unified-console.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: status-api
+        dsl:
+          - 'regex("^\\{\"version\"\\s*:\\s*\"[^\"]+\"\\s*,\\s*\"modules\"\\s*:", body)'
+          - 'contains(body, "\"name\":\"org.apache.druid.")'
+          - 'contains(body, "\"maxMemory\"")'
+        condition: and
+
+      # basic-security authenticator rejecting an anonymous request
+      - type: dsl
+        name: auth-required
+        dsl:
+          - 'status_code == 401'
+          - 'contains(body, "\"error\":\"Unauthorized request\"")'
+          - 'contains(body, "\"errorClass\"")'
+          - 'contains(body, "\"host\"")'
+        condition: and
+
+      - type: dsl
+        name: web-console
+        dsl:
+          - 'contains(body, "<title>Apache Druid</title>")'
+          - 'contains_any(body, "content=\"Apache Druid console\"", "console-config.js")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '^\{"version"\s*:\s*"([^"]+)"'
+          - 'public/web-console-([0-9][^"/]*?)\.js'

@@ -1,0 +1,65 @@
+id: pm2-dump-file
+
+info:
+  name: PM2 Process Dump File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The PM2 saved process list (~/.pm2/dump.pm2, or its dump.pm2.bak backup) is served from the web root, typically because a Node.js app serves its home directory. 'pm2 save' writes every managed process with its full environment, so the file usually holds database URLs, API keys and other secrets.
+  remediation: |
+    Never serve the user's home directory or ~/.pm2 over HTTP, deny requests to dotfile directories, and rotate every secret present in the process environment.
+  reference:
+    - https://pm2.keymetrics.io/docs/usage/startup/
+    - https://github.com/Unitech/pm2/blob/master/paths.js
+    - https://github.com/Unitech/pm2/blob/master/lib/API/Startup.js
+  metadata:
+    max-request: 2
+    vendor: pm2
+    product: pm2
+  tags: pm2,nodejs,exposure,files,secrets
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.pm2/dump.pm2"
+      - "{{BaseURL}}/.pm2/dump.pm2.bak"
+
+    headers:
+      Range: bytes=0-16383
+    max-size: 16384
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"pm_exec_path":'
+          - '"pm_cwd":'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: exec_path
+        group: 1
+        regex:
+          - '"pm_exec_path":\s*"([^"]+)"'

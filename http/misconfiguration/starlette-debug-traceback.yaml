@@ -1,0 +1,55 @@
+id: starlette-debug-traceback
+
+info:
+  name: Starlette / FastAPI Debug Traceback - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Starlette or FastAPI application runs with debug=True and its ServerErrorMiddleware returned the "Starlette Debugger" HTML traceback page, which shows the exception, file paths and source lines of every frame.
+    The page is only rendered for unhandled exceptions and for clients that accept text/html; this template checks the root page.
+  impact: |
+    Tracebacks reveal source code, file system paths and library versions that help attackers plan further attacks.
+  remediation: |
+    Run Starlette and FastAPI with debug=False in production (Starlette(debug=False), FastAPI(debug=False)) and handle errors with a custom exception handler.
+  reference:
+    - https://www.starlette.io/applications/
+    - https://github.com/encode/starlette/blob/master/starlette/middleware/errors.py
+    - https://fastapi.tiangolo.com/reference/fastapi/#fastapi.FastAPI--debug
+  classification:
+    cpe: cpe:2.3:a:encode:starlette:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: encode
+    product: starlette
+    shodan-query: http.title:"Starlette Debugger"
+    fofa-query: title="Starlette Debugger"
+  tags: misconfig,debug,starlette,fastapi,python,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    headers:
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Starlette Debugger</title>"
+          - 'class="traceback-container"'
+        condition: and
+
+      - type: status
+        status:
+          - 500
+
+    extractors:
+      - type: regex
+        name: exception
+        part: body
+        group: 1
+        regex:
+          - '<h2>([^<]{1,200})</h2>'

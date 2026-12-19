@@ -1,0 +1,52 @@
+id: localai-unauth
+
+info:
+  name: LocalAI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A LocalAI server answers its model-management API without an API key. GET /models/galleries returns the configured model galleries, an endpoint that sits next to /models/apply, /models/delete and /backends/apply and is only protected when LocalAI runs with API_KEY / LOCALAI_API_KEY. In that state anyone can install or delete models and backends, use every inference endpoint, and on v4+ read and change /api/settings (including the API key list).
+  impact: |
+    Attackers can install arbitrary models and backends from attacker-chosen gallery URLs (the code path of CVE-2024-6095 and CVE-2026-59707), delete models, change server settings, and abuse the inference endpoints.
+  remediation: |
+    Set LOCALAI_API_KEY (or API_KEY) or enable user authentication, bind LocalAI to an internal interface, and restrict network access.
+  reference:
+    - https://localai.io/features/authentication/
+    - https://github.com/mudler/LocalAI/blob/v3.5.0/core/http/routes/localai.go
+  classification:
+    cpe: cpe:2.3:a:mudler:localai:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: mudler
+    product: localai
+    shodan-query: http.favicon.hash:-976853304
+    fofa-query: title="LocalAI API"
+  tags: misconfig,unauth,exposure,localai,mudler,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/models/galleries"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\[\{"url":"[^"]*(mudler/LocalAI|go-skynet/model-gallery)[^"]*","name":"'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: galleries
+        part: body
+        json:
+          - ".[].url"

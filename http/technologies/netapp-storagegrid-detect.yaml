@@ -1,0 +1,62 @@
+id: netapp-storagegrid-detect
+
+info:
+  name: NetApp StorageGRID - Detect
+  author: pdneo
+  severity: info
+  description: |
+    NetApp StorageGRID (Grid Manager / Tenant Manager and management API on an Admin Node) was detected. The management interface listens on 443 by default, with restricted ports 8443 (Grid Manager) and 9443 (Tenant Manager).
+  reference:
+    - https://docs.netapp.com/us-en/storagegrid/admin/grid-management-api-versioning.html
+    - https://github.com/NetAppDocs/storagegrid/blob/main/_include/management-api-versioning.adoc
+    - https://github.com/jbeasl7/openvas-feed-sync-local/blob/main/openvas-feeds/nvt-feed/gb_netapp_storagegrid_http_detect.nasl
+  classification:
+    cpe: cpe:2.3:a:netapp:storagegrid:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: netapp
+    product: storagegrid
+    shodan-query: "\"Server: StorageGRID\""
+    fofa-query: header="StorageGRID"
+  tags: tech,netapp,storagegrid,storage,s3,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/versions"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*StorageGRID'
+
+      - type: regex
+        name: api-versions
+        part: body
+        regex:
+          - '"responseTime"\s*:\s*"\d{4}-\d\d-\d\dT'
+          - '"status"\s*:\s*"success"'
+          - '"apiVersion"\s*:\s*"\d+\.\d+"'
+          - '"data"\s*:\s*\[\s*\d'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*StorageGRID/([0-9.]+)'
+
+      - type: regex
+        name: api_version
+        part: body
+        group: 1
+        regex:
+          - '"apiVersion"\s*:\s*"(\d+\.\d+)"'

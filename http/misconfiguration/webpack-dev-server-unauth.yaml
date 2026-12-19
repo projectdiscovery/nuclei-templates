@@ -1,0 +1,55 @@
+id: webpack-dev-server-unauth
+
+info:
+  name: webpack-dev-server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    webpack-dev-server was reachable from the network and its /webpack-dev-server page listed the compiled JavaScript bundles it serves.
+    The development server has no authentication; its bundles are built in development mode and expose the application's unminified source code, embedded configuration and source maps.
+  remediation: |
+    Do not expose webpack-dev-server outside localhost (keep the default host, avoid --host 0.0.0.0 / allowedHosts: 'all' on reachable machines) and serve production builds through a regular web server instead.
+  reference:
+    - https://github.com/webpack/webpack-dev-server
+    - https://webpack.js.org/configuration/dev-server/#devserverhost
+    - https://nvd.nist.gov/vuln/detail/CVE-2025-30360
+  classification:
+    cpe: cpe:2.3:a:webpack.js:webpack-dev-server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: webpack.js
+    product: webpack-dev-server
+    shodan-query: http.html:"Assets Report:"
+    fofa-query: body="Assets Report:" && body="Compilation:"
+  tags: misconfig,unauth,exposure,webpack.js,webpack-dev-server,webpack,nodejs,devserver
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/webpack-dev-server"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<h1>Assets Report:</h1><div><h2>Compilation: '
+          - '\(magic html for [^)]+\.js\)'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '<a href="/?[^"]+\.js"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: assets
+        part: body
+        group: 1
+        regex:
+          - '<a href="/?([^"]+\.js)"'

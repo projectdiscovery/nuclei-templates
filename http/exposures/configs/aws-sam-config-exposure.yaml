@@ -1,0 +1,58 @@
+id: aws-sam-config-exposure
+
+info:
+  name: AWS SAM CLI Configuration - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An AWS SAM CLI configuration file (samconfig.toml / samconfig.yaml) or the SAM build state .aws-sam/build.toml is served from the web root. samconfig holds the stack names, regions, deployment S3 buckets and parameter_overrides of every environment; build.toml shows the absolute build paths, runtimes and handlers.
+  remediation: |
+    Remove samconfig.* and .aws-sam/ from the web root or deny them in the web server configuration, and keep secret parameter values out of parameter_overrides.
+  reference:
+    - https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html
+    - https://github.com/aws/aws-sam-cli
+  metadata:
+    max-request: 4
+    vendor: amazon
+    product: aws_sam_cli
+  tags: exposure,config,aws,amazon,sam,serverless,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/samconfig.toml"
+      - "{{BaseURL}}/samconfig.yaml"
+      - "{{BaseURL}}/samconfig.yml"
+      - "{{BaseURL}}/.aws-sam/build.toml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # samconfig.toml: version = 0.1 and [<env>.<command>.parameters] tables
+          - 'regex("(?m)^version[ \\t]*=[ \\t]*0\\.1[ \\t]*\\r?$", body) && regex("(?m)^\\[[A-Za-z0-9_-]+\\.[a-z_]+\\.parameters\\][ \\t]*\\r?$", body)'
+          # samconfig.yaml / .yml
+          - 'regex("(?m)^version:[ \\t]*0\\.1[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+parameters:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+(stack_name|s3_bucket|resolve_s3|capabilities|confirm_changeset|parameter_overrides):", body)'
+          # .aws-sam/build.toml written by `sam build`
+          - 'regex("(?m)^\\[(function|layer)_build_definitions", body) && regex("(?m)^(codeuri|runtime|handler|packagetype|functions)[ \\t]*=", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '(?m)^[ \t]*stack_name[ \t]*[=:][ \t]*["'']?([A-Za-z0-9-]+)'

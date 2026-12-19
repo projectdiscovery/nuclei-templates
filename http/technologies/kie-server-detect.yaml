@@ -1,0 +1,51 @@
+id: kie-server-detect
+
+info:
+  name: KIE Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    KIE Server (the jBPM / Drools execution server behind Red Hat Process Automation Manager and Decision Manager) was detected through its REST endpoint, which answers with the "KIE Server" Basic realm or, when credentials are not required, with its server info and version.
+  reference:
+    - https://github.com/kiegroup/droolsjbpm-integration/blob/main/kie-server-parent/kie-server-wars/kie-server/src/main/ee-resources/WEB-INF/web.xml
+    - https://docs.jbpm.org/7.74.1.Final/jbpm-docs/html_single/#_ch.kie.server
+  classification:
+    cpe: cpe:2.3:a:redhat:jbpm:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: redhat
+    product: jbpm
+    shodan-query: 'realm="KIE Server"'
+    fofa-query: header="realm=\"KIE Server\""
+  tags: tech,redhat,jbpm,kie-server,drools,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/kie-server/services/rest/server"
+      - "{{BaseURL}}/services/rest/server"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: basic-realm
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="KIE Server"'
+
+      - type: regex
+        name: server-info
+        part: body
+        regex:
+          - '(?i)msg"?\s*[=:]\s*"Kie Server info"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<kie-server-info>(?s:.*?)<version>([^<]+)</version>'
+          - '"kie-server-info"\s*:\s*\{[^}]*?"version"\s*:\s*"([^"]+)"'

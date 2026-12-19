@@ -1,0 +1,40 @@
+id: redpanda-connect-detect
+
+info:
+  name: Redpanda Connect / Benthos - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Redpanda Connect (formerly Benthos) stream processor HTTP API was detected. The HTTP server is enabled by default on port 4195.
+  reference:
+    - https://github.com/redpanda-data/connect
+    - https://github.com/redpanda-data/benthos/blob/main/internal/api/api.go
+    - https://docs.redpanda.com/connect/guides/streams_mode/about/
+  metadata:
+    max-request: 2
+    vendor: redpanda
+    product: redpanda-connect
+  tags: tech,redpanda,redpanda-connect,benthos,streaming,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/endpoints"
+      - "{{BaseURL}}/version"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && status_code_2 > 0'
+          - 'contains(body_1, "\"/ping\":\"Ping me.\"")'
+          - 'contains(body_1, "\"/endpoints\":\"Returns this map of endpoints.\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '^\{"version":"v?([0-9]+\.[0-9]+[^"]*)", "built":"'

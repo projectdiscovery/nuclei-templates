@@ -1,0 +1,40 @@
+id: cadvisor-detect
+
+info:
+  name: cAdvisor - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Google cAdvisor (Container Advisor) was detected through its REST API, which stays reachable even when the web UI is protected with HTTP auth.
+    cAdvisor listens on port 8080 by default.
+  reference:
+    - https://github.com/google/cadvisor
+    - https://github.com/google/cadvisor/blob/master/docs/web.md
+    - https://github.com/google/cadvisor/blob/master/docs/api_v2.md
+  metadata:
+    max-request: 2
+    vendor: google
+    product: cadvisor
+    shodan-query: title:"cAdvisor"
+    fofa-query: title="cAdvisor"
+  tags: tech,google,cadvisor,docker,kubernetes,monitoring,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/"
+      - "{{BaseURL}}/api/v2.0/version"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^Supported API versions: v1\\.0,v1\\.1", body_1) && status_code_2 > 0'  # evaluated once both responses are in, so it reports once
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '^"v?([0-9]+\.[0-9]+\.[0-9]+[0-9a-z.\-]*)"'

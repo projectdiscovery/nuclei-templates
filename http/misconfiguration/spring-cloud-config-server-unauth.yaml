@@ -1,0 +1,46 @@
+id: spring-cloud-config-server-unauth
+
+info:
+  name: Spring Cloud Config Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Spring Cloud Config Server returns resolved application configuration without authentication. The server has no authentication unless Spring Security is added, so any client can read the property sources served for every application and profile.
+  impact: |
+    An unauthenticated attacker can read the externalised configuration of the services that use this server, which commonly includes database URLs, usernames, API keys and passwords (encrypted {cipher} values are decrypted server-side by default).
+  remediation: |
+    Add Spring Security (HTTP Basic or mutual TLS) to the Config Server, keep it on an internal network, and store secrets in a backend such as Vault instead of plain configuration files.
+  reference:
+    - https://docs.spring.io/spring-cloud-config/reference/server/security.html
+    - https://docs.spring.io/spring-cloud-config/reference/server/environment-repository.html
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_cloud_config:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: vmware
+    product: spring_cloud_config
+    shodan-query: http.html:"propertySources"
+    fofa-query: body="propertySources" && body="profiles"
+  tags: misconfig,unauth,exposure,vmware,spring,spring-cloud-config,config-server
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/application/default"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(to_lower(header), "application/json")'
+          - 'contains_all(body, "\"profiles\":[", "\"label\":")'
+          - 'regex("\"propertySources\":\\[\\{\"name\":\"[^\"]+\",\"source\":\\{\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: property_source
+        part: body
+        group: 1
+        regex:
+          - '"name":"([^"]+)","source":\{'

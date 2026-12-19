@@ -1,0 +1,59 @@
+id: ibm-mq-detect
+
+info:
+  name: IBM MQ Queue Manager Listener - Detect
+  author: pdneo
+  severity: info
+  description: |
+    IBM MQ (WebSphere MQ) queue manager listener was detected through its channel protocol (TSH/ID initial-data exchange). The listener uses TCP 1414 by default.
+  reference:
+    - https://www.ibm.com/products/mq
+    - https://github.com/ibm-messaging/mq-container/blob/master/Dockerfile-server
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:ibm:mq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ibm
+    product: mq
+    shodan-query: product:"IBM WebSphere MQ"
+  tags: network,ibm,mq,websphere-mq,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      # initial-data (TSH + ID) segment from nmap's ibm-mqseries probe, channel SYSTEM.DEF.SVRCONN
+      - data: "54534820000000ec0101310000000000000000000000011104b80000494420200a2600000000000000007ff6064000000000000053595354454d2e4445462e535652434f4e4e2020510004b86e75636c656920202020202020202020202020202020202020202020202020202020202020202020202020202020202000000001006a000000ff00ffffffffffffffffffffffffffffff0000000000000000000a000000000000000000000000000000024d514a42303030303030303043414e4e45445f4441544120202020202020202020202020202020202020202020202020202020202020202020202020"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 1414
+    read-size: 1024
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '^TSH '
+
+      # the queue-manager-name field of the probe; a server never sends it back, an echo service does
+      - type: word
+        part: data
+        words:
+          - 'nuclei     '
+        negative: true
+
+    extractors:
+      # server product id, e.g. MQMM09040400 -> 9.4.4.0
+      - type: dsl
+        name: version
+        dsl:
+          - 'regex("MQMM[0-9]{8}", data) ? replace_regex(replace_regex(data, "(?s)^.*?MQMM([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2}).*$", "$1.$2.$3.$4"), "(^|\\.)0([0-9])", "${1}${2}") : ""'
+
+      - type: regex
+        name: qmid
+        part: data
+        group: 1
+        regex:
+          - 'MQMM[0-9]{8}([A-Za-z0-9._%/]+_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9.]+)'

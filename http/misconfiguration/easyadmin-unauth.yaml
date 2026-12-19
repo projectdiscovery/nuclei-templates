@@ -1,0 +1,57 @@
+id: easyadmin-unauth
+
+info:
+  name: EasyAdmin Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Symfony EasyAdmin back office was served without authentication at /admin. EasyAdmin has no authentication of its own, so when the app's security access_control does not cover the dashboard, anonymous users get the CRUD pages for every entity the dashboard exposes.
+    Matches the EasyAdmin 2, 3 and 4 layout (generator meta tag plus the sidebar), and stays quiet on the EasyAdmin login page and the empty "Welcome to EasyAdmin" page.
+  remediation: |
+    Protect the dashboard route prefix in config/packages/security.yaml access_control (for example `- { path: ^/admin, roles: ROLE_ADMIN }`) or add #[IsGranted('ROLE_ADMIN')] to the DashboardController and the CRUD controllers.
+  reference:
+    - https://symfony.com/bundles/EasyAdminBundle/current/security.html
+    - https://github.com/EasyCorp/EasyAdminBundle/blob/4.x/templates/layout.html.twig
+    - https://github.com/EasyCorp/EasyAdminBundle/blob/4.x/templates/page/login_minimal.html.twig
+  metadata:
+    max-request: 1
+    vendor: easycorp
+    product: easyadmin
+    fofa-query: body="content=\"EasyAdmin\""
+  tags: misconfig,unauth,exposure,symfony,php,easycorp,easyadmin,panel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin"
+
+    # dashboards often redirect /admin to their first CRUD index
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<meta name="generator" content="EasyAdmin" />'
+
+      - type: regex
+        part: body
+        regex:
+          - '<aside class="(?:main-)?sidebar">'
+
+      - type: regex
+        part: body
+        regex:
+          - '<body[^>]*\sclass="(?:ea|easyadmin)[ "]'
+
+      - type: word
+        part: body
+        words:
+          - "page-login"
+        negative: true
+
+      - type: status
+        status:
+          - 200

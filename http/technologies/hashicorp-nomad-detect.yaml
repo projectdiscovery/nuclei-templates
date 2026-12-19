@@ -1,0 +1,56 @@
+id: hashicorp-nomad-detect
+
+info:
+  name: HashiCorp Nomad - Detect
+  author: pdneo
+  severity: info
+  description: |
+    HashiCorp Nomad workload orchestrator was detected through its /v1/agent/self HTTP API or the Nomad web UI at /ui/.
+    The HTTP API and UI listen on TCP 4646 by default.
+  reference:
+    - https://developer.hashicorp.com/nomad/api-docs/agent
+    - https://github.com/hashicorp/nomad/blob/main/ui/app/index.html
+  classification:
+    cpe: cpe:2.3:a:hashicorp:nomad:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: hashicorp
+    product: nomad
+    shodan-query: http.title:"Nomad" port:4646
+    fofa-query: title="Nomad" && port="4646"
+  tags: tech,hashicorp,nomad,devops,orchestrator,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/agent/self"
+      - "{{BaseURL}}/ui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: agent-api
+        part: body
+        words:
+          - '"member":{'
+          - '"role":"nomad"'
+          - '"VersionPrerelease":'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<title>Nomad</title>'
+          - 'name="nomad-ui/config/environment"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"Version":\{[^{}]*"Version":"([0-9]+\.[0-9]+\.[0-9]+)"'

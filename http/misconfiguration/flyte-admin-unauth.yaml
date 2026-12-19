@@ -1,0 +1,53 @@
+id: flyte-admin-unauth
+
+info:
+  name: Flyte Admin API - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The FlyteAdmin API answers without authentication, which is the default for flyte-binary, the sandbox and Helm installs that do not configure OIDC (server.security.useAuth false). The template lists projects (GET /api/v1/projects), a read-only call, and extracts the project names.
+  impact: |
+    Anyone who can reach the API can register tasks and workflows and launch executions that run arbitrary containers and code on the Flyte data plane, read execution inputs, outputs and logs, and manage projects and launch plans.
+  remediation: |
+    Enable authentication (server.security.useAuth: true with an OIDC provider and the internal or an external authorization server), and do not expose the FlyteAdmin HTTP/gRPC ports or the ingress to untrusted networks.
+  reference:
+    - https://github.com/flyteorg/flyte/blob/master/flyteidl/protos/flyteidl/service/admin.proto
+    - https://docs.flyte.org/en/latest/deployment/configuration/auth_setup.html
+    - https://github.com/google/tsunami-security-scanner-plugins/tree/master/community/detectors/flyte_exposed_console
+  classification:
+    cpe: cpe:2.3:a:flyte:flyte:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: flyte
+    product: flyte
+    shodan-query: http.title:"Flyte Dashboard"
+  tags: misconfig,unauth,exposure,flyte,flyteadmin,mlops,ai,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/projects"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"projects"\s*:\s*\[\s*\{\s*"id"\s*:\s*"[^"]+"\s*,\s*"name"\s*:'
+
+      - type: word
+        part: body
+        words:
+          - '"domains"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: projects
+        part: body
+        group: 1
+        regex:
+          - '"id"\s*:\s*"([^"]+)"\s*,\s*"name"\s*:\s*"[^"]*"\s*,\s*"domains"'

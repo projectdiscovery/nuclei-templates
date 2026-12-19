@@ -1,0 +1,48 @@
+id: netlify-state-json-exposure
+
+info:
+  name: Netlify CLI State File (.netlify/state.json) - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    The Netlify CLI state file .netlify/state.json, which links a local project to its Netlify site id, is served from the web root. It shows that the project directory, which can also hold the .netlify/ build and functions output, is published.
+  remediation: |
+    Publish only the build output directory, not the project root, or deny .netlify/ in the web server configuration.
+  reference:
+    - https://docs.netlify.com/cli/get-started/#link-and-unlink-sites
+    - https://github.com/netlify/cli/blob/main/src/commands/link/link.ts
+  metadata:
+    max-request: 1
+    vendor: netlify
+    product: netlify_cli
+  tags: exposure,config,netlify,paas,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.netlify/state.json"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"siteId"\s*:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"siteId"\s*:\s*"([0-9a-f-]{36})"'

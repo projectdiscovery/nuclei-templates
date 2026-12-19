@@ -1,0 +1,54 @@
+id: yarn-bun-registry-auth-exposure
+
+info:
+  name: Yarn / Bun Registry Auth Token - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A JavaScript package-manager config file holding npm registry credentials is served from the web root: Yarn Berry .yarnrc.yml (npmAuthToken / npmAuthIdent), Yarn classic .yarnrc (_authToken / _auth) or Bun bunfig.toml (install registry or scope token, password or user:password URL). The token gives read and often publish access to private packages.
+  remediation: |
+    Remove the file from the web root and deny dotfiles and *.toml files at the web server. Revoke the registry token, and load it from an environment variable (${NPM_TOKEN} in .yarnrc.yml, $NPM_TOKEN in bunfig.toml) instead of storing it in the file.
+  reference:
+    - https://yarnpkg.com/configuration/yarnrc
+    - https://classic.yarnpkg.com/en/docs/cli/config
+    - https://bun.sh/docs/runtime/bunfig
+  metadata:
+    max-request: 4
+    vendor: yarnpkg
+    product: yarn
+  tags: exposure,config,yarn,bun,npm,nodejs,files,credentials
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.yarnrc.yml"
+      - "{{BaseURL}}/.yarnrc"
+      - "{{BaseURL}}/bunfig.toml"
+      - "{{BaseURL}}/.bunfig.toml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # Yarn Berry: npmAuthToken / npmAuthIdent key with a literal value (not ${ENV})
+          - '(?m)^[ \t]*npmAuth(?:Token|Ident):[ \t]*["'']?[^\s"''$#]'
+          # Yarn classic: "//registry/:_authToken" value, "_auth" value
+          - '(?m)^"?(?://[^\s"]+:)?_(?:authToken|auth|password)"?[ \t]+"?[^\s"$]'
+          # Bun: [install] / [install.scopes] with a literal token or password, or a user:password registry URL
+          - '(?ms)^\[install(?:\.scopes|\.registry)?\][ \t]*$.*?(?:\b(?:token|password)[ \t]*=[ \t]*"[^"$\s]|"https?://[^/\s:@"$]+:[^@\s"$]+@)'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

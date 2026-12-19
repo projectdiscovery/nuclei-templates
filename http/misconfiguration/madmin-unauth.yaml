@@ -1,0 +1,52 @@
+id: madmin-unauth
+
+info:
+  name: Madmin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Madmin admin panel was served without authentication at /madmin and listed the application's resources.
+    The Madmin install generator creates Madmin::ApplicationController with an empty authenticate_admin_user method (a TODO), so the panel is open to anonymous users until the developer adds authentication.
+  impact: |
+    Anyone can list, view, edit and delete the records of every model the panel exposes.
+  remediation: |
+    Implement authenticate_admin_user in app/controllers/madmin/application_controller.rb (for example redirect unless current_user&.admin?), or mount the madmin routes inside an authenticated route block.
+  reference:
+    - https://github.com/excid3/madmin#authentication
+    - https://github.com/excid3/madmin/blob/main/lib/generators/madmin/install/templates/controller.rb.tt
+    - https://github.com/excid3/madmin/blob/main/app/views/madmin/application/_navigation.html.erb
+  metadata:
+    max-request: 1
+    vendor: excid3
+    product: madmin
+  tags: misconfig,unauth,exposure,madmin,excid3,rails,ruby,panel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/madmin"
+
+    matchers-condition: and
+    matchers:
+      # sidebar footer link, Madmin 1.x through 3.x
+      - type: word
+        part: body
+        words:
+          - 'href="https://github.com/excid3/madmin"'
+
+      - type: regex
+        part: body
+        regex:
+          - '<(?:aside|div) id="sidebar"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: resources
+        part: body
+        group: 1
+        regex:
+          - '<a (?:class="[^"]*" )?href="/madmin/([a-z0-9_/]+)">'

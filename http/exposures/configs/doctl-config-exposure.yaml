@@ -1,0 +1,45 @@
+id: doctl-config-exposure
+
+info:
+  name: DigitalOcean doctl Config - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The DigitalOcean CLI configuration file (.config/doctl/config.yaml) from a served home directory is exposed. Its access-token and auth-contexts entries are DigitalOcean API tokens, usually with full read/write access to the account's droplets, Kubernetes clusters, databases and Spaces keys.
+  remediation: |
+    Stop serving the home directory, remove the file from the web root and revoke the API tokens in the DigitalOcean control panel (API > Tokens).
+  reference:
+    - https://docs.digitalocean.com/reference/doctl/reference/auth/init/
+    - https://github.com/digitalocean/doctl/blob/main/commands/doit.go
+    - https://github.com/digitalocean/doctl/blob/main/commands/auth.go
+  metadata:
+    max-request: 1
+    vendor: digitalocean
+    product: doctl
+  tags: exposure,config,digitalocean,doctl,token,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.config/doctl/config.yaml"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^access-token:[ \t]*["'']?[A-Za-z0-9_]{20,}'
+          - '(?m)^(?:context|auth-contexts):'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

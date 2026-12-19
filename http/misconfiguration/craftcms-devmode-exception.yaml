@@ -1,0 +1,55 @@
+id: craftcms-devmode-exception
+
+info:
+  name: Craft CMS devMode Exception Page - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Craft CMS runs with devMode enabled. Craft's error handler then renders the full Yii exception view for every exception, so a request for an unknown page returns the 404 NotFoundHttpException with its call stack, source code excerpts, request variables and the Yii version instead of the site's 404 template.
+  impact: |
+    The page discloses file system paths, Craft and plugin source code around each stack frame, cookies/session values and framework versions; other errors on the site disclose database and configuration details the same way.
+  remediation: |
+    Set CRAFT_DEV_MODE=false (devMode in config/general.php) on production environments.
+  reference:
+    - https://craftcms.com/docs/5.x/reference/config/general.html#devmode
+    - https://github.com/craftcms/cms/blob/5.x/src/web/ErrorHandler.php
+    - https://github.com/craftcms/cms/blob/4.x/src/web/ErrorHandler.php
+  classification:
+    cpe: cpe:2.3:a:craftcms:craft_cms:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: craftcms
+    product: craft_cms
+    shodan-query: http.component:"Craft CMS"
+    fofa-query: app="Craft-CMS"
+  tags: misconfig,debug,craftcms,craft,yii,php,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<div class=\"call-stack\">")'
+          - 'regex("Yii Framework</a>/<a href=\"https?://github\\.com/yiisoft/yii2/?\" target=\"_blank\">[0-9]", body)'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'regex("(?mi)^X-Powered-By:\\s*Craft CMS", header)'
+          - 'contains(body, "craftcms/cms/src/")'
+          - 'contains(body, "craft\\web\\Application")'
+        condition: or
+
+    extractors:
+      - type: regex
+        name: yii_version
+        part: body
+        group: 1
+        regex:
+          - 'Yii Framework</a>/<a href="https?://github\.com/yiisoft/yii2/?" target="_blank">([0-9][^<]*)</a>'

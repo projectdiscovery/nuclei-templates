@@ -1,0 +1,44 @@
+id: huggingface-chat-ui-unauth
+
+info:
+  name: Hugging Face Chat UI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Hugging Face Chat UI is running without login (no OpenID provider configured, the default). Anyone who reaches it can chat with every configured model on the operator's inference endpoints and API keys, and use any MCP servers and tools enabled for the instance. The template reads the feature flags, a read-only request that reports whether login is enabled.
+  remediation: |
+    Configure an OpenID Connect provider (OPENID_CLIENT_ID and related settings) or put the instance behind an authenticating proxy, and do not expose it to untrusted networks.
+  reference:
+    - https://github.com/huggingface/chat-ui
+    - https://github.com/huggingface/chat-ui/blob/9e5cee27b1606785f4376d658c75d1657d959e3a/src/routes/api/v2/feature-flags/%2Bserver.ts
+    - https://github.com/huggingface/chat-ui/blob/9e5cee27b1606785f4376d658c75d1657d959e3a/src/lib/server/auth.ts
+  metadata:
+    max-request: 1
+    vendor: huggingface
+    product: chat-ui
+    shodan-query: http.title:"ChatUI - Chat with AI models"
+    fofa-query: title="ChatUI - Chat with AI models"
+  tags: huggingface,chat-ui,ai,llm,chatbot,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2/feature-flags"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"loginEnabled"\s*:\s*false'
+
+      - type: word
+        part: body
+        words:
+          - '"enableAssistants"'
+          - '"transcriptionEnabled"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

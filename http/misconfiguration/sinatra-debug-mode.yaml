@@ -1,0 +1,52 @@
+id: sinatra-debug-mode
+
+info:
+  name: Sinatra Development Mode - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Sinatra application runs in the development environment. Unknown paths return Sinatra's development "Sinatra doesn't know this ditty" page, and unhandled exceptions are rendered by Sinatra::ShowExceptions with the backtrace, source code around each frame, GET/POST parameters, cookies and the Rack environment.
+  remediation: |
+    Run Sinatra applications with APP_ENV=production (RACK_ENV for Sinatra 1.x/2.x) and keep show_exceptions disabled on reachable hosts.
+  reference:
+    - https://sinatrarb.com/configuration.html
+    - https://github.com/sinatra/sinatra/blob/main/lib/sinatra/base.rb
+    - https://github.com/sinatra/sinatra/blob/main/lib/sinatra/show_exceptions.rb
+  metadata:
+    max-request: 1
+    vendor: sinatrarb
+    product: sinatra
+    shodan-query: 'http.html:"know this ditty"'
+  tags: misconfig,debug,sinatra,sinatrarb,ruby,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: not-found-page
+        part: body
+        regex:
+          - "<h2>Sinatra doesn(?:’|&rsquo;|&#8217;|')t know this ditty\\.</h2>"
+          - "<img src='[^']*/__sinatra__/404\\.png'>"
+        condition: and
+
+      - type: word
+        name: show-exceptions
+        part: body
+        words:
+          - "__sinatra__/500.png"
+          - "You're seeing this error because you have"
+          - "enabled the <code>show_exceptions</code> setting."
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'gems(?:/|&#x2F;)sinatra-([0-9]+\.[0-9]+\.[0-9]+)(?:/|&#x2F;)lib(?:/|&#x2F;)sinatra'

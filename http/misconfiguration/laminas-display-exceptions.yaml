@@ -1,0 +1,42 @@
+id: laminas-display-exceptions
+
+info:
+  name: Laminas / Zend Framework MVC display_exceptions Enabled
+  author: pdneo
+  severity: low
+  description: |
+    A Laminas MVC or Zend Framework 2/3 application renders its skeleton error template with view_manager display_exceptions (and display_not_found_reason) enabled. A 404 for an unknown URL shows the not-found reason and the "No Exception available" block, and application errors on the same deployment show the exception class, file, line and full stack trace.
+  impact: |
+    Any application error discloses the exception message, file system paths and the stack trace; 404 pages disclose routing reasons and controller class names.
+  remediation: |
+    Set view_manager display_exceptions and display_not_found_reason to false in production configuration and run "composer development-disable" (laminas-development-mode).
+  reference:
+    - https://docs.laminas.dev/laminas-mvc/services/#viewmanager
+    - https://github.com/laminas/laminas-mvc-skeleton/blob/master/module/Application/view/error/404.phtml
+    - https://github.com/laminas/laminas-mvc-skeleton/blob/master/config/autoload/development.local.php.dist
+    - https://github.com/zendframework/ZendSkeletonApplication/blob/master/module/Application/view/error/404.phtml
+  metadata:
+    max-request: 1
+    vendor: laminas
+    product: laminas-mvc
+    shodan-query: html:"No Exception available"
+  tags: misconfig,debug,laminas,zend,php,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<h1>A 404 error occurred</h1>"
+
+      - type: word
+        part: body
+        words:
+          - "<h3>No Exception available</h3>"

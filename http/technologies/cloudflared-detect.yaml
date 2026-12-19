@@ -1,0 +1,47 @@
+id: cloudflared-detect
+
+info:
+  name: Cloudflare Tunnel (cloudflared) Metrics Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Cloudflare Tunnel connector (cloudflared) metrics server was detected through its Prometheus /metrics output.
+    Container builds of cloudflared bind the metrics server to 0.0.0.0 on the first free port of 20241-20245; --metrics 0.0.0.0:2000 is also common.
+  reference:
+    - https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/monitor-tunnels/metrics/
+    - https://github.com/cloudflare/cloudflared/blob/master/metrics/metrics.go
+  metadata:
+    max-request: 1
+    vendor: cloudflare
+    product: cloudflared
+    shodan-query: '"cloudflared_tunnel"'
+  tags: tech,cloudflare,cloudflared,tunnel,metrics,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^# (?:HELP|TYPE) cloudflared_tunnel_[a-z_]+ '
+
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^build_info\{goversion="[^"]*",revision="[^"]*",type="[^"]*",version="[^"]+"\} 1'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^build_info\{goversion="[^"]*",revision="[^"]*",type="[^"]*",version="([^"]+)"\}'

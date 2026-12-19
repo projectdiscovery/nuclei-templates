@@ -1,0 +1,58 @@
+id: php-fpm-unauth
+
+info:
+  name: PHP-FPM FastCGI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A PHP-FPM FastCGI listener answered a FastCGI request from the scanner, so anyone who can reach the port can drive the PHP interpreter directly. FastCGI has no authentication; a client can set PHP_VALUE/PHP_ADMIN_VALUE (for example auto_prepend_file) on any PHP file on disk, which gives remote code execution.
+    The official php:*-fpm Docker images listen on 0.0.0.0:9000. The template sends one FCGI_BEGIN_REQUEST with only REQUEST_METHOD, SCRIPT_NAME and REQUEST_URI set to /status (no SCRIPT_FILENAME, no PHP_VALUE), which PHP-FPM answers with its own "File not found." 404.
+  impact: |
+    Remote code execution as the PHP-FPM pool user, and access to everything the PHP application can reach (database credentials, files, internal network).
+  remediation: |
+    Bind PHP-FPM to a Unix socket or to 127.0.0.1 ("listen = 127.0.0.1:9000"), set "listen.allowed_clients" to the web server's address, and never publish port 9000 of php:*-fpm containers; firewall the port from untrusted networks.
+  reference:
+    - https://github.com/php/php-src/blob/master/sapi/fpm/fpm/fpm_main.c
+    - https://www.php.net/manual/en/install.fpm.configuration.php
+    - https://github.com/docker-library/php/blob/master/8.3/bookworm/fpm/Dockerfile
+    - https://github.com/tarunkant/Gopherus
+  classification:
+    cpe: cpe:2.3:a:php:php:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: php
+    product: php
+    shodan-query: port:9000 "FCGI"
+  tags: network,php,php-fpm,fastcgi,tcp,rce,unauth,misconfig,exposure
+
+tcp:
+  # FCGI_BEGIN_REQUEST (responder, id 1, keep_conn 0) + FCGI_PARAMS REQUEST_METHOD=GET,
+  # SCRIPT_NAME=/status, REQUEST_URI=/status + empty FCGI_PARAMS + empty FCGI_STDIN.
+  # No SCRIPT_FILENAME, so no PHP file is opened or executed.
+  - inputs:
+      - data: "0101000100080000000100000000000001040001003b00000e03524551554553545f4d4554484f444745540b075343524950545f4e414d452f7374617475730b07524551554553545f5552492f73746174757301040001000000000105000100000000"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 9000
+    # PHP-FPM closes the connection after FCGI_END_REQUEST (keep_conn 0)
+    read-all: true
+
+    matchers:
+      - type: dsl
+        name: fpm-404
+        dsl:
+          # FCGI_STDOUT record for request 1 that starts with the CGI "Status: 404 Not Found" header,
+          # carrying fpm_main.c's "File not found." body (path_translated unset)
+          - 'regex("01060001[0-9a-f]{8}5374617475733a20343034204e6f7420466f756e640d0a", hex_encode(raw))'
+          - 'contains(raw, "File not found.")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: php-version
+        part: raw
+        group: 1
+        regex:
+          - 'X-Powered-By: PHP/([0-9][0-9A-Za-z.+~-]*)'

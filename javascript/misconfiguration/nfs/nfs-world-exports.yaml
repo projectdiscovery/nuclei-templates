@@ -1,0 +1,167 @@
+id: nfs-world-exports
+
+info:
+  name: NFS Exports - Open to Everyone
+  author: pdneo
+  severity: high
+  description: |
+    The NFS server's mount daemon lists exports that any client may mount: an empty client list (shown as "(everyone)" by showmount) or a wildcard such as "*" or 0.0.0.0/0.
+    The template asks the portmapper on TCP 111 for the MOUNT v3 port (GETPORT), then calls MOUNTPROC3_EXPORT on that port with AUTH_NULL, as "showmount -e" does. It never mounts anything.
+  impact: |
+    Anyone who can reach the server can mount the export and read (or, for rw exports, write) its files, claiming any uid with AUTH_SYS; with no_root_squash this can lead to root on hosts that use the share.
+  remediation: |
+    Restrict each export in /etc/exports (or the NAS export policy) to the client hosts or networks that need it, use root_squash, prefer sec=krb5, and block TCP/UDP 111, 2049 and the mountd port from untrusted networks.
+  reference:
+    - https://www.rfc-editor.org/rfc/rfc1813#section-5.2.5
+    - https://www.rfc-editor.org/rfc/rfc1833
+    - https://man7.org/linux/man-pages/man5/exports.5.html
+    - https://www.tenable.com/plugins/nessus/42256
+  metadata:
+    max-request: 1
+    vendor: linux-nfs
+    product: nfs-utils
+    shodan-query: port:111 "mountd"
+    fofa-query: protocol="nfs"
+  tags: js,network,nfs,rpc,mountd,misconfig,exposure
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+
+      function hex8(n) {
+        return ('00000000' + (n >>> 0).toString(16)).slice(-8);
+      }
+      function u32(b, o) {
+        if (o + 4 > b.length) {
+          throw new Error('short reply');
+        }
+        return ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+      }
+
+      // ONC RPC call over TCP: record mark, CALL with AUTH_NULL cred and verifier.
+      // Returns the reassembled reply body (fragments joined), or [] on failure.
+      function rpcCall(port, prog, vers, proc, argsHex) {
+        const body = '4e554300' + '00000000' + '00000002' + hex8(prog) + hex8(vers) + hex8(proc) +
+          '0000000000000000' + '0000000000000000' + argsHex;
+        const conn = net.Open('tcp', Host + ':' + port);
+        conn.SetTimeout(5);
+        conn.SendHex(hex8(0x80000000 + body.length / 2) + body);
+        let raw = [];
+        let out = [];
+        for (let i = 0; i < 256; i++) {
+          let chunk = null;
+          try {
+            chunk = conn.Recv(65536);
+          } catch (e) {
+            break;
+          }
+          if (!chunk || chunk.length === 0) {
+            break;
+          }
+          raw = raw.concat(chunk);
+          // Peel complete fragments off the front of raw.
+          let last = false;
+          while (raw.length >= 4) {
+            const mark = u32(raw, 0);
+            const len = mark & 0x7fffffff;
+            if (raw.length < 4 + len) {
+              break;
+            }
+            out = out.concat(raw.slice(4, 4 + len));
+            raw = raw.slice(4 + len);
+            if (mark >= 0x80000000) {
+              last = true;
+              break;
+            }
+          }
+          if (last) {
+            conn.Close();
+            return out;
+          }
+        }
+        conn.Close();
+        return [];
+      }
+
+      // Accepted reply with accept_stat SUCCESS: return the offset of the results, else -1.
+      function results(b) {
+        if (b.length < 24 || u32(b, 0) !== 0x4e554300 || u32(b, 4) !== 1 || u32(b, 8) !== 0) {
+          return -1;
+        }
+        const verfLen = u32(b, 16);
+        const o = 20 + ((verfLen + 3) & ~3);
+        return u32(b, o) === 0 ? o + 4 : -1;
+      }
+      function xdrString(b, o) {
+        const n = u32(b, o);
+        if (n > 4096 || o + 4 + n > b.length) {
+          throw new Error('bad string');
+        }
+        let s = '';
+        for (let i = 0; i < n; i++) {
+          s += String.fromCharCode(b[o + 4 + i]);
+        }
+        return [s, o + 4 + ((n + 3) & ~3)];
+      }
+
+      // 1. PMAPPROC_GETPORT(prog 100005 MOUNT, vers 3, prot 6 TCP)
+      const pm = rpcCall(Port, 100000, 2, 3, hex8(100005) + hex8(3) + hex8(6) + hex8(0));
+      let o = results(pm);
+      if (o < 0) {
+        exit();
+      }
+      const mountPort = u32(pm, o);
+      if (mountPort === 0 || mountPort > 65535) {
+        exit();
+      }
+
+      // 2. MOUNTPROC3_EXPORT (no arguments): list of (dirpath, groups[])
+      const ex = rpcCall(mountPort, 100005, 3, 5, '');
+      o = results(ex);
+      if (o < 0) {
+        exit();
+      }
+      const world = [];
+      const anyone = ['*', '0.0.0.0/0', '0.0.0.0/0.0.0.0', '::/0'];
+      for (let n = 0; n < 512 && u32(ex, o) === 1; n++) {
+        let r = xdrString(ex, o + 4);
+        const dir = r[0];
+        o = r[1];
+        const groups = [];
+        for (let g = 0; g < 512 && u32(ex, o) === 1; g++) {
+          r = xdrString(ex, o + 4);
+          groups.push(r[0]);
+          o = r[1];
+        }
+        o += 4;
+        let open = groups.length === 0;
+        for (let g = 0; g < groups.length; g++) {
+          if (anyone.indexOf(groups[g]) !== -1) {
+            open = true;
+          }
+        }
+        if (open) {
+          world.push(dir + ' (' + (groups.length ? groups.join(',') : 'everyone') + ')');
+        }
+      }
+      if (world.length === 0) {
+        exit();
+      }
+      Export(world.join(', '));
+
+    args:
+      Host: "{{Host}}"
+      Port: 111
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        name: world-exports
+        dsl:
+          - response

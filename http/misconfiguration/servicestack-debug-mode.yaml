@@ -1,0 +1,45 @@
+id: servicestack-debug-mode
+
+info:
+  name: ServiceStack DebugMode - Enabled
+  author: pdneo
+  severity: low
+  description: |
+    A ServiceStack service was running with HostConfig.DebugMode enabled. In DebugMode every error response carries the server-side stack trace in ResponseStatus.StackTrace, with source file paths and line numbers; a request for an operation that does not exist is enough to produce one.
+  remediation: |
+    Set HostConfig.DebugMode to false for deployed services (SetConfig(new HostConfig { DebugMode = false })), so error responses no longer include stack traces.
+  reference:
+    - https://docs.servicestack.net/debugging
+    - https://docs.servicestack.net/error-handling
+  classification:
+    cpe: cpe:2.3:a:servicestack:servicestack:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: servicestack
+    product: servicestack
+    shodan-query: 'X-Powered-By: ServiceStack'
+    fofa-query: 'header="X-Powered-By: ServiceStack"'
+  tags: misconfig,debug,servicestack,dotnet,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/json/reply/{{randstr}}"
+      - "{{BaseURL}}/api/json/reply/{{randstr}}"
+
+    stop-at-first-match: true
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)"stackTrace"\s*:\s*"[^"]{0,200}?System\.NotImplementedException: The operation (''[^'']{1,100}'' )?does not exist for this service'
+          - 'ServiceStack\.Host\.Handlers\.(ServiceStackHandlerBase\.AssertOperationExists|GenericHandler)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)X-Powered-By: ServiceStack/([0-9.]+)'

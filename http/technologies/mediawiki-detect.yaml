@@ -1,0 +1,63 @@
+id: mediawiki-detect
+
+info:
+  name: MediaWiki - Detect
+  author: pdneo
+  severity: info
+  description: |
+    MediaWiki was detected through its api.php siteinfo response, its MediaWiki-API-Error header or the generator meta tag on the login page.
+  reference:
+    - https://www.mediawiki.org/wiki/API:Siteinfo
+    - https://github.com/wikimedia/mediawiki/blob/master/includes/Api/ApiQuerySiteinfo.php
+    - https://github.com/wikimedia/mediawiki/blob/master/includes/Output/OutputPage.php
+  classification:
+    cpe: cpe:2.3:a:mediawiki:mediawiki:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 5
+    vendor: mediawiki
+    product: mediawiki
+    shodan-query: http.component:"MediaWiki"
+    fofa-query: app="MediaWiki"
+  tags: tech,mediawiki,wiki,cms,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api.php?action=query&meta=siteinfo&format=json"
+      - "{{BaseURL}}/w/api.php?action=query&meta=siteinfo&format=json"
+      - "{{BaseURL}}/wiki/api.php?action=query&meta=siteinfo&format=json"
+      - "{{BaseURL}}/mediawiki/api.php?action=query&meta=siteinfo&format=json"
+      - "{{BaseURL}}/index.php?title=Special:UserLogin"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: siteinfo
+        part: body
+        words:
+          - '"generator":"MediaWiki '
+          - '"sitename":'
+        condition: and
+
+      - type: regex
+        name: api-error
+        part: header
+        regex:
+          - '(?mi)^MediaWiki-API-Error: [a-z-]+'
+
+      - type: regex
+        name: generator-meta
+        part: body
+        regex:
+          - '<meta name="generator" content="MediaWiki [0-9]'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"generator":"MediaWiki ([0-9][^"]*)"'
+          - '<meta name="generator" content="MediaWiki ([0-9][^"]*)"'

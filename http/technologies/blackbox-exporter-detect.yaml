@@ -1,0 +1,50 @@
+id: blackbox-exporter-detect
+
+info:
+  name: Prometheus Blackbox Exporter - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Prometheus Blackbox Exporter was detected through its landing page or its blackbox_exporter_build_info metric, with the version extracted from /metrics.
+    The exporter listens on 9115 by default.
+  reference:
+    - https://github.com/prometheus/blackbox_exporter
+    - https://github.com/prometheus/blackbox_exporter/blob/master/main.go
+  classification:
+    cpe: cpe:2.3:a:prometheus:blackbox_exporter:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: prometheus
+    product: blackbox_exporter
+    shodan-query: http.title:"blackbox exporter"
+    fofa-query: title="blackbox exporter"
+  tags: tech,prometheus,blackbox-exporter,exporter,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/metrics"
+
+    # the landing-page matcher waits for /metrics so the version is extracted
+    req-condition: true
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: landing-page
+        dsl:
+          - 'status_code_2 > 0 && contains(body_1, "<title>Blackbox Exporter</title>") && contains_any(body_1, "<h1>Blackbox Exporter</h1>", "<h2>Recent Probes</h2>")'
+
+      - type: dsl
+        name: metrics
+        dsl:
+          - 'regex("(?m)^blackbox_exporter_build_info\\{", body_2)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - 'blackbox_exporter_build_info\{[^}]*version="([^"]+)"'

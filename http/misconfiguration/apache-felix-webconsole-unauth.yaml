@@ -1,0 +1,55 @@
+id: apache-felix-webconsole-unauth
+
+info:
+  name: Apache Felix Web Console - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Apache Felix Web Console (OSGi management console) answered without authentication and returned the installed bundle list from /system/console/bundles.json.
+    The console lets its user install and start OSGi bundles, change configurations and stop the framework, so open access means remote code execution.
+  impact: |
+    Anyone who reaches the console can upload and start an arbitrary bundle (code execution in the JVM), read and change OSGi configurations (credentials, data sources) and stop or restart the application.
+  remediation: |
+    Require authentication for the web console (keep the default HTTP Basic security provider or a WebConsoleSecurityProvider that rejects anonymous users), change the default admin password, and do not expose /system/console to untrusted networks.
+  reference:
+    - https://felix.apache.org/documentation/subprojects/apache-felix-web-console.html
+    - https://github.com/apache/felix-dev/blob/master/webconsole/src/main/java/org/apache/felix/webconsole/internal/core/BundlesServlet.java
+    - https://github.com/apache/felix-dev/blob/master/webconsole/src/main/java/org/apache/felix/webconsole/internal/servlet/OsgiManagerHttpContext.java
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: felix-webconsole
+    shodan-query: http.title:"Apache Felix Web Console"
+    fofa-query: title="Apache Felix Web Console"
+  tags: misconfig,unauth,apache,felix,felix-webconsole,osgi,console,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/system/console/bundles.json"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"status"\s*:\s*"Bundle information: [0-9]+ bundles? in total'
+          - '"symbolicName"\s*:\s*"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9][^"]*)"\s*,\s*"symbolicName"\s*:\s*"org\.apache\.felix\.webconsole"'

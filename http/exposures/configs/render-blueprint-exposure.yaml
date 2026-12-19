@@ -1,0 +1,40 @@
+id: render-blueprint-exposure
+
+info:
+  name: Render Blueprint (render.yaml) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Render Blueprint (render.yaml) is served from the web root. It lists the services, workers, cron jobs and databases of the deployment with their build and start commands, disks and envVars, which can hold plain-text values.
+  remediation: |
+    Deploy only the site's build output, not the repository root, or deny render.yaml in the web server configuration. Use `sync: false` or environment groups for secret values.
+  reference:
+    - https://render.com/docs/blueprint-spec
+    - https://github.com/render-examples
+  metadata:
+    max-request: 1
+    vendor: render
+    product: render
+  tags: exposure,config,render,paas,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/render.yaml"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?m)^services:[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]*(-[ \\t]+)?type:[ \\t]*(web|worker|pserv|cron|keyvalue|redis)[ \\t]*\\r?$", body) && regex("(?m)^[ \\t]+(buildCommand|startCommand|envVars|healthCheckPath|autoDeploy|dockerfilePath|runtime|plan):", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

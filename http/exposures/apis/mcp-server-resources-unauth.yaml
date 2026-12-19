@@ -1,0 +1,201 @@
+id: mcp-server-resources-unauth
+
+info:
+  name: MCP Server - Unauthenticated Resource and Prompt Listing
+  author: pdneo
+  severity: high
+  description: |
+    A Model Context Protocol (MCP) server on the Streamable HTTP transport completed the initialize handshake without credentials and listed its resources (file://, database and API URIs) or prompts. Resource-only and prompt-only servers expose no tools, so a tools/list check misses them. The template also tries the versioned endpoint paths /v1/mcp, /api/v1/mcp and /mcp/v1, where it checks tools/list as well. It sends only initialize, notifications/initialized and the read-only resources/list, prompts/list and tools/list calls, reusing the Mcp-Session-Id the server issues; it never reads a resource, gets a prompt or calls a tool.
+  impact: |
+    Anyone who reaches the endpoint can read every listed resource (files, database tables, documents) and use the server's prompts with the server's own credentials.
+  remediation: |
+    Require authentication on the MCP endpoint (OAuth 2.1 as described in the MCP authorization specification, or a bearer token checked by a reverse proxy), validate the Origin header, and bind local-only servers to 127.0.0.1.
+  reference:
+    - https://modelcontextprotocol.io/specification/2025-06-18/server/resources#listing-resources
+    - https://modelcontextprotocol.io/specification/2025-06-18/server/prompts#listing-prompts
+    - https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http
+    - https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization
+  metadata:
+    max-request: 5
+    fofa-query: header="mcp-session-id"
+  tags: mcp,jsonrpc,exposure,api,ai,llm,unauth,misconfig
+
+flow: |
+  let extra = ["/v1/mcp", "/api/v1/mcp", "/mcp/v1"];
+  for (let p of iterate(["/mcp", "/", "/mcp/", "/api/mcp", "/v1/mcp", "/api/v1/mcp", "/mcp/v1"])) {
+    set("mcp_path", p);
+    set("mcp_session", "none");
+    if (http(1)) {
+      http(2);
+      if (http(3) || http(4) || (extra.includes(p) && http(5))) {
+        break;
+      }
+    }
+  }
+
+http:
+  - raw:
+      - |
+        POST {{mcp_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+
+        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"nuclei","version":"1.0.0"}}}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"jsonrpc"'
+          - '"result"'
+        condition: and
+        internal: true
+
+      - type: status
+        status:
+          - 200
+        internal: true
+
+      # Mintlify-hosted documentation MCPs are public by design (search over the
+      # public docs site); stop before listing anything
+      - type: regex
+        part: header
+        negative: true
+        internal: true
+        regex:
+          - '(?im)^x-mintlify-'
+
+    extractors:
+      - type: regex
+        name: mcp_session
+        part: header
+        group: 1
+        internal: true
+        regex:
+          - '(?i)mcp-session-id:\s*([!-~]+)'
+
+  - raw:
+      - |
+        POST {{mcp_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+        Mcp-Session-Id: {{mcp_session}}
+
+        {"jsonrpc":"2.0","method":"notifications/initialized"}
+
+  - raw:
+      - |
+        POST {{mcp_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+        Mcp-Session-Id: {{mcp_session}}
+
+        {"jsonrpc":"2.0","id":2,"method":"resources/list","params":{}}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"resources"\s*:\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"uri"'
+          - '"jsonrpc"'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json") || contains(content_type, "text/event-stream")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: resource_uri
+        part: body
+        group: 1
+        regex:
+          - '"uri"\s*:\s*"([^"]+)"'
+
+  - raw:
+      - |
+        POST {{mcp_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+        Mcp-Session-Id: {{mcp_session}}
+
+        {"jsonrpc":"2.0","id":3,"method":"prompts/list","params":{}}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"prompts"\s*:\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"name"'
+          - '"jsonrpc"'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json") || contains(content_type, "text/event-stream")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: prompt
+        part: body
+        group: 1
+        regex:
+          - '"prompts"\s*:\s*\[\s*\{[^{}]*?"name"\s*:\s*"([^"]+)"'
+
+  - raw:
+      - |
+        POST {{mcp_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json, text/event-stream
+        Mcp-Session-Id: {{mcp_session}}
+
+        {"jsonrpc":"2.0","id":4,"method":"tools/list","params":{}}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"tools"\s*:\s*\[\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"inputSchema"'
+          - '"jsonrpc"'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json") || contains(content_type, "text/event-stream")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: tool
+        part: body
+        group: 1
+        regex:
+          - '"tools"\s*:\s*\[\s*\{[^{}]*?"name"\s*:\s*"([^"]+)"'

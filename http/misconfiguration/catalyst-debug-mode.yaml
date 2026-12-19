@@ -1,0 +1,49 @@
+id: catalyst-debug-mode
+
+info:
+  name: Perl Catalyst Debug Mode - Debug Screen Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Perl Catalyst application runs with debug enabled (-Debug, CATALYST_DEBUG=1 or MYAPP_DEBUG=1). In debug mode the RenderView end action, used by every catalyst.pl-generated application, answers the dump_info parameter by forcing the debug screen, which dumps the Catalyst request (headers, cookies, PSGI environment), the response, the stash and the full application config, including database credentials.
+  remediation: |
+    Remove -Debug from the plugin list and unset CATALYST_DEBUG / <APP>_DEBUG on internet-facing deployments.
+  reference:
+    - https://metacpan.org/pod/Catalyst::Action::RenderView
+    - https://metacpan.org/pod/Catalyst#-Debug
+    - https://metacpan.org/pod/Catalyst::Manual::Tutorial::02_CatalystBasics
+  classification:
+    cpe: cpe:2.3:a:catalyst:catalyst-runtime:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: catalyst
+    product: catalyst-runtime
+    shodan-query: http.html:"toggleDump('dump_0')"
+  tags: misconfig,debug,catalyst,perl,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/?dump_info=1"
+      - "{{BaseURL}}/{{randstr}}?dump_info=1"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<div class="name"><h1>[^<]* on Catalyst [0-9][0-9.]*</h1></div>'
+
+      - type: word
+        part: body
+        words:
+          - "onclick=\"toggleDump('dump_0'); return false\""
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<div class="name"><h1>[^<]* on Catalyst ([0-9][0-9.]*)</h1>'

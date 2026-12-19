@@ -1,0 +1,61 @@
+id: jetbrains-http-client-env-exposure
+
+info:
+  name: JetBrains HTTP Client Environment File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A JetBrains HTTP Client environment file (http-client.private.env.json, http-client.env.json, or the older rest-client.* names) holding a credential is served from the web root. The private file is where IntelliJ IDEA, PhpStorm, WebStorm and the other JetBrains IDEs keep the passwords, tokens and OAuth client secrets used by .http request files, and the IDE does not add it to .gitignore.
+  remediation: |
+    Remove the HTTP Client environment files from the web root, add *.private.env.json to .gitignore and the deployment excludes, and rotate every password, token and client secret they contain.
+  reference:
+    - https://www.jetbrains.com/help/idea/http-client-variables.html#environment-variables
+    - https://www.jetbrains.com/help/idea/oauth-2-0-authorization.html
+    - https://www.jetbrains.com/help/idea/http-client-cli.html
+  metadata:
+    max-request: 4
+    vendor: jetbrains
+    product: intellij_idea
+    github-query: filename:http-client.private.env.json
+  tags: exposure,config,jetbrains,intellij,http-client,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/http-client.private.env.json"
+      - "{{BaseURL}}/rest-client.private.env.json"
+      - "{{BaseURL}}/http-client.env.json"
+      - "{{BaseURL}}/rest-client.env.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # a JSON object of environments: {"<env>": {
+          - '\A\s*\{\s*"[^"\r\n]{1,64}"\s*:\s*\{'
+          # a variable whose name ends in a credential word, with a literal (non-empty, non-{{template}}) value
+          - '(?i)"[^"\r\n]{0,40}(?:password|passwd|pwd|secret|token|api[-_ ]?key|apikey|bearer|jwt|credentials?)"\s*:\s*"[^"{\s][^"\r\n]{2,}"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: credential_key
+        group: 1
+        regex:
+          - '(?i)"([^"\r\n]{0,40}(?:password|passwd|pwd|secret|token|api[-_ ]?key|apikey|bearer|jwt|credentials?))"\s*:\s*"[^"{\s][^"\r\n]{2,}"'

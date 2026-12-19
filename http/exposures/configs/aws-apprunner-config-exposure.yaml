@@ -1,0 +1,40 @@
+id: aws-apprunner-config-exposure
+
+info:
+  name: AWS App Runner Configuration (apprunner.yaml) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An AWS App Runner configuration file (apprunner.yaml) is served from the web root. It shows the runtime, build and run commands, network port and the run env block, which can hold plain-text values, and the Secrets Manager / SSM references used by the service.
+  remediation: |
+    Deploy only the site's build output, not the repository root, or deny apprunner.yaml in the web server configuration. Keep secret values in the secrets section (Secrets Manager or SSM references), not in env.
+  reference:
+    - https://docs.aws.amazon.com/apprunner/latest/dg/config-file-ref.html
+    - https://github.com/aws-containers/votingapp
+  metadata:
+    max-request: 1
+    vendor: amazon
+    product: app_runner
+  tags: exposure,config,aws,amazon,apprunner,paas,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/apprunner.yaml"
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("(?m)^version:[ \\t]*[\"\\x27]?1\\.0[\"\\x27]?[ \\t]*\\r?$", body) && regex("(?m)^runtime:[ \\t]*[a-z0-9.-]+", body) && regex("(?m)^run:[ \\t]*\\r?$", body)'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

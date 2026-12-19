@@ -1,0 +1,56 @@
+id: varnish-cli-unauth
+
+info:
+  name: Varnish Cache CLI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Varnish Cache management CLI (varnishd -T) greeted the scanner with "200" and its banner instead of a "107" authentication challenge, so varnishd runs without a -S secret file (-S none, or a release without the secret default) and anyone who reaches the port can run CLI commands.
+    The template reads the greeting and sends only the read-only "banner" command.
+  impact: |
+    Anyone can load or inline new VCL (vcl.inline / vcl.use), change runtime parameters, ban cache content, stop the child process and read files through VCL compile errors. Enabling inline C through param.set and loading VCL with a C block runs code as the varnish user.
+  remediation: |
+    Start varnishd with "-S /etc/varnish/secret" (never "-S none"), bind the management interface to localhost ("-T localhost:6082"), and firewall the CLI port from untrusted networks.
+  reference:
+    - https://varnish-cache.org/docs/trunk/reference/varnish-cli.html#authentication-with-s
+    - https://varnish-cache.org/docs/trunk/reference/varnishd.html
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/varnish/varnish_cli_login.rb
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/varnish/varnish_cli_file_read.rb
+  classification:
+    cpe: cpe:2.3:a:varnish-cache:varnish:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: varnish-cache
+    product: varnish
+    shodan-query: "\"Varnish Cache CLI\""
+  tags: network,varnish-cache,varnish,cache,tcp,unauth,misconfig,exposure
+
+tcp:
+  - inputs:
+      - data: "banner\n"
+
+    host:
+      - "{{Hostname}}"
+    port: 6082
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: raw
+        regex:
+          # CLI status line "200 <len>" + the banner varnishd sends to unauthenticated sessions
+          - '(?m)^200 [0-9]+ *\n-{29}\nVarnish Cache CLI 1\.0\n-{29}\n'
+
+      - type: word
+        part: raw
+        words:
+          - "Type 'help' for command list."
+
+    extractors:
+      - type: regex
+        name: version
+        part: raw
+        group: 1
+        regex:
+          - '(?m)^varnish-(?:plus-)?([0-9][0-9A-Za-z.\-]*) revision '

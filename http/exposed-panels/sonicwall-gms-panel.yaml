@@ -1,0 +1,56 @@
+id: sonicwall-gms-panel
+
+info:
+  name: SonicWall GMS Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    SonicWall Global Management System (GMS, Universal Management Suite) login panel was detected.
+  reference:
+    - https://www.sonicwall.com/products/management-and-reporting/global-management-system
+    - https://www.rapid7.com/blog/post/ra-cve-2023-34127-analysis/
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/exploits/multi/http/sonicwall_shell_injection_cve_2023_34124.rb
+    - https://github.com/rapid7/recog/blob/main/xml/html_title.xml
+  classification:
+    cpe: cpe:2.3:a:sonicwall:global_management_system:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: sonicwall
+    product: global_management_system
+    shodan-query:
+      - http.title:"SonicWall Universal Management Suite"
+      - http.favicon.hash:-1381126564
+    fofa-query: icon_hash="-1381126564"
+  tags: panel,sonicwall,global_management_system,gms,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/appliance/login"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # the title alone is copied into fingerprint-stuffed honeypot pages (hundreds of <title> tags)
+      - type: dsl
+        name: ums-portal
+        dsl:
+          - 'regex("(?i)<title>\\s*(?:Dell\\s+)?SonicWALL Universal Management Suite[^<]*</title>", body) && !regex("(?is)(?:<title[\\s>].*){5}", body)'
+
+      - type: word
+        name: appliance-login
+        part: body
+        words:
+          - "getPwdHash(document.LOGIN.appliancePassword.value,"
+          - "document.LOGIN.applianceUser"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?i)<title>\s*(?:Dell\s+)?SonicWALL Universal Management Suite v?([0-9]+\.[0-9.]+)'

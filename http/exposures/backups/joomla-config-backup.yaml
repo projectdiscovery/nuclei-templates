@@ -1,0 +1,57 @@
+id: joomla-config-backup
+
+info:
+  name: Joomla! configuration.php Backup - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    An editor or manual backup of the live Joomla! configuration.php (configuration.php~, .bak, .old, .save, .txt, .orig, .1, or the vim swap file .configuration.php.swp) is served as plain text from the web root. It contains the database host, user and password and the site $secret.
+  remediation: |
+    Delete backup and swap copies of configuration.php from the web root, deny requests to configuration.php* variants other than the live file, and change the database password and the $secret value.
+  reference:
+    - https://docs.joomla.org/Configuration.php
+    - https://github.com/joomla/joomla-cms/blob/5.4-dev/installation/src/Model/ConfigurationModel.php
+    - https://github.com/maurosoria/dirsearch/blob/master/db/dicc.txt
+  classification:
+    cpe: cpe:2.3:a:joomla:joomla\!:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 8
+    vendor: joomla
+    product: joomla\!
+  tags: joomla,config,backup,exposure,files,php
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/configuration.php~"
+      - "{{BaseURL}}/configuration.php.bak"
+      - "{{BaseURL}}/configuration.php.old"
+      - "{{BaseURL}}/configuration.php.save"
+      - "{{BaseURL}}/configuration.php.txt"
+      - "{{BaseURL}}/configuration.php.orig"
+      - "{{BaseURL}}/configuration.php.1"
+      - "{{BaseURL}}/.configuration.php.swp"
+
+    max-size: 32768
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "class JConfig"
+          - "public $secret"
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

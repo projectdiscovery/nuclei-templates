@@ -1,0 +1,60 @@
+id: vault-proxy-auto-auth-unauth
+
+info:
+  name: HashiCorp Vault Agent / Vault Proxy Auto-Auth Token - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    HashiCorp Vault Proxy or Vault Agent listener is configured with api_proxy use_auto_auth_token, so it attaches its own auto-auth token to requests that arrive without one. The template sends GET /v1/sys/internal/ui/resultant-acl with no X-Vault-Token: a Vault server answers 403, but through such a listener Vault returns the ACL of the proxy's token (policy paths and capabilities). No secret is read.
+    Agent and Proxy listeners have no fixed port; 8100, 8200 and 8007 are common.
+  impact: |
+    Anyone who reaches the listener acts with the Vault identity of the agent or proxy: they can read every secret, dynamic credential and certificate that its policies allow.
+  remediation: |
+    Bind the Agent or Proxy listener to localhost or a unix socket, and set use_auto_auth_token to false (or "force" only on listeners that are not reachable from the network). Restrict the auto-auth role's policies to the secrets the local application needs.
+  reference:
+    - https://developer.hashicorp.com/vault/docs/agent-and-proxy/proxy/apiproxy
+    - https://developer.hashicorp.com/vault/docs/agent-and-proxy/agent/apiproxy
+    - https://developer.hashicorp.com/vault/api-docs/system/internal-ui-resultant-acl
+  classification:
+    cpe: cpe:2.3:a:hashicorp:vault:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hashicorp
+    product: vault
+  tags: misconfig,unauth,exposure,hashicorp,vault,vault-agent,vault-proxy
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/sys/internal/ui/resultant-acl"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"data":\{(?:"chroot_namespace":"[^"]*",)?(?:"exact_paths":\{.*?\},)?(?:"glob_paths":\{.*?\},)?"root":(?:true|false)\}'
+
+      - type: word
+        part: body
+        words:
+          - '"request_id":"'
+          - '"lease_duration":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: root_token
+        part: body
+        group: 1
+        regex:
+          - '"root":(true|false)\}'

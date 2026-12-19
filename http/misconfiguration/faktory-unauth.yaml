@@ -1,0 +1,50 @@
+id: faktory-unauth
+
+info:
+  name: Faktory Web UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Faktory web UI answered its /stats endpoint without a password, returning queue names, queue sizes and retry/dead job counts. The web UI needs no password unless FAKTORY_PASSWORD is set, and the documented Docker setup publishes port 7420.
+    Anyone who reaches it can browse queues, read job arguments, and retry, delete or kill scheduled, retrying and dead jobs.
+  impact: |
+    Unauthenticated users can read background job payloads (often e-mail addresses, IDs or tokens) and delete or re-run jobs.
+  remediation: |
+    Set FAKTORY_PASSWORD (or a password in the TOML config) so the web UI requires basic auth, bind the web UI to localhost, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/contribsys/faktory/wiki/Security
+    - https://github.com/contribsys/faktory/blob/main/webui/web.go
+  metadata:
+    max-request: 1
+    vendor: contribsys
+    product: faktory
+    shodan-query: http.title:"Faktory"
+    fofa-query: title="Faktory"
+  tags: misconfig,unauth,exposure,contribsys,faktory,queue,dashboard
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/stats"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"faktory":{'
+          - '"total_processed":'
+          - '"description":"Faktory"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"faktory_version":"([0-9][0-9a-z.\-]*)"'

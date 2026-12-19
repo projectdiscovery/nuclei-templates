@@ -1,0 +1,57 @@
+id: blazer-unauth
+
+info:
+  name: Blazer - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Blazer was reachable without authentication and its home page returned the list of saved SQL queries and dashboards.
+    Blazer authentication is optional (BLAZER_USERNAME basic auth or a host-app before_action); without it anonymous users can run arbitrary SQL against the configured data sources and read every saved query result.
+  remediation: |
+    Protect the Blazer engine with authentication (set BLAZER_USERNAME/BLAZER_PASSWORD, or mount it inside an authenticated route constraint) and point its data sources at a read-only database user with limited table access.
+  reference:
+    - https://github.com/ankane/blazer#authentication
+    - https://github.com/ankane/blazer/blob/master/app/views/blazer/queries/home.html.erb
+  classification:
+    cpe: cpe:2.3:a:blazer_project:blazer:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: blazer_project
+    product: blazer
+    shodan-query: http.title:"Blazer" http.html:"const rootPath"
+    fofa-query: title="Blazer" && body="const rootPath"
+  tags: misconfig,unauth,blazer_project,blazer,ankane,rails,sql
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/blazer"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?:const|var) rootPath = "[^"]*/";'
+
+      - type: regex
+        part: body
+        regex:
+          - '(?:const|var) queries = \['
+
+      - type: word
+        part: body
+        words:
+          - '<div id="queries">'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: queries
+        part: body
+        group: 1
+        regex:
+          - '\{"id":[0-9]+,"name":"([^"]+)"'

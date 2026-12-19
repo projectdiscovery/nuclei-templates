@@ -1,0 +1,61 @@
+id: rocketchat-self-registration
+
+info:
+  name: Rocket.Chat - Public Registration Form Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Rocket.Chat has its registration form set to "Public" (Accounts_RegistrationForm, the default for new workspaces), so anyone can register an account. The setting is read from the unauthenticated /api/v1/settings.public endpoint; the extracted values show whether new users need manual approval or email verification.
+  impact: |
+    An outsider can create a user and read the public channels, their message history and files, and the user directory of the company's chat workspace.
+  remediation: |
+    In Administration > Workspace > Settings > Accounts > Registration set "Registration Form" to "Disabled" or "Secret URL", and turn on "Manually Approve New Users" and email verification if registration must stay open.
+  reference:
+    - https://docs.rocket.chat/docs/accounts
+    - https://github.com/RocketChat/Rocket.Chat/blob/develop/apps/meteor/server/settings/accounts.ts
+    - https://outerindex.com/research/yektanet-rocketchat-open-registration
+  classification:
+    cpe: cpe:2.3:a:rocket.chat:rocket.chat:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: rocket.chat
+    product: rocket.chat
+    shodan-query: http.title:"Rocket.Chat"
+  tags: misconfig,registration,rocketchat,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/settings.public?_id=Accounts_RegistrationForm,Accounts_ManuallyApproveNewUsers,Accounts_EmailVerification"
+      - "{{BaseURL}}/api/v1/settings.public?query=%7B%22_id%22%3A%22Accounts_RegistrationForm%22%7D"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\{\s*"_id"\s*:\s*"Accounts_RegistrationForm"\s*,(?:\s*"[A-Za-z]+"\s*:\s*(?:true|false|null|"[^"]*")\s*,)*\s*"value"\s*:\s*"Public"'
+
+      - type: word
+        part: body
+        words:
+          - '"settings":['
+          - '"success":true'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: manual_approval
+        group: 1
+        regex:
+          - '"_id"\s*:\s*"Accounts_ManuallyApproveNewUsers"\s*,(?:\s*"[A-Za-z]+"\s*:\s*(?:true|false|null|"[^"]*")\s*,)*\s*"value"\s*:\s*(true|false)'
+
+      - type: regex
+        part: body
+        name: email_verification
+        group: 1
+        regex:
+          - '"_id"\s*:\s*"Accounts_EmailVerification"\s*,(?:\s*"[A-Za-z]+"\s*:\s*(?:true|false|null|"[^"]*")\s*,)*\s*"value"\s*:\s*(true|false)'

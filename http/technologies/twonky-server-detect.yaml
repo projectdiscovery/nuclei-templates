@@ -1,0 +1,64 @@
+id: twonky-server-detect
+
+info:
+  name: Twonky Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Twonky Server (TwonkyMedia) DLNA/UPnP media server was detected.
+    The HTTP server listens on 9000 by default and is bundled in many NAS and router firmwares.
+  reference:
+    - https://lynxtechnology.com/twonky-server.html
+    - https://download.twonky.com/8.5.2/
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/gather/twonky_authbypass_logleak.rb
+    - https://www.exploit-db.com/exploits/44350
+  classification:
+    cpe: cpe:2.3:a:lynxtechnology:twonky_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: lynxtechnology
+    product: twonky_server
+    shodan-query:
+      - http.favicon.hash:-878891718
+      - '"Twonky UPnP SDK"'
+    fofa-query: app="Twonky Server"
+  tags: tech,lynxtechnology,twonky_server,twonky,upnp,dlna,media,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dev0/desc.xml"
+      - "{{BaseURL}}/webconfig"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: device-description
+        part: body
+        regex:
+          - '<modelName>Twonky[^<]*</modelName>'
+          - '<url>/images/twonkyicon-[0-9]+x[0-9]+\.(?:jpg|png)</url>'
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?im)^server:[^\r\n]*\btwonky'
+
+      - type: word
+        name: webconfig
+        part: body
+        condition: and
+        words:
+          - "<title>Twonky Server</title>"
+          - "/webconfig/config.js"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '<modelNumber>([0-9]+\.[0-9]+(?:\.[0-9]+)*(?:-[0-9]+)?)</modelNumber>'

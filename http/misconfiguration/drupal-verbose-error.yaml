@@ -1,0 +1,43 @@
+id: drupal-verbose-error
+
+info:
+  name: Drupal Error Message Display Enabled - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    Drupal displays PHP errors and exceptions to visitors ("Error messages to display" set to "All messages" or "All messages, with backtrace information", system.logging error_level all/verbose). An array-valued _format query parameter makes Drupal 10/11 raise a BadRequestException in NegotiationMiddleware, and the fatal error page then prints the exception, the file and line and, at the verbose level, the full backtrace.
+  impact: |
+    Error pages disclose absolute file system paths, class and function names and backtraces; other errors on the site disclose their messages the same way.
+  remediation: |
+    Set "Error messages to display" to "None" (Administration > Configuration > Development > Logging and errors), i.e. $config['system.logging']['error_level'] = 'hide'; in production settings.php.
+  reference:
+    - https://www.drupal.org/docs/administering-a-drupal-site/troubleshooting-drupal/showing-all-errors
+    - https://github.com/drupal/drupal/blob/11.x/core/includes/errors.inc
+    - https://github.com/drupal/drupal/blob/11.x/core/lib/Drupal/Core/StackMiddleware/NegotiationMiddleware.php
+  classification:
+    cpe: cpe:2.3:a:drupal:drupal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: drupal
+    product: drupal
+    shodan-query: http.component:"Drupal"
+  tags: misconfig,debug,drupal,php,exposure
+
+http:
+  - raw:
+      - |
+        GET /?_format%5B%5D={{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "The website encountered an unexpected error."
+
+      - type: regex
+        part: body
+        regex:
+          - '<em class="placeholder">[A-Za-z0-9_\\]+</em>: .{0,300}? \(line <em class="placeholder">[0-9]+</em> of <em class="placeholder">[^<]+</em>\)'

@@ -1,0 +1,60 @@
+id: thanos-detect
+
+info:
+  name: Thanos - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Thanos (highly available Prometheus setup) was detected through the thanos_build_info metric that every component exposes, or through the React UI served by the query, rule, compact and bucket web components.
+    Every Thanos component serves HTTP on 10902 by default (gRPC on 10901).
+  reference:
+    - https://thanos.io/
+    - https://github.com/thanos-io/thanos/blob/main/pkg/ui/react-app/public/index.html
+    - https://github.com/thanos-io/thanos/blob/main/cmd/thanos/main.go
+  metadata:
+    max-request: 2
+    vendor: thanos-io
+    product: thanos
+    shodan-query: http.title:"Thanos | Highly available Prometheus setup"
+    fofa-query: title="Thanos | Highly available Prometheus setup"
+  tags: tech,thanos-io,thanos,prometheus,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/graph"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: build-info-metric
+        part: body
+        regex:
+          - '(?m)^thanos_build_info\{[^}]*version="'
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<title>Thanos | Highly available Prometheus setup</title>'
+          - 'THANOS_COMPONENT="'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^thanos_build_info\{[^}]*version="v?([0-9][^"]*)"'
+
+      - type: regex
+        name: component
+        part: body
+        group: 1
+        regex:
+          - '(?m)^thanos_status\{[^}]*component="([a-z-]+)"'
+          - 'THANOS_COMPONENT="([a-z-]+)"'

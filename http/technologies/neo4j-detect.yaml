@@ -1,0 +1,63 @@
+id: neo4j-detect
+
+info:
+  name: Neo4j - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Neo4j graph database HTTP API was detected through its discovery document (GET / with Accept: application/json), which is served whether or not authentication is enabled. The HTTP connector listens on 7474 (HTTPS 7473) by default.
+  reference:
+    - https://neo4j.com/docs/http-api/current/endpoints/
+    - https://neo4j.com/docs/operations-manual/current/configuration/ports/
+  classification:
+    cpe: cpe:2.3:a:neo4j:neo4j:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: neo4j
+    product: neo4j
+    shodan-query: '"neo4j_version"'
+    fofa-query: body="neo4j_version"
+  tags: tech,neo4j,database,graph,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    headers:
+      Accept: application/json
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: neo4j-4-5
+        part: body
+        regex:
+          - '"neo4j_version"\s*:\s*"[0-9]'
+          - '"bolt_(?:routing|direct)"\s*:\s*"(?:neo4j|bolt)(?:\+s|\+ssc)?://'
+          - '"transaction"\s*:\s*"[^"]*/db/\{databaseName\}/tx"'
+        condition: and
+
+      - type: regex
+        name: neo4j-3
+        part: body
+        regex:
+          - '"data"\s*:\s*"[^"]*/db/data/"'
+          - '"management"\s*:\s*"[^"]*/db/manage/"'
+          - '"bolt"\s*:\s*"bolt(?:\+s|\+ssc)?://'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"neo4j_version"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: edition
+        part: body
+        group: 1
+        regex:
+          - '"neo4j_edition"\s*:\s*"([a-z]+)"'

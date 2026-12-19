@@ -1,0 +1,60 @@
+id: tidb-status-unauth
+
+info:
+  name: TiDB Status API - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The TiDB server status API is reachable without authentication. An anonymous GET /schema lists every database (and /schema/<db> every table with its columns), and the same port serves /settings with the full server configuration, /info with internal addresses, and statistics dumps.
+    The status API listens on TCP 10080 by default and has no authentication; only TLS client certificate verification restricts it.
+  remediation: |
+    Do not expose the TiDB status port (10080) outside the cluster network. Bind it to an internal address (status.status-host) and enable TLS with client certificate verification for cluster components.
+  reference:
+    - https://docs.pingcap.com/tidb/stable/tidb-configuration-file#status
+    - https://github.com/pingcap/tidb/blob/master/docs/tidb_http_api.md
+    - https://github.com/pingcap/tidb/blob/master/pkg/server/http_status.go
+  classification:
+    cpe: cpe:2.3:a:pingcap:tidb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: pingcap
+    product: tidb
+    shodan-query: http.title:"TiDB Status and Metrics Report"
+    fofa-query: title="TiDB Status and Metrics Report"
+  tags: misconfig,unauth,pingcap,tidb,database,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/schema"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"db_name"\s*:\s*\{\s*"O"\s*:\s*"[^"]+"\s*,\s*"L"\s*:'
+
+      - type: word
+        part: body
+        words:
+          - '"charset"'
+          - '"collate"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: databases
+        group: 1
+        regex:
+          - '"db_name"\s*:\s*\{\s*"O"\s*:\s*"([^"]+)"'

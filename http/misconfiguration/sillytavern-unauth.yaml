@@ -1,0 +1,80 @@
+id: sillytavern-unauth
+
+info:
+  name: SillyTavern - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    SillyTavern listens on the network with the IP whitelist, basic auth and user account passwords all off, so its private API is open to anyone. The template reads /version (served only past the whitelist, basic auth and login checks), fetches a CSRF token from /csrf-token and then calls POST /api/secrets/read, a read-only endpoint that returns which provider API keys are stored (POST is required by the endpoint and changes nothing).
+  impact: |
+    Anonymous users can read characters, chats and settings, use the stored OpenAI, Claude, OpenRouter and other provider API keys through the server, and change the configuration.
+  remediation: |
+    Keep listen: false, or enable whitelistMode with trusted addresses only, basicAuthMode, or enableUserAccounts with a password for every user, and never run with securityOverride: true on a reachable network.
+  reference:
+    - https://docs.sillytavern.app/administration/config-yaml/
+    - https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/secrets.js
+    - https://github.com/SillyTavern/SillyTavern/blob/release/src/server-main.js
+  classification:
+    cpe: cpe:2.3:a:sillytavern:sillytavern:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: sillytavern
+    product: sillytavern
+    shodan-query: 'http.title:"SillyTavern"'
+  tags: misconfig,unauth,exposure,sillytavern,llm,ai
+
+flow: http(1) && http(2) && http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/version"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"agent":"SillyTavern:'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/csrf-token"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '"token":"(?:[a-f0-9]{64}|disabled)"'
+
+    extractors:
+      - type: regex
+        name: csrf
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"token":"([a-f0-9]{64}|disabled)"'
+
+  - raw:
+      - |
+        POST /api/secrets/read HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        X-CSRF-Token: {{csrf}}
+
+        {}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"api_key_openai":'
+          - '"api_key_claude":'
+        condition: and
+
+      - type: status
+        status:
+          - 200

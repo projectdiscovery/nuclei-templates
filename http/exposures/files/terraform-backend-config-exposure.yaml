@@ -1,0 +1,55 @@
+id: terraform-backend-config-exposure
+
+info:
+  name: Terraform Backend Config (.terraform/terraform.tfstate) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The .terraform/terraform.tfstate file that "terraform init" writes into the working directory is served from the web root. It records the configured state backend (for example the S3 bucket, key, region, DynamoDB table or HTTP address, and sometimes inline access keys) and shows that a Terraform working directory was deployed with the site.
+  remediation: |
+    Remove the .terraform directory from the web root, deny access to dot-folders in the web server configuration, and pass backend credentials through environment variables instead of the backend block.
+  reference:
+    - https://developer.hashicorp.com/terraform/language/backend
+    - https://github.com/hashicorp/terraform/blob/main/internal/command/workdir/backend_state.go
+  metadata:
+    max-request: 3
+    vendor: hashicorp
+    product: terraform
+  tags: exposure,config,terraform,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.terraform/terraform.tfstate"
+      - "{{BaseURL}}/terraform/.terraform/terraform.tfstate"
+      - "{{BaseURL}}/infra/.terraform/terraform.tfstate"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"version"\s*:\s*3\b'
+          - '"backend"\s*:\s*\{\s*"type"\s*:\s*"[a-z0-9_]+"'
+          - '"hash"\s*:\s*[0-9]+'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: backend
+        group: 1
+        regex:
+          - '"backend"\s*:\s*\{\s*"type"\s*:\s*"([a-z0-9_]+)"'

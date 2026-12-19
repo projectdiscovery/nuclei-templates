@@ -1,0 +1,115 @@
+id: api-docs-ui-framework-paths
+
+info:
+  name: API Documentation UI (Swagger UI / ReDoc / RapiDoc / Stoplight Elements / Scalar) - Framework Default Paths
+  author: pdneo
+  severity: info
+  description: |
+    An interactive API documentation UI (Swagger UI, ReDoc, RapiDoc, Stoplight Elements or Scalar) was found on the default docs path of a web framework (springdoc, Quarkus, NestJS, Fastify, hapi, Django, Flask, Litestar, Laravel, LoopBack, Connexion, Hono, Rails, Rust).
+    The page loads or embeds the OpenAPI spec and lets anyone browse, and often call, the API.
+  reference:
+    - https://github.com/springdoc/springdoc-openapi/blob/main/springdoc-openapi-starter-common/src/main/java/org/springdoc/core/utils/Constants.java
+    - https://quarkus.io/guides/openapi-swaggerui
+    - https://docs.nestjs.com/openapi/introduction
+    - https://github.com/fastify/fastify-swagger-ui
+    - https://drf-spectacular.readthedocs.io/en/latest/readme.html
+    - https://drf-yasg.readthedocs.io/en/stable/readme.html
+    - https://github.com/DarkaOnLine/L5-Swagger
+    - https://github.com/dedoc/scramble
+    - https://docs.litestar.dev/latest/usage/openapi/ui_plugins.html
+    - https://loopback.io/doc/en/lb4/Self-hosted-rest-api-explorer.html
+    - https://connexion.readthedocs.io/en/latest/swagger_ui.html
+    - https://github.com/juhaku/utoipa
+    - https://github.com/rswag/rswag
+  metadata:
+    max-request: 17
+    vendor: openapi-generator
+    product: openapi_generator
+    shodan-query:
+      - http.html:"swagger-ui-bundle.js"
+      - http.html:"redoc.standalone.js"
+      - http.html:"rapidoc-min.js"
+      - http.html:"@stoplight/elements"
+      - http.html:"@scalar/api-reference"
+  tags: exposure,api,swagger,openapi,redoc,rapidoc,scalar,stoplight,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}{{path}}"
+
+    payloads:
+      path:
+        - "/swagger-ui/index.html"       # springdoc Constants.SWAGGER_UI_URL (/swagger-ui.html only 302s here); utoipa-swagger-ui /swagger-ui/{_:.*}
+        - "/api"                         # NestJS SwaggerModule.setup('api', ...)
+        - "/documentation"               # @fastify/swagger-ui routePrefix default; hapi-swagger documentationPath default
+        - "/api/schema/swagger-ui/"      # drf-spectacular README urls.py
+        - "/swagger/"                    # drf-yasg README urls.py (Django 301s the checkout's /swagger here)
+        - "/q/swagger-ui/"               # Quarkus quarkus.swagger-ui.path default (dev mode, or always-include=true)
+        - "/api/documentation"           # L5-Swagger routes.api default
+        - "/apidocs/"                    # Flasgger specs_route default
+        - "/schema"                      # Litestar OpenAPIConfig path default (first render plugin; ReDoc in 2.x)
+        - "/docs/api"                    # Laravel Scramble UI route (Stoplight Elements)
+        - "/openapi/swagger"             # flask-openapi3 doc_prefix=/openapi + swagger UI plugin
+        - "/apidoc/swagger/"             # spectree path=apidoc page template "swagger"
+        - "/explorer/"                   # LoopBack 4 @loopback/rest-explorer default path
+        - "/ui/"                         # Connexion swagger_ui_path default (/ui redirects here)
+        - "/ui"                          # Hono @hono/swagger-ui README app.get('/ui', swaggerUI(...))
+        - "/rapidoc"                     # utoipa-rapidoc README .path("/rapidoc")
+        - "/api-docs/index.html"         # rswag-ui mounted at /api-docs (301 from /api-docs)
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: swagger-ui
+        part: body
+        condition: and
+        regex:
+          - '<script[^>]+src=["''][^"'']*swagger-ui-bundle(?:\.min)?\.js'
+          - 'swagger-ui(?:\.min)?\.css|SwaggerUIBundle\s*\('
+
+      - type: regex
+        name: redoc
+        part: body
+        condition: and
+        regex:
+          - '<script[^>]+src=["''][^"'']*redoc(?:\.standalone|\.min)\.js'
+          - '<redoc[\s>]|Redoc\.init\s*\('
+
+      - type: regex
+        name: rapidoc
+        part: body
+        condition: and
+        regex:
+          - '<script[^>]+src=["''][^"'']*rapidoc(?:-min)?\.js'
+          - '<rapi-doc[\s>]'
+
+      - type: regex
+        name: stoplight-elements
+        part: body
+        condition: and
+        regex:
+          - '<script[^>]+src=["''][^"'']*@stoplight/elements'
+          - '<elements-api[\s>/]'
+
+      - type: regex
+        name: scalar
+        part: body
+        condition: and
+        regex:
+          - '<script[^>]+src=["''][^"'']*@scalar/api-reference'
+          - 'id=["'']api-reference["'']|Scalar\.createApiReference\s*\('
+
+    extractors:
+      - type: regex
+        name: spec-url
+        part: body
+        group: 1
+        regex:
+          - '(?:spec-url|apiDescriptionUrl|data-url)=["'']([^"'']+)["'']'
+          - 'SwaggerUIBundle\([^{}]*\{[^}]*?\b(?:url|configUrl)\s*:\s*["'']([^"'']+)["'']'
+          - 'urls\.push\(\{[^}]*?\burl\s*:\s*["'']([^"'']+)["'']'
+          - 'id=["'']swagger-settings["''][^>]*>\s*\{[^}]*?"url"\s*:\s*"([^"]+)"'
+          - 'createApiReference\([^)]*?\burl\s*:\s*["'']([^"'']+)["'']'

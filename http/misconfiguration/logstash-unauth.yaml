@@ -1,0 +1,58 @@
+id: logstash-unauth
+
+info:
+  name: Logstash - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Logstash monitoring API answers without authentication (api.auth.type defaults to none and the official Docker image binds the API to 0.0.0.0). The template reads /_node/pipelines?graph=true, which returns every running pipeline with its settings and plugin graph, including the inputs, filters, outputs and the configuration file paths they come from.
+  impact: |
+    Remote attackers can map the log ingestion pipelines, their sources and destinations, and host, JVM and plugin details, which helps target the logging infrastructure.
+  remediation: |
+    Keep api.http.host bound to 127.0.0.1, or set api.auth.type: basic with api.ssl.enabled: true, and block port 9600 from untrusted networks.
+  reference:
+    - https://www.elastic.co/guide/en/logstash/current/node-info-api.html
+    - https://www.elastic.co/guide/en/logstash/current/monitoring-logstash.html
+    - https://github.com/elastic/logstash/blob/main/docker/data/logstash/config/logstash-full.yml
+  classification:
+    cpe: cpe:2.3:a:elastic:logstash:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: elastic
+    product: logstash
+    shodan-query: port:9600 http.html:"ephemeral_id" http.html:"http_address"
+    fofa-query: port="9600" && body="ephemeral_id" && body="http_address"
+  tags: misconfig,unauth,exposure,elastic,logstash,elk
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_node/pipelines?graph=true"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"http_address"'
+          - '"pipelines":{'
+          - '"vertices":['
+          - '"plugin_type":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: plugins
+        part: body
+        group: 1
+        regex:
+          - '"config_name":"([^"]+)"'

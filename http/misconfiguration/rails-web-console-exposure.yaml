@@ -1,0 +1,52 @@
+id: rails-web-console-exposure
+
+info:
+  name: Rails Web Console - Exposure
+  author: pdneo
+  severity: critical
+  description: |
+    The Rails web-console gem rendered its interactive Ruby console on a development error page for this client, which means the client's address is allowed by config.web_console.permissions (or allowed_ips). The console session it hands out evaluates Ruby code in the application process.
+    The template only requests a random path and reads the rendered page; it sends no code to the console.
+  impact: |
+    Anyone who can reach the application can run arbitrary Ruby code and operating system commands with the privileges of the Rails process.
+  remediation: |
+    Keep web-console in the development group only, do not widen config.web_console.permissions beyond trusted local addresses, and never run the Rails development environment on reachable hosts.
+  reference:
+    - https://github.com/rails/web-console
+    - https://github.com/rails/web-console/blob/main/lib/web_console/templates/_markup.html.erb
+    - https://github.com/rails/web-console/blob/main/lib/web_console/middleware.rb
+  classification:
+    cpe: cpe:2.3:a:rubyonrails:web_console:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: rubyonrails
+    product: web_console
+    shodan-query: 'http.html:"data-mount-point=''/__web_console''"'
+  tags: misconfig,debug,rails,ruby,web-console,rubyonrails,console,rce,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "<div id=\"console\"\\s+data-mount-point='[^']*'\\s+data-session-id='[0-9a-f]{16,}'"
+          - "<div id=\"console\"\\s+data-remote-path='[^']*repl_sessions/[0-9a-f]{16,}'"
+        condition: or
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^x-web-console-session-id: [0-9a-f]{16,}'
+
+    extractors:
+      - type: regex
+        name: mount-point
+        part: body
+        group: 1
+        regex:
+          - "data-mount-point='([^']+)'\\s+data-session-id="

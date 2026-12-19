@@ -1,0 +1,56 @@
+id: langfuse-self-registration
+
+info:
+  name: Langfuse - Open Sign-Up Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Self-hosted Langfuse has sign-up enabled (AUTH_DISABLE_SIGNUP is not "true", the default), so anyone can create an account from /auth/sign-up. The setting is read from the signUpDisabled page prop in the sign-in page's __NEXT_DATA__; the extracted value shows whether email/password sign-up (credentials) is offered.
+  impact: |
+    An outsider can create a Langfuse account. Where LANGFUSE_DEFAULT_ORG_ID / LANGFUSE_DEFAULT_PROJECT_ID are set, new users join the organization automatically and can read its LLM traces, prompts, outputs and datasets.
+  remediation: |
+    Set AUTH_DISABLE_SIGNUP=true and invite users from the organization settings, or restrict sign-up to SSO with allowed domains.
+  reference:
+    - https://langfuse.com/self-hosting/authentication-and-sso
+    - https://github.com/langfuse/langfuse/blob/main/web/src/features/auth/server/getSignInPageServerSideProps.ts
+  classification:
+    cpe: cpe:2.3:a:langfuse:langfuse:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: langfuse
+    product: langfuse
+    shodan-query: http.title:"Langfuse"
+    fofa-query: title="Langfuse"
+  tags: misconfig,registration,langfuse,llm,ai,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/auth/sign-in"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"signUpDisabled":false'
+
+      - type: word
+        part: body
+        words:
+          - '<script id="__NEXT_DATA__"'
+          - '"authProviders":{'
+          - '"credentials":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: credentials
+        group: 1
+        regex:
+          - '"credentials":(true|false)'

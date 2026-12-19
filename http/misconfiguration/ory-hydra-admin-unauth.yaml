@@ -1,0 +1,50 @@
+id: ory-hydra-admin-unauth
+
+info:
+  name: Ory Hydra Admin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Ory Hydra admin API is reachable without authentication. Hydra does not authenticate its admin API (port 4445 by default) and Ory's production guide says it must never be exposed; anyone who reaches it can create OAuth 2.0 clients with arbitrary redirect URIs, accept login and consent challenges for any subject, introspect or revoke tokens and manage signing keys.
+    The template lists OAuth 2.0 clients filtered by a random client name, so the read-only request returns an empty list and no client data.
+  impact: |
+    Attackers can issue tokens for any user of every application that trusts this Hydra instance, which is a full compromise of the identity provider.
+  remediation: |
+    Do not expose the Hydra admin port (4445) or the /admin path to untrusted networks. Bind it to an internal interface and put any remote access behind an authenticating proxy or network policy.
+  reference:
+    - https://www.ory.com/docs/hydra/self-hosted/production
+    - https://github.com/ory/hydra/blob/v2.3.0/client/handler.go
+    - https://github.com/ory/hydra/discussions/3277
+  classification:
+    cpe: cpe:2.3:a:ory:hydra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: ory
+    product: hydra
+    shodan-query: http.html:"An OAuth 2.0 Error Occurred"
+    fofa-query: body="credentials_endpoint_draft_00"
+  tags: misconfig,unauth,exposure,ory,hydra,oauth,oidc
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/clients?client_name={{randstr}}"
+      - "{{BaseURL}}/clients?client_name={{randstr}}"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\]\s*$'
+
+      - type: regex
+        part: header
+        regex:
+          - '(?i)link:\s*<(?:/admin)?/clients\?[^>]*(?:page_size=[0-9]+&page_token=|limit=[0-9]+&offset=)[^>]*>;\s*rel="first"'
+
+      - type: status
+        status:
+          - 200

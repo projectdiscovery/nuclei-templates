@@ -1,0 +1,47 @@
+id: minio-metrics-unauth
+
+info:
+  name: MinIO Prometheus Metrics - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    MinIO serves its Prometheus metrics without authentication because MINIO_PROMETHEUS_AUTH_TYPE is set to public. Anyone can read cluster topology, node addresses, drive and capacity figures, the server version and, through the bucket metrics, bucket names and request counts.
+  remediation: |
+    Unset MINIO_PROMETHEUS_AUTH_TYPE (the default, jwt, requires a bearer token generated with `mc admin prometheus generate`), or keep the metrics endpoints off the public network.
+  reference:
+    - https://github.com/minio/minio/blob/master/cmd/metrics-router.go
+    - https://github.com/minio/minio/blob/master/docs/metrics/prometheus/README.md
+  classification:
+    cpe: cpe:2.3:a:minio:minio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: minio
+    product: minio
+    shodan-query: '"Server: MinIO"'
+    fofa-query: 'header="Server: MinIO"'
+  tags: minio,prometheus,metrics,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/minio/v2/metrics/cluster"
+      - "{{BaseURL}}/minio/prometheus/metrics"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "text/plain")'
+          - 'regex("(?m)^# TYPE minio_[a-z_]+ (gauge|counter|histogram|summary)$", body)'
+          - 'regex("(?m)^minio_(cluster|node|capacity|nodes|drives|disks|software|version)_[a-z_]+(\\{[^}]*\\})? [0-9]", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'minio_(?:software_)?version_info\{[^}]*version="([^"]+)"'

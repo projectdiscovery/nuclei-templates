@@ -1,0 +1,46 @@
+id: kubevious-detect
+
+info:
+  name: Kubevious - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Kubevious Kubernetes configuration explorer web UI was detected; the version is read from /version.js.
+  reference:
+    - https://github.com/kubevious/kubevious
+    - https://github.com/kubevious/ui/blob/master/public/index.html
+    - https://github.com/kubevious/ui/blob/master/caddy/kubevious-entrypoint.sh
+  metadata:
+    max-request: 2
+    vendor: kubevious
+    product: kubevious
+    shodan-query: http.title:"Kubevious"
+    fofa-query: title="Kubevious"
+  tags: tech,kubevious,kubernetes,k8s,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/version.js"
+
+    req-condition: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: ui
+        dsl:
+          - 'contains_all(body_1, "<title>Kubevious</title>", "<meta name=\"description\" content=\"Kubevious\"") && status_code_2 > 0'
+
+      - type: dsl
+        name: version-js
+        dsl:
+          - 'regex("^\\s*window\\.KUBEVIOUS_VERSION\\s*=\\s*\"v?[0-9]", body_2) && !contains(body_1, "<title>Kubevious</title>")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_2
+        group: 1
+        regex:
+          - 'window\.KUBEVIOUS_VERSION\s*=\s*"v?([0-9][^"]*)"'

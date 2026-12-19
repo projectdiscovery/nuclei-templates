@@ -1,0 +1,47 @@
+id: deno-fresh-dev-mode
+
+info:
+  name: Deno Fresh Development Server - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Deno Fresh 1.x application runs in development mode (dev.ts, which the generated "deno task start" uses), detected from the dev-only live-reload client /_frsh/fresh_dev_client.js (Fresh 1.5+) or /_frsh/refresh.js (Fresh 1.0-1.4). In development mode rendering errors return the error overlay with the stack trace and a source code frame, and the server rebuilds and reloads on file changes.
+  remediation: |
+    Run Fresh in production with "deno task build" followed by "deno run -A main.ts" (or "deno task preview"), not with dev.ts / "deno task start".
+  reference:
+    - https://github.com/denoland/fresh/blob/1.7.3/src/server/constants.ts
+    - https://github.com/denoland/fresh/blob/1.7.3/src/runtime/entrypoints/client.ts
+    - https://github.com/denoland/fresh/blob/1.4.3/src/server/context.ts
+    - https://github.com/denoland/fresh/blob/1.7.3/init.ts
+  metadata:
+    max-request: 2
+    vendor: deno
+    product: fresh
+    shodan-query: http.html:"/_frsh/fresh_dev_client.js"
+  tags: misconfig,debug,deno,fresh,devserver,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_frsh/fresh_dev_client.js"
+      - "{{BaseURL}}/_frsh/refresh.js"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: dev-client
+        part: body
+        words:
+          - "Connected to development server."
+          - "/_frsh/alive"
+          - "initial-state"
+        condition: and
+
+      - type: regex
+        name: refresh-js
+        part: body
+        regex:
+          - 'new EventSource\("[^"]*/_frsh/alive"\)'
+          - 'location\.reload\(\)'
+        condition: and

@@ -1,0 +1,73 @@
+id: dapr-sidecar-unauth
+
+info:
+  name: Dapr Sidecar API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Dapr sidecar (daprd) HTTP API answers without an API token. The template reads the read-only /v1.0/metadata endpoint, which returns the app id, runtime version and the loaded components (state stores, secret stores, pub/sub, bindings).
+    The sidecar HTTP API listens on port 3500 by default; API token authentication (DAPR_API_TOKEN) is off by default.
+  impact: |
+    Anyone who can reach the sidecar port can call the Dapr building-block APIs as the application: read secrets through /v1.0/secrets, read and write state, publish events and invoke other services in the mesh.
+  remediation: |
+    Do not expose the daprd HTTP/gRPC ports outside the pod or host. Enable API token authentication by setting DAPR_API_TOKEN (the dapr.io/api-token-secret annotation on Kubernetes) and restrict secret store access with secret scopes.
+  reference:
+    - https://docs.dapr.io/operations/security/api-token/
+    - https://docs.dapr.io/reference/api/metadata_api/
+    - https://github.com/dapr/dapr/blob/master/pkg/api/http/metadata.go
+    - https://github.com/dapr/dapr/blob/master/pkg/api/http/middlewares.go
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:dapr:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: linuxfoundation
+    product: dapr
+  tags: misconfig,unauth,exposure,dapr,linuxfoundation,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1.0/metadata"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"id"\s*:\s*"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"extended"\s*:\s*\{[^}]*"daprRuntimeVersion"\s*:\s*"'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"daprRuntimeVersion"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: app_id
+        part: body
+        group: 1
+        regex:
+          - '^\s*\{\s*"id"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: component
+        part: body
+        group: 1
+        regex:
+          - '\{"name"\s*:\s*"[^"]+"\s*,\s*"type"\s*:\s*"([a-z]+\.[^"]+)"'

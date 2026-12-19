@@ -1,0 +1,106 @@
+id: rdp-nla-not-enforced
+
+info:
+  name: RDP - Network Level Authentication Not Enforced
+  author: pdneo
+  severity: medium
+  description: |
+    The RDP server accepts connections without Network Level Authentication (CredSSP): its X.224 Connection Confirm selects TLS without CredSSP (PROTOCOL_SSL) or Standard RDP Security, or it is a pre-NLA server that ignores the negotiation request.
+    The template opens two connections and sends one X.224 Connection Request on each, requesting PROTOCOL_SSL only and then PROTOCOL_RDP only; it closes after the Connection Confirm. A server that enforces NLA answers both with RDP_NEG_FAILURE HYBRID_REQUIRED_BY_SERVER.
+  impact: |
+    Without NLA the server builds a logon session and shows the Windows sign-in screen to anyone before any credential check, which exposes the pre-authentication attack surface (BlueKeep-class bugs) and eases brute force and user enumeration.
+  remediation: |
+    Require NLA: enable "Require user authentication for remote connections by using Network Level Authentication" (Group Policy, or UserAuthentication = 1 under HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp), and keep RDP behind a VPN or RD Gateway.
+  reference:
+    - https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/b2975bdc-6d56-49ee-9c57-f2ff3a0b6817
+    - https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/1b3920e7-0116-4345-bc45-f2c4ad012761
+    - https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/96327ec2-58a8-4bd4-9cd5-b3b8bf9ef6b8
+    - https://www.tenable.com/plugins/nessus/58453
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: remote_desktop_protocol
+    shodan-query: port:3389 "Remote Desktop Protocol"
+    fofa-query: protocol="rdp"
+  tags: js,network,rdp,windows,nla,misconfig
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+
+      // One X.224 Connection Request with RDP_NEG_REQ (MS-RDPBCGR 2.2.1.1); returns
+      // { rsp: selectedProtocol } | { fail: failureCode } | { legacy: true } | null.
+      function negotiate(protoHexLE) {
+        let c = null;
+        try {
+          c = net.Open('tcp', Host + ':' + Port);
+          c.SetTimeout(5);
+          c.SendHex('030000130ee0000000000001000800' + protoHexLE);
+          const b = c.Recv(64);
+          // TPKT version 3, X.224 Connection Confirm (0xd0)
+          if (!b || b.length < 11 || b[0] !== 3 || b[1] !== 0 || (b[5] & 0xf0) !== 0xd0) {
+            return null;
+          }
+          const tpkt = (b[2] << 8) | b[3];
+          if (tpkt === 11 && b[4] === 6) {
+            return { legacy: true };
+          }
+          if (b.length >= 19 && b[13] === 8 && b[14] === 0) {
+            const v = b[15] | (b[16] << 8) | (b[17] << 16) | (b[18] << 24);
+            if (b[11] === 0x02) {
+              return { rsp: v };
+            }
+            if (b[11] === 0x03) {
+              return { fail: v };
+            }
+          }
+        } catch (e) {
+          // closed, reset or timed out
+        } finally {
+          if (c) {
+            try { c.Close(); } catch (e) {}
+          }
+        }
+        return null;
+      }
+
+      const accepted = [];
+      function note(r) {
+        if (!r) {
+          return;
+        }
+        let s = '';
+        if (r.legacy) {
+          s = 'Standard RDP Security (no negotiation support)';
+        } else if (r.rsp === 1) {
+          s = 'TLS without CredSSP';
+        } else if (r.rsp === 0) {
+          s = 'Standard RDP Security';
+        }
+        if (s && accepted.indexOf(s) === -1) {
+          accepted.push(s);
+        }
+      }
+      note(negotiate('01000000'));  // PROTOCOL_SSL only
+      note(negotiate('00000000'));  // PROTOCOL_RDP only
+      if (accepted.length === 0) {
+        exit();
+      }
+      Export(accepted.join(', '));
+
+    args:
+      Host: "{{Host}}"
+      Port: 3389
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        name: accepted-security
+        dsl:
+          - response

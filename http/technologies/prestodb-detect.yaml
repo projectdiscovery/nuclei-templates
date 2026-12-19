@@ -1,0 +1,53 @@
+id: prestodb-detect
+
+info:
+  name: PrestoDB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    PrestoDB distributed SQL query engine was detected through the coordinator /v1/info API (0.x version scheme, which separates it from Trino) or the "Cluster Overview - Presto" web UI.
+    The coordinator HTTP port is 8080 by default.
+  reference:
+    - https://prestodb.io/docs/current/installation/deployment.html
+    - https://github.com/prestodb/presto/blob/master/presto-main/src/main/java/com/facebook/presto/server/ServerInfoResource.java
+    - https://github.com/prestodb/presto/blob/master/presto-ui/src/static/index.html
+  classification:
+    cpe: cpe:2.3:a:prestosql:presto:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: prestosql
+    product: presto
+    shodan-query: http.title:"Cluster Overview - Presto"
+    fofa-query: title="Cluster Overview - Presto"
+  tags: tech,prestosql,presto,prestodb,sql,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/info"
+      - "{{BaseURL}}/ui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: server-info
+        dsl:
+          - 'regex("\"nodeVersion\"\\s*:\\s*\\{\\s*\"version\"\\s*:\\s*\"0\\.[0-9]+", body)'
+          - 'contains_all(body, "\"environment\"", "\"coordinator\"")'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Cluster Overview - Presto</title>"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"nodeVersion"\s*:\s*\{\s*"version"\s*:\s*"([0-9]+\.[0-9]+(?:\.[0-9]+)?)'

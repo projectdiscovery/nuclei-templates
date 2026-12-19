@@ -1,0 +1,85 @@
+id: socketio-admin-ui-unauth
+
+info:
+  name: Socket.IO Admin UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Socket.IO server is instrumented with @socket.io/admin-ui and authentication disabled (auth: false). An anonymous client connected to the /admin namespace over the HTTP long-polling transport and received the admin "config" event.
+    Admin clients receive every connected socket with its handshake (headers including cookies, query tokens, client IP) and, unless readonly is set, can emit events to clients, join or leave rooms and disconnect sockets. The template only sends the namespace CONNECT packet; it never emits an admin command.
+  impact: |
+    Disclosure of other users' session cookies, tokens and IP addresses, and the ability to send arbitrary events to or disconnect any connected client.
+  remediation: |
+    Configure instrument() with auth: { type: "basic", username, password: <bcrypt hash> }, set readonly: true where write features are not needed, and use mode: "production" in production.
+  reference:
+    - https://socket.io/docs/v4/admin-ui/
+    - https://github.com/socketio/socket.io-admin-ui/blob/main/lib/index.ts
+    - https://socket.io/docs/v4/engine-io-protocol/
+  metadata:
+    max-request: 3
+    vendor: socket.io
+    product: admin-ui
+  tags: misconfig,unauth,exposure,debug,socketio,socket.io,admin-ui,websocket,nodejs
+
+flow: http(1) && http(2) && http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/socket.io/?EIO=4&transport=polling"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '^0\{"sid":"[A-Za-z0-9_-]+","upgrades":\['
+
+    extractors:
+      - type: regex
+        name: sid
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '^0\{"sid":"([A-Za-z0-9_-]+)"'
+
+  - method: POST
+    path:
+      - "{{BaseURL}}/socket.io/?EIO=4&transport=polling&sid={{sid}}"
+
+    headers:
+      Content-Type: text/plain;charset=UTF-8
+
+    body: "40/admin,"
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'status_code == 200 && body == "ok"'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/socket.io/?EIO=4&transport=polling&sid={{sid}}"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '40/admin,{"sid":"'
+          - '42/admin,["config",{"supportedFeatures":['
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: features
+        part: body
+        group: 1
+        regex:
+          - '"supportedFeatures":\[([^\]]*)\]'

@@ -1,0 +1,47 @@
+id: gpustack-panel
+
+info:
+  name: GPUStack Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    GPUStack GPU cluster manager web UI was detected. The server version is read from the unauthenticated /version endpoint.
+  reference:
+    - https://github.com/gpustack/gpustack
+    - https://github.com/gpustack/gpustack/blob/main/gpustack/routes/probes.py
+    - https://github.com/gpustack/gpustack-ui/blob/main/config/config.ts
+  classification:
+    cpe: cpe:2.3:a:gpustack:gpustack:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: gpustack
+    product: gpustack
+    shodan-query: http.title:"GPUStack"
+    fofa-query: title="GPUStack"
+  tags: panel,gpustack,ai,llm,login,detect,discovery
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /version HTTP/1.1
+        Host: {{Hostname}}
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 > 0'
+          - '(contains(body_1, "<title>GPUStack</title>") && contains_any(body_1, "/static/favicon.png", "/js/umi.")) || (contains_all(body_1, "href=\"/static/favicon.png\"", "/js/umi.") && regex("^\\{\"version\":\"v[0-9]+\\.[0-9]+\\.[0-9]+[^\"]*\",\"git_commit\":\"[0-9a-f]{7,40}\"\\}$", body_2))'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"v?([0-9]+\.[0-9]+\.[0-9]+[^"]*)"\s*,\s*"git_commit"'
