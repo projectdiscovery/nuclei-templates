@@ -1,0 +1,49 @@
+id: nosql-error-based
+
+info:
+  name: Error Based NoSQL Injection
+  author: saber386
+  severity: high
+  description: |
+    NoSQL Injection occurs when user input is concatenated into a NoSQL query or server-side JavaScript expression, such as a MongoDB $where clause, without proper escaping. Breaking out of the quoted string literal makes the database raise a JavaScript syntax error, which applications that display errors reveal in the response. An attacker can then alter the query to bypass authentication or read data they should not have access to.
+  reference:
+    - https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05.6-Testing_for_NoSQL_Injection
+    - https://portswigger.net/web-security/nosql-injection
+    - https://www.mongodb.com/docs/manual/reference/operator/query/where/
+    - https://cwe.mitre.org/data/definitions/943.html
+  classification:
+    cwe-id: CWE-943
+  metadata:
+    verified: true
+    max-request: 3
+  tags: nosql,mongodb,injection,error,dast,vuln
+
+http:
+  - pre-condition:
+      - type: dsl
+        dsl:
+          - 'method == "GET"'
+          - 'method == "POST"'
+        condition: or
+
+    payloads:
+      injection:
+        - "'"
+        - "\""
+        - "\\"
+
+    fuzzing:
+      - part: request
+        type: postfix
+        mode: single
+        fuzz:
+          - "{{injection}}"
+
+    stop-at-first-match: true
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # MongoDB server-side JavaScript ($where / mapReduce) syntax error returned to the client
+          - "codeName.{1,6}JSInterpreterFailure"
+          - "SyntaxError: [^\\n]{0,60}literal not terminated before end of script"
