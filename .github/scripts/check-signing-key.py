@@ -27,20 +27,18 @@ import subprocess
 import sys
 
 PD_KEY = "922c64590222798bb761d5b6d8e72950"
-ROOTS = ("code", "javascript")
+# Matched by content, not folder: code and javascript templates also live in cloud/, http/ and network/.
+EXECUTABLE = re.compile(r"^(?:code|javascript):", re.MULTILINE)
 DIGEST = re.compile(r"^# digest:\s*(?P<sig>[0-9a-f]+):(?P<fp>[0-9a-f]+)\s*$")
 
 
-def fingerprint(path):
-    """Return the signing-key fingerprint of a template, or None when unsigned."""
-    try:
-        for line in reversed(path.read_text(encoding="utf-8", errors="replace").splitlines()):
-            if not line.strip():
-                continue
-            m = DIGEST.match(line)
-            return m.group("fp") if m else None
-    except OSError as e:
-        print(f"::warning file={path}::could not read: {e}")
+def fingerprint(text):
+    """Return the signing-key fingerprint of a template's text, or None when unsigned."""
+    for line in reversed(text.splitlines()):
+        if not line.strip():
+            continue
+        m = DIGEST.match(line)
+        return m.group("fp") if m else None
     return None
 
 
@@ -64,22 +62,28 @@ def main():
     args = ap.parse_args()
 
     repo = repo_root(args.root)
-    if not any((repo / r).is_dir() for r in ROOTS):
-        print(f"::error::no {' or '.join(ROOTS)} directory under {repo} — wrong root?")
+    if not (repo / "code").is_dir():
+        print(f"::error::no code directory under {repo} — wrong root?")
         return 1
 
     offenders, checked = [], 0
 
-    for root in ROOTS:
-        for path in sorted((repo / root).rglob("*.yaml")):
-            checked += 1
-            fp = fingerprint(path)
-            if fp is not None and fp != PD_KEY:
-                rel = path.relative_to(repo)
-                offenders.append((rel, fp))
-                print(f"::error file={rel}::signed with {fp}, expected the "
-                      f"ProjectDiscovery key {PD_KEY}. Remove the '# digest:' line "
-                      f"so the signing workflow can re-sign this template.")
+    for path in sorted(repo.rglob("*.yaml")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            print(f"::warning file={path}::could not read: {e}")
+            continue
+        if not EXECUTABLE.search(text):
+            continue
+        checked += 1
+        fp = fingerprint(text)
+        if fp is not None and fp != PD_KEY:
+            rel = path.relative_to(repo)
+            offenders.append((rel, fp))
+            print(f"::error file={rel}::signed with {fp}, expected the "
+                  f"ProjectDiscovery key {PD_KEY}. Remove the '# digest:' line "
+                  f"so the signing workflow can re-sign this template.")
 
     if offenders:
         print(f"\n{len(offenders)} of {checked} template(s) carry a foreign signing key:\n")
