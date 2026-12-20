@@ -1,0 +1,83 @@
+id: ntp-monlist-enabled
+
+info:
+  name: NTP monlist Command Enabled
+  author: meisterlos
+  severity: high
+  description: |
+    The remote NTP daemon responds to mode 7 monlist (REQ_MON_GETLIST_1) queries. This exposes recently connected client addresses and can be abused for NTP amplification denial-of-service attacks.
+  impact: |
+    Attackers can enumerate recent NTP clients and use the host as a reflection amplifier in DDoS attacks.
+  remediation: |
+    Upgrade to NTP 4.2.7-p26 or later, or set disable monitor in ntp.conf and restrict UDP/123 to trusted networks.
+  reference:
+    - https://isc.sans.edu/diary/NTP+reflection+attack/17300
+    - http://bugs.ntp.org/show_bug.cgi?id=1532
+    - https://nmap.org/nsedoc/scripts/ntp-monlist.html
+  classification:
+    cwe-id: CWE-406
+  metadata:
+    max-request: 1
+    verified: true
+    shodan-query: port:123
+  tags: network,udp,ntp,js,misconfig,intrusive,vuln
+
+javascript:
+  - pre-condition: |
+      isUDPPortOpen(Host,Port);
+
+    code: |
+      let c = require("nuclei/net");
+      let b = require("nuclei/bytes");
+      let conn = c.Open('udp', `${Host}:${Port}`);
+      conn.SendHex("1700032a" + "00".repeat(36));
+      let resp = conn.Recv(4096);
+      if (!resp || resp.length === 0) {
+        "";
+      } else {
+        let buf = new b.Buffer();
+        buf.Write(resp);
+        let hex = buf.Hex();
+        let b0 = parseInt(hex.substring(0, 2), 16);
+        let isResp = (b0 & 0x80) !== 0;
+        let isMode7 = (b0 & 0x07) === 7;
+        if (!isResp || !isMode7) {
+          "";
+        } else {
+          let errCount = parseInt(hex.substring(8, 12), 16);
+          let numItems = errCount & 0x0fff;
+          let mbzSize = parseInt(hex.substring(12, 16), 16);
+          let itemSize = mbzSize & 0x0fff;
+          let ips = [];
+          if (numItems > 0 && itemSize > 0) {
+            for (let i = 0; i < numItems && i < 10; i++) {
+              let off = 16 + (i * itemSize * 2) + 32;
+              if (off + 8 <= hex.length) {
+                let a = parseInt(hex.substring(off, off+2), 16);
+                let bb = parseInt(hex.substring(off+2, off+4), 16);
+                let cc = parseInt(hex.substring(off+4, off+6), 16);
+                let d = parseInt(hex.substring(off+6, off+8), 16);
+                if (a > 0) ips.push(a+"."+bb+"."+cc+"."+d);
+              }
+            }
+          }
+          ips.length > 0 ? ips.join(",") : "monlist-enabled";
+        }
+      }
+
+    args:
+      Host: "{{Host}}"
+      Port: 123
+
+    matchers:
+      - type: dsl
+        dsl:
+          - "success == true"
+          - "len(response) > 0"
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - response
+# digest: 4b0a00483046022100b97485e9a100c7f8eaa43b0f2b860efe72e5fe630e08a5cb819dce462889948b022100f96af76ce75d5cccd5fa8cec44b509eecb19795f5bfa5167f258d250e9e8a92d:922c64590222798bb761d5b6d8e72950

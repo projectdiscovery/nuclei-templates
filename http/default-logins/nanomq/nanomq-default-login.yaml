@@ -1,0 +1,55 @@
+id: nanomq-default-login
+
+info:
+  name: NanoMQ HTTP API - Default Login
+  author: s4e-io
+  severity: high
+  description: |
+    NanoMQ contains a default login caused by the shipped nanomq.conf enabling the HTTP management API on port 8081 with the Basic auth account admin/public, letting remote attackers read broker, client and subscription data and publish messages, kick clients or reload the configuration.
+  reference:
+    - https://github.com/nanomq/nanomq/blob/master/etc/nanomq.conf
+    - https://nanomq.io/docs/en/latest/api/v4.html
+  classification:
+    cvss-metrics: CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:L
+    cvss-score: 8.3
+    cwe-id: CWE-522
+    cpe: cpe:2.3:a:emqx:nanomq:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: emqx
+    product: nanomq
+    shodan-query: 'port:8081 http.html:"background-color: gray; color: white; padding: 7px"'
+    fofa-query: 'port="8081" && body="background-color: gray; color: white; padding: 7px"'
+  tags: nanomq,emqx,mqtt,default-login
+
+variables:
+  username: "admin"
+  password: "public"
+
+http:
+  - raw:
+      - |
+        GET /api/v4/brokers HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Basic {{base64(username + ':' + password)}}
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"code\"\\s*:\\s*0\\s*,", body)'
+          - 'regex("\"sysdescr\"\\s*:\\s*\"NanoMQ Broker\"", body)'
+          - 'contains(body, "\"node_status\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - '.data[0].version'
+# digest: 4a0a004730450221008223c8477570d4762e41bf4e71ddc895edee04ebfe9f2f148710c772ba19ba43022051bddb5cc67d13acf1f726e4beb141d1d5f04b7f9f9114e96fc275c6528c7763:922c64590222798bb761d5b6d8e72950
