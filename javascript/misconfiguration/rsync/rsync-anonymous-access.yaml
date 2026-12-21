@@ -14,6 +14,7 @@ info:
     - https://nmap.org/nsedoc/scripts/rsync-list-modules.html
     - https://book.hacktricks.xyz/pentesting/873-pentesting-rsync
   metadata:
+    verified: true
     max-request: 1
     vendor: samba
     product: rsync
@@ -25,59 +26,58 @@ javascript:
   - pre-condition: |
       isPortOpen(Host, Port);
     code: |
-      const rsync = require('nuclei/rsync');
-      const probe = rsync.IsRsync(Host, Port);
-      if (!probe || probe.IsRsync !== true) {
-        exit();
-      }
-
-      const client = new rsync.RsyncClient();
-      let modules = [];
-      try {
-        const listing = client.ListModules(Host, Port, '', '');
-        if (Array.isArray(listing)) {
-          modules = listing;
-        } else if (listing && listing.Modules) {
-          modules = listing.Modules;
+      (function() {
+        const rsync = require('nuclei/rsync');
+        const probe = rsync.IsRsync(Host, Port);
+        if (!probe || probe.IsRsync !== true) {
+          return '';
         }
-      } catch (e) {
-        exit();
-      }
 
-      if (!modules || modules.length === 0) {
-        exit();
-      }
-
-      const maxProbe = 12;
-      let attempts = 0;
-      let result = '';
-
-      for (let i = 0; i < modules.length && attempts < maxProbe; i++) {
-        const mod = String(modules[i]).trim();
-        if (mod === '') {
-          continue;
-        }
-        attempts++;
+        const client = new rsync.RsyncClient();
+        var modules = [];
         try {
-          const listed = client.ListFilesInModule(Host, Port, '', '', mod);
-          let files = [];
-          if (Array.isArray(listed)) {
-            files = listed;
-          } else if (listed && listed.Files) {
-            files = listed.Files;
+          var listing = client.ListModules(Host, Port, '', '');
+          if (Array.isArray(listing)) {
+            modules = listing;
+          } else if (listing && listing.Modules) {
+            modules = listing.Modules;
           }
-          Export({ module: mod, file_count: files.length, files: files.slice(0, 25) });
-          result = 'ANON_RSYNC module=' + mod + ' file_count=' + files.length;
-          break;
-        } catch (err) {
-          continue;
+        } catch (e) {
+          return '';
         }
-      }
 
-      if (result === '') {
-        exit();
-      }
-      result;
+        if (!modules || modules.length === 0) {
+          return '';
+        }
+
+        var maxProbe = 12;
+        var attempts = 0;
+        var result = '';
+
+        for (var i = 0; i < modules.length && attempts < maxProbe; i++) {
+          var mod = String(modules[i]).trim();
+          if (mod === '') {
+            continue;
+          }
+          attempts++;
+          try {
+            var listed = client.ListFilesInModule(Host, Port, '', '', mod);
+            var files = [];
+            if (Array.isArray(listed)) {
+              files = listed;
+            } else if (listed && listed.Files) {
+              files = listed.Files;
+            }
+            Export({ rsync_anon: mod, file_count: files.length, files: files.slice(0, 25) });
+            result = mod;
+            break;
+          } catch (err) {
+            continue;
+          }
+        }
+
+        return result;
+      })()
 
     args:
       Host: "{{Host}}"
@@ -86,7 +86,9 @@ javascript:
     matchers:
       - type: dsl
         dsl:
-          - 'contains(response, "ANON_RSYNC module=")'
+          - 'contains(response, "rsync_anon:")'
+          - 'contains(response, "file_count:")'
+        condition: and
 
     extractors:
       - type: regex
@@ -94,8 +96,4 @@ javascript:
         group: 1
         name: rsync_anonymous_module
         regex:
-          - 'ANON_RSYNC module=([^ ]+)'
-      - type: json
-        name: rsync_anonymous_files
-        json:
-          - '.'
+          - 'rsync_anon:([^ \]]+)'
