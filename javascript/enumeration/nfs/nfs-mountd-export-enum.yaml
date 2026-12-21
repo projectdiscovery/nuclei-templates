@@ -1,0 +1,213 @@
+id: nfs-mountd-export-enum
+
+info:
+  name: NFS mountd Export List - Enumeration
+  author: meisterlos
+  severity: low
+  description: |
+    Lists NFS export paths and client entries returned by mountd (SunRPC program 100005), equivalent to showmount -e. Queries the portmapper on port 111 via PMAPPROC_GETPORT to discover mountd's actual TCP port, then queries mountd directly for export paths.
+  reference:
+    - https://book.hacktricks.xyz/pentesting/pentesting-nfs-service
+    - https://nmap.org/nsedoc/scripts/nfs-showmount.html
+  metadata:
+    max-request: 3
+    vendor: linux-nfs
+    product: nfs-utils
+    shodan-query: port:111 "mountd" "nfs"
+    fofa-query: protocol="nfs" || port="111"
+  tags: js,network,nfs,rpc,mountd,enum,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, 111);
+    code: |
+      (function() {
+        var net = require('nuclei/net');
+
+        var GETPORT_V3 =
+          '80000038' + '43434343' + '00000000' + '00000002' +
+          '000186a0' + '00000002' + '00000003' +
+          '00000000' + '00000000' +
+          '00000000' + '00000000' +
+          '000186a5' + '00000003' + '00000006' + '00000000';
+
+        var GETPORT_V1 =
+          '80000038' + '44444444' + '00000000' + '00000002' +
+          '000186a0' + '00000002' + '00000003' +
+          '00000000' + '00000000' +
+          '00000000' + '00000000' +
+          '000186a5' + '00000001' + '00000006' + '00000000';
+
+        var EXPORT_V3 =
+          '80000028' + '42424242' + '00000000' + '00000002' +
+          '000186a5' + '00000003' + '00000005' +
+          '00000000' + '00000000' +
+          '00000000' + '00000000';
+
+        var EXPORT_V1 =
+          '80000028' + '41414141' + '00000000' + '00000002' +
+          '000186a5' + '00000001' + '00000005' +
+          '00000000' + '00000000' +
+          '00000000' + '00000000';
+
+        function hexU32(hex, byteOff) {
+          var pos = byteOff * 2;
+          if (pos + 8 > hex.length) return [0, byteOff, false];
+          var v = parseInt(hex.substr(pos, 8), 16);
+          return [v, byteOff + 4, true];
+        }
+
+        function hexToStr(hex, byteOff) {
+          var r = hexU32(hex, byteOff);
+          var len = r[0]; var next = r[1]; var ok = r[2];
+          if (!ok || len > 4096 || (next + len) * 2 > hex.length) return ['', byteOff, false];
+          var s = '';
+          for (var i = 0; i < len; i++) {
+            var c = parseInt(hex.substr((next + i) * 2, 2), 16);
+            if (c >= 32 && c < 127) s += String.fromCharCode(c);
+          }
+          var pad = (4 - (len % 4)) % 4;
+          return [s, next + len + pad, true];
+        }
+
+        function stripRecMark(hex) {
+          if (hex.length >= 8) {
+            var first = parseInt(hex.substr(0, 2), 16);
+            if ((first & 0x80) !== 0) {
+              var flen = parseInt(hex.substr(0, 8), 16) & 0x7fffffff;
+              if (flen > 0 && (flen + 4) * 2 <= hex.length) {
+                return hex.substr(8, flen * 2);
+              }
+            }
+          }
+          return hex;
+        }
+
+        function verfOffset(body) {
+          if (body.length < 40) return 24;
+          var verfLen = parseInt(body.substr(32, 8), 16);
+          var padded = verfLen + ((4 - (verfLen % 4)) % 4);
+          return 20 + padded + 4;
+        }
+
+        function rpcOk(body) {
+          if (body.length < 48) return false;
+          var msgType = parseInt(body.substr(8, 8), 16);
+          var replyStat = parseInt(body.substr(16, 8), 16);
+          if (msgType !== 1 || replyStat !== 0) return false;
+          var accOff = verfOffset(body) - 4;
+          if ((accOff + 4) * 2 > body.length) return false;
+          var accStat = parseInt(body.substr(accOff * 2, 8), 16);
+          return accStat === 0;
+        }
+
+        function cleanHex(dump) {
+          if (!dump) return '';
+          var clean = dump
+            .replace(/\|[^|]*\|/g, '')
+            .replace(/^[0-9a-f]{8}\s{1,2}/gm, '')
+            .replace(/[^0-9a-fA-F]/g, '');
+          return clean;
+        }
+        function dial(addr, hexPayload) {
+          var conn;
+          try {
+            conn = net.Open('tcp', addr);
+            conn.SendHex(hexPayload);
+            var raw = conn.RecvHex(65535) || '';
+            conn.Close();
+            return cleanHex(raw);
+          } catch (_) {
+            if (conn) try { conn.Close(); } catch (__) {}
+            return '';
+          }
+        }
+
+        function getPort(payload) {
+          var raw = dial(Host + ':111', payload);
+          if (!raw || raw.length < 64) return 0;
+          var body = stripRecMark(raw);
+          if (!rpcOk(body)) return 0;
+          var off = verfOffset(body);
+          var r = hexU32(body, off);
+          return (r[2] && r[0] > 0 && r[0] < 65536) ? r[0] : 0;
+        }
+
+        function parseGroups(hex, off) {
+          var clients = [];
+          var r = hexU32(hex, off);
+          var present = r[0]; off = r[1]; var ok = r[2];
+          if (!ok) return { clients: clients, next: off };
+          if (present === 0) return { clients: ['*'], next: off };
+          while (present === 1) {
+            var s = hexToStr(hex, off);
+            if (!s[2]) break;
+            clients.push(s[0] || '*');
+            off = s[1];
+            r = hexU32(hex, off);
+            present = r[0]; off = r[1]; ok = r[2];
+            if (!ok) break;
+          }
+          return { clients: clients, next: off };
+        }
+
+        function parseExports(hex, off) {
+          var entries = [];
+          var r = hexU32(hex, off);
+          var present = r[0]; off = r[1]; var ok = r[2];
+          if (!ok) return entries;
+          while (present === 1) {
+            var s = hexToStr(hex, off);
+            if (!s[2]) break;
+            off = s[1];
+            var g = parseGroups(hex, off);
+            off = g.next;
+            entries.push({ path: s[0], clients: g.clients });
+            r = hexU32(hex, off);
+            present = r[0]; off = r[1]; ok = r[2];
+            if (!ok) break;
+          }
+          return entries;
+        }
+
+        function probe(port, payload) {
+          var raw = dial(Host + ':' + port, payload);
+          if (!raw || raw.length < 64) return null;
+          var body = stripRecMark(raw);
+          if (!rpcOk(body)) return null;
+          var entries = parseExports(body, verfOffset(body));
+          return entries.length > 0 ? entries : null;
+        }
+
+        var mountdPort = getPort(GETPORT_V3) || getPort(GETPORT_V1);
+        if (!mountdPort) {
+          return '';
+        }
+        var entries = probe(mountdPort, EXPORT_V3) || probe(mountdPort, EXPORT_V1);
+        if (!entries) {
+          return '';
+        }
+        var lines = [];
+        for (var i = 0; i < entries.length; i++) {
+          lines.push(entries[i].path + '|' + entries[i].clients.join(','));
+        }
+        Export({ nfs_exports: lines.join(';'), mountd_port: String(mountdPort), count: String(entries.length) });
+        return 'NFS_EXPORTS port=' + mountdPort + ' count=' + entries.length;
+      })()
+
+    args:
+      Host: "{{Host}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(response, "nfs_exports:")'
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: nfs_exports
+        regex:
+          - 'nfs_exports:([^ \\]]+)'
+# digest: 490a0046304402202c56e8e1465f3b34fe5b2aff43abf60476b2a58cbd42bd4732a7edef0968528d02200eab442855c6fc304f4c422f0ba3e015596642f363e97b0ad19728113cc57e2c:922c64590222798bb761d5b6d8e72950
