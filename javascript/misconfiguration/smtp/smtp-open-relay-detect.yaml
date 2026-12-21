@@ -5,64 +5,59 @@ info:
   author: meisterlos
   severity: high
   description: |
-    Tests whether an SMTP server accepts an unauthenticated mail transaction where both the envelope sender and recipient use non-local example domains, matching common open-relay checks (e.g. nmap smtp-open-relay). A positive result indicates the host may relay third-party mail.
+    Detects SMTP servers configured as open relays that accept and forward email from unauthenticated external senders to arbitrary external recipients. An open relay allows anyone to send email through the server without authentication, which can be abused for spam, phishing, and email spoofing.
   impact: |
-    Open relays are abused for spam, phishing, and reputation damage; they often bypass intended perimeter mail controls.
+    An open relay can be exploited to send unsolicited bulk email, phishing messages, and spoofed communications. This often leads to the server's IP being blacklisted, damaging the organization's email deliverability and reputation.
   remediation: |
-    Restrict relay to authenticated users or trusted networks (Postfix `smtpd_relay_restrictions`, Sendmail access rules). Block inbound SMTP from the internet when the server is not a public MX.
+    Configure the SMTP server to reject mail relay for unauthenticated users. Set smtpd_recipient_restrictions to reject_unauth_destination in Postfix, or equivalent settings in other mail servers. Restrict relay to authenticated users and trusted networks only.
   reference:
-    - https://nmap.org/nsedoc/scripts/smtp-open-relay.html
-    - https://book.hacktricks.xyz/pentesting/pentesting-smtp
+    - https://www.postfix.org/SMTPD_ACCESS_README.html
+    - https://www.mailhardener.com/kb/open-relay
   metadata:
+    verified: true
     max-request: 2
-    vendor: bestwebsoft
-    product: smtp
-    shodan-query: product:postfix port:25
+    vendor: postfix
+    product: postfix
+    shodan-query: product:"postfix" port:25
     fofa-query: protocol="smtp"
   tags: js,network,smtp,mail,misconfig,relay,intrusive,vuln
 
 javascript:
-  - pre-condition: |
-      isPortOpen(Host, SmtpPort);
-    code: |
-      const smtp = require('nuclei/smtp');
-      const client = new smtp.Client(Host, SmtpPort);
-      const message = new smtp.SMTPMessage();
-      message.From(FromAddr);
-      message.To(ToAddr);
-      message.Subject('Nuclei open-relay probe');
-      message.Body(Body);
-      try {
-        if (client.IsOpenRelay(message) === true) {
-          'OPEN_RELAY port=' + SmtpPort;
-        } else {
-          'NO_RELAY port=' + SmtpPort;
+  - code: |
+      (function() {
+        var smtp = require('nuclei/smtp');
+        var ports = ['25', '587'];
+        for (var i = 0; i < ports.length; i++) {
+          var p = ports[i];
+          if (!isPortOpen(Host, p)) {
+            continue;
+          }
+          try {
+            var client = new smtp.Client(Host, p);
+            var msg = new smtp.SMTPMessage();
+            msg.From('relay-probe@example.com');
+            msg.To('relay-target@example.com');
+            msg.Subject('relay-test');
+            msg.Body('open relay detection probe');
+            var relayResult = client.IsOpenRelay(msg);
+            if (relayResult === true) {
+              Export({ open_relay: 'true', port: p });
+              return 'OPEN_RELAY port=' + p;
+            }
+          } catch (e) {
+            continue;
+          }
         }
-      } catch (err) {
-        'NO_RELAY port=' + SmtpPort;
-      }
+        return '';
+      })()
 
     args:
       Host: "{{Host}}"
-      SmtpPort: "{{smtp_port}}"
-      FromAddr: "nuclei-relay-probe@example.com"
-      ToAddr: "relay-target@example.com"
-      Body: "Nuclei SMTP open-relay connectivity check; please discard."
-
-    payloads:
-      smtp_port:
-        - "25"
-        - "587"
-
-    attack: pitchfork
-    stop-at-first-match: true
 
     matchers:
       - type: dsl
         dsl:
-          - 'contains(response, "OPEN_RELAY port=")'
-          - '!contains(response, "NO_RELAY")'
-        condition: and
+          - 'contains(response, "open_relay:")'
 
     extractors:
       - type: regex
@@ -70,4 +65,4 @@ javascript:
         group: 1
         name: smtp_open_relay_port
         regex:
-          - 'OPEN_RELAY port=(\d+)'
+          - 'port:(\d+)'
