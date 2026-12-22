@@ -1,0 +1,53 @@
+id: grafana-pyroscope-detect
+
+info:
+  name: Grafana Pyroscope - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Grafana Pyroscope continuous profiling server was detected through its admin page or web UI; the version is read from the build information endpoint.
+    The HTTP server listens on TCP 4040 by default.
+  reference:
+    - https://grafana.com/docs/pyroscope/latest/
+    - https://github.com/grafana/pyroscope/blob/main/pkg/api/index.gohtml
+    - https://github.com/grafana/pyroscope/blob/main/ui/index.html
+  classification:
+    cpe: cpe:2.3:a:grafana:pyroscope:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: grafana
+    product: pyroscope
+    shodan-query: http.title:"Grafana Pyroscope"
+    fofa-query: title="Grafana Pyroscope" || title="Pyroscope"
+  tags: tech,grafana,pyroscope,profiling,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin"
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/status/buildinfo"
+
+    req-condition: true
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<h1>Grafana Pyroscope Admin</h1>") || contains(body_1, "alt=\"pyroscope logo\"")'
+          - 'contains(body_2, "<title>Grafana Pyroscope</title>") && contains(body_2, "<div id=\"reactRoot\">")'
+          - 'contains(body_2, "<title>Pyroscope</title>") && contains(body_2, "favicon.svg") && contains(body_2, "<div id=\"root\">")'
+        condition: or
+
+      - type: dsl
+        name: all-responses
+        internal: true
+        dsl:
+          - 'status_code_3 > 0'
+
+    extractors:
+      - type: regex
+        part: body_3
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"v?([0-9][^"]*)"'

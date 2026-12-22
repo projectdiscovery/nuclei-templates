@@ -1,0 +1,61 @@
+id: nats-unauth
+
+info:
+  name: NATS Server - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    NATS Server client port accepted a CONNECT without credentials and answered PING with PONG, so anyone can publish and subscribe on its subjects.
+    NATS has no client authentication unless it is configured; the client port is 4222 by default.
+  remediation: |
+    Configure client authentication (user/password, tokens, NKEYs or decentralized JWT accounts) and authorization, require TLS, and restrict port 4222 to trusted networks.
+  reference:
+    - https://docs.nats.io/reference/reference-protocols/nats-protocol
+    - https://docs.nats.io/running-a-nats-service/configuration/securing_nats/auth_intro
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:nats-server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: linuxfoundation
+    product: nats-server
+    shodan-query: "\"server_id\" \"nats\" port:4222"
+  tags: network,linuxfoundation,nats-server,nats,messaging,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      - data: ""
+        read: 2048
+        name: info
+      - data: "CONNECT {\"verbose\":false,\"pedantic\":false}\r\nPING\r\n"
+        read: 256
+        name: reply
+
+    host:
+      - "{{Hostname}}"
+    port: 4222
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: info
+        regex:
+          - '^INFO \{.*"server_id":"[A-Za-z0-9]{20,}"'
+
+      - type: regex
+        part: reply
+        regex:
+          - '(?m)^PONG\r?$'
+
+      - type: word
+        part: reply
+        words:
+          - "-ERR"
+        negative: true
+
+    extractors:
+      - type: regex
+        name: version
+        part: info
+        group: 1
+        regex:
+          - '"version":"([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)"'

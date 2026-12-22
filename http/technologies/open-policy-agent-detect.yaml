@@ -1,0 +1,50 @@
+id: open-policy-agent-detect
+
+info:
+  name: Open Policy Agent - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Open Policy Agent (OPA) REST API server was detected through its index page or, when token authorization is enabled, its administrative-policy rejection message.
+  reference:
+    - https://www.openpolicyagent.org/docs/rest-api
+    - https://www.openpolicyagent.org/docs/security
+    - https://github.com/open-policy-agent/opa/blob/main/v1/server/server.go
+  classification:
+    cpe: cpe:2.3:a:openpolicyagent:open_policy_agent:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: openpolicyagent
+    product: open_policy_agent
+    shodan-query: '"Open Policy Agent - An open source project"'
+    fofa-query: body="Open Policy Agent - An open source project"
+  tags: tech,openpolicyagent,opa,policy,kubernetes,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: index
+        part: body
+        words:
+          - "Open Policy Agent - An open source project to policy-enable your service."
+
+      - type: dsl
+        name: authorization-enabled
+        dsl:
+          - 'status_code == 401'
+          - 'regex("\"code\"\\s*:\\s*\"unauthorized\"", body)'
+          - 'regex("\"message\"\\s*:\\s*\"request rejected by administrative policy\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Version: ([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)<br>'

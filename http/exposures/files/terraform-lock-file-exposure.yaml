@@ -1,0 +1,54 @@
+id: terraform-lock-file-exposure
+
+info:
+  name: Terraform Dependency Lock File - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A Terraform or OpenTofu dependency lock file (.terraform.lock.hcl) is served from the web root. It lists the providers and versions the infrastructure code uses and shows that a Terraform root module (with its .tf, .tfvars and possibly state files) was deployed with the site.
+  remediation: |
+    Remove the Terraform working directory from the web root, or deny access to dotfiles in the web server configuration.
+  reference:
+    - https://developer.hashicorp.com/terraform/language/files/dependency-lock
+    - https://github.com/opentofu/opentofu/blob/main/internal/depsfile/locks_file.go
+  metadata:
+    max-request: 3
+    vendor: hashicorp
+    product: terraform
+  tags: exposure,config,terraform,opentofu,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.terraform.lock.hcl"
+      - "{{BaseURL}}/terraform/.terraform.lock.hcl"
+      - "{{BaseURL}}/infra/.terraform.lock.hcl"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '# This file is maintained automatically by "(terraform|tofu) init"'
+          - '(?m)^provider "[a-z0-9.-]+/[a-z0-9_-]+/[a-z0-9_-]+" \{'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: providers
+        group: 1
+        regex:
+          - '(?m)^provider "([a-z0-9.-]+/[a-z0-9_-]+/[a-z0-9_-]+)" \{'

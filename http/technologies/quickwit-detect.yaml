@@ -1,0 +1,53 @@
+id: quickwit-detect
+
+info:
+  name: Quickwit - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Quickwit, a cloud-native log and trace search engine, was detected through its REST API or web UI.
+    The REST API and UI listen on port 7280 by default.
+  reference:
+    - https://quickwit.io/docs/reference/rest-api
+    - https://github.com/quickwit-oss/quickwit/blob/main/quickwit/quickwit-serve/src/node_info_handler.rs
+    - https://github.com/quickwit-oss/quickwit/blob/main/quickwit/quickwit-ui/index.html
+  metadata:
+    max-request: 2
+    vendor: quickwit
+    product: quickwit
+    shodan-query: http.title:"Quickwit UI"
+    fofa-query: title="Quickwit UI"
+  tags: tech,quickwit,search,logs,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/version"
+      - "{{BaseURL}}/ui/search"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: version-api
+        part: body
+        words:
+          - '"cargo_pkg_version"'
+          - '"commit_short_hash"'
+          - '"build_profile"'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Quickwit UI</title>"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"cargo_pkg_version"\s*:\s*"([0-9][0-9a-z.\-]*)"'

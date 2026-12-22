@@ -1,0 +1,49 @@
+id: sentry-cli-config-exposure
+
+info:
+  name: Sentry CLI Auth Token Config - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A Sentry CLI configuration file with an auth token is served: .sentryclirc ([auth] token) or the sentry.properties file that React Native and Android/iOS projects keep at the project root or in android/ and ios/ (auth.token). The token can upload releases and source maps and often read issues and events for the organization.
+  remediation: |
+    Remove the file from the web root, keep the auth token in the SENTRY_AUTH_TOKEN environment variable instead, and revoke the token in Sentry (Settings > Auth Tokens).
+  reference:
+    - https://docs.sentry.io/cli/configuration/
+    - https://github.com/getsentry/sentry-react-native/issues/1096
+  metadata:
+    max-request: 4
+    vendor: sentry
+    product: sentry-cli
+  tags: exposure,config,sentry,token,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.sentryclirc"
+      - "{{BaseURL}}/sentry.properties"
+      - "{{BaseURL}}/android/sentry.properties"
+      - "{{BaseURL}}/ios/sentry.properties"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^auth\.token\s*=\s*\S+'
+          - '(?ms)^\[auth\]\s*$.*?^token\s*=\s*\S+'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

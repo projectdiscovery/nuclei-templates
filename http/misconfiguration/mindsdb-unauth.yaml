@@ -1,0 +1,61 @@
+id: mindsdb-unauth
+
+info:
+  name: MindsDB - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The MindsDB HTTP API is reachable without authentication. MindsDB enables HTTP auth only when a username and password are configured (MINDSDB_USERNAME/MINDSDB_PASSWORD or auth.http_auth_enabled), so a default install is open.
+    The template lists the configured databases and integrations (GET /api/databases/), which an authenticated user would normally see.
+  impact: |
+    An unauthenticated attacker can list and query every connected data source through the SQL API, read integration connection settings and configuration, create or drop connections, models, agents and knowledge bases, and use configured LLM provider keys.
+  remediation: |
+    Enable MindsDB HTTP authentication (set MINDSDB_USERNAME and MINDSDB_PASSWORD, or auth.http_auth_enabled in config.json), and do not expose port 47334 to untrusted networks.
+  reference:
+    - https://docs.mindsdb.com/setup/custom-config
+    - https://github.com/mindsdb/mindsdb/blob/v26.1.0/mindsdb/api/http/initialize.py
+  metadata:
+    max-request: 2
+    vendor: mindsdb
+    product: mindsdb
+    shodan-query: http.title:"MindsDB Studio"
+  tags: mindsdb,unauth,misconfig,exposure,ai,ml,database
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/status"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"mindsdb_version"'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/databases/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"name":\s*"mindsdb",\s*"type":\s*"project"'
+          - '"type":\s*"system"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: database
+        part: body
+        group: 1
+        regex:
+          - '"name":\s*"([^"]+)",\s*"type":\s*"data"'

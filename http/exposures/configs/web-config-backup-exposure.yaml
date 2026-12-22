@@ -1,0 +1,66 @@
+id: web-config-backup-exposure
+
+info:
+  name: ASP.NET web.config Backup / Transform File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A copy of an ASP.NET / IIS web.config (web.config.bak, .old, .txt, .orig, .save, .backup, web.config~), a Web.Debug.config / Web.Release.config transform file, or a connectionStrings.config / appSettings.config configSource file is served from the web root. IIS refuses to serve web.config itself, but these copies are plain files and can leak connection strings, app settings and the machineKey.
+  remediation: |
+    Delete backup copies and transform files from the deployed site, keep configSource files outside the web root, and rotate any connection string password or machineKey found in them.
+  reference:
+    - https://learn.microsoft.com/en-us/aspnet/web-forms/overview/deployment/visual-studio-web-deployment/web-config-transformations
+    - https://learn.microsoft.com/en-us/dotnet/framework/data/adonet/connection-strings-and-configuration-files
+    - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/fileextensions/
+  metadata:
+    max-request: 11
+    vendor: microsoft
+    product: asp.net
+  tags: exposure,config,iis,aspnet,backup,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/web.config.bak"
+      - "{{BaseURL}}/web.config.old"
+      - "{{BaseURL}}/web.config.txt"
+      - "{{BaseURL}}/web.config.orig"
+      - "{{BaseURL}}/web.config.save"
+      - "{{BaseURL}}/web.config.backup"
+      - "{{BaseURL}}/web.config~"
+      - "{{BaseURL}}/Web.Debug.config"
+      - "{{BaseURL}}/Web.Release.config"
+      - "{{BaseURL}}/connectionStrings.config"
+      - "{{BaseURL}}/appSettings.config"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<configuration[\s>]'
+          - '(?m)^\s*<(?:connectionStrings|appSettings)[\s>]'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '<system\.web(?:Server)?>'
+          - '<(?:connectionStrings|appSettings)>\s*<add\s+(?:name|key)='
+          - 'xdt:Transform='
+          - '<machineKey\s'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

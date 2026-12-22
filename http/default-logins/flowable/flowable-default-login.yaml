@@ -1,0 +1,55 @@
+id: flowable-default-login
+
+info:
+  name: Flowable REST API - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Flowable accepts its shipped default credentials on the REST API: rest-admin/test on the flowable-rest application (flowable.rest.app.admin in flowable-default.properties, also the flowable/flowable-rest Docker image), or admin/test on the Flowable UI application's process REST API (flowable.idm.app.admin, also the flowable/flowable-ui image). These accounts can read every process instance and variable and deploy BPMN definitions with script tasks, which runs code on the server.
+  remediation: |
+    Change the default passwords (FLOWABLE_REST_APP_ADMIN_PASSWORD for flowable-rest, FLOWABLE_IDM_APP_ADMIN_PASSWORD and FLOWABLE_COMMON_APP_IDM_ADMIN_PASSWORD for Flowable UI) before first start, and do not expose the REST API to untrusted networks.
+  reference:
+    - https://github.com/flowable/flowable-engine/blob/main/modules/flowable-app-rest/src/main/resources/flowable-default.properties
+    - https://github.com/flowable/flowable-engine/blob/flowable-6.8.0/modules/flowable-ui/flowable-ui-app/src/main/resources/flowable-default.properties
+    - https://www.flowable.com/open-source/docs/bpmn/ch15-REST
+    - https://hub.docker.com/r/flowable/flowable-rest
+  metadata:
+    max-request: 2
+    vendor: flowable
+    product: flowable
+    shodan-query: http.title:"Flowable"
+  tags: default-login,flowable,bpm
+
+http:
+  - raw:
+      - |
+        GET /flowable-rest/service/management/engine HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Basic {{base64('rest-admin:test')}}
+
+      - |
+        GET /flowable-ui/process-api/management/engine HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+        Authorization: Basic {{base64('admin:test')}}
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"name\":\"[^\"]+\",\"resourceUrl\":", body)'
+          - 'contains(body, "\"exception\":")'
+          - 'regex("\"version\":\"[0-9]+\\.[0-9]+", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version":"([0-9][0-9.]*)"'

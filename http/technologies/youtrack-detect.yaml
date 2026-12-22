@@ -1,0 +1,79 @@
+id: youtrack-detect
+
+info:
+  name: JetBrains YouTrack - Detect
+  author: pdneo
+  severity: info
+  description: |
+    JetBrains YouTrack (Server / Standalone) issue tracker was detected.
+    The Docker image and standalone distribution listen on 8080 by default.
+  reference:
+    - https://www.jetbrains.com/help/youtrack/server/youtrack-docker-installation.html
+    - https://github.com/JetBrains/youtrack-mobile/blob/master/src/components/config/config.ts
+  classification:
+    cpe: cpe:2.3:a:jetbrains:youtrack:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: jetbrains
+    product: youtrack
+    shodan-query:
+      - http.title:"YouTrack"
+      - 'http.html:"no-title=\"YouTrack\""'
+      - '"Server: YouTrack"'
+    fofa-query: body="no-title=\"YouTrack\"" || title="YouTrack"
+  tags: tech,jetbrains,youtrack,issue-tracker,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config?fields=version,build"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: api-config
+        part: body
+        condition: and
+        regex:
+          - '"\$type"\s*:\s*"FrontendConfig"'
+          - '"version"\s*:\s*"[0-9]{4}\.[0-9]+"'
+
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?im)^server:\s*youtrack\s*$'
+
+      - type: word
+        name: web-ui
+        part: body
+        condition: or
+        words:
+          - 'no-title="YouTrack"'
+          - 'type="application/opensearchdescription+xml" title="YouTrack"'
+
+      - type: word
+        name: setup-wizard
+        part: body
+        condition: and
+        words:
+          - "<title>YouTrack Setup</title>"
+          - "/assets/setup-wizard.js"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]{4}\.[0-9]+)"'
+
+      - type: regex
+        part: body
+        name: build
+        group: 1
+        regex:
+          - '"build"\s*:\s*"([0-9]+)"'

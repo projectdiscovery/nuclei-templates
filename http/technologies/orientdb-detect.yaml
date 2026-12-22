@@ -1,0 +1,59 @@
+id: orientdb-detect
+
+info:
+  name: OrientDB Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OrientDB Server HTTP listener was detected through its Server header, its unauthenticated /server/version endpoint or the Studio redirect page, with the version extracted.
+    The HTTP listener (REST API and Studio) listens on 2480 by default.
+  reference:
+    - https://orientdb.com/docs/3.2.x/misc/OrientDB-REST.html
+    - https://github.com/orientechnologies/orientdb/blob/develop/core/src/main/java/com/orientechnologies/orient/core/config/OGlobalConfiguration.java
+  classification:
+    cpe: cpe:2.3:a:orientdb:orientdb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: orientdb
+    product: orientdb
+    shodan-query: http.html:"OrientDB Server"
+    fofa-query: body="OrientDB Server"
+  tags: tech,orientdb,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server/version"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*OrientDB(\s+Server\s+v\.[0-9]|\s*$)'
+
+      - type: word
+        name: studio-redirect
+        part: body
+        words:
+          - "<title>Redirecting to OrientDB Studio...</title>"
+          - 'content="OrientDB Studio"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*OrientDB Server v\.([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '^\s*([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)\s*$'

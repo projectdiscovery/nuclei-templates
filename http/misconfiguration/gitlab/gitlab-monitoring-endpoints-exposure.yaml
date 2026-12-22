@@ -1,0 +1,60 @@
+id: gitlab-monitoring-endpoints-exposure
+
+info:
+  name: GitLab - Health and Metrics Endpoints Exposed
+  author: pdneo
+  severity: low
+  description: |
+    GitLab's monitoring endpoints /-/readiness?all=1 and /-/metrics answered an external client. They are meant for the IP addresses in gitlab_rails['monitoring_whitelist'] (default 127.0.0.0/8 and ::1) and answer 404 to everyone else, so the allowlist was widened or the proxy setup makes every client look local. The template reports which endpoint answered and extracts the GitLab version from the deployments metric.
+  impact: |
+    Anonymous users see the state of the database, Redis and Gitaly backends (including Gitaly shard names), the exact GitLab version, and Prometheus metrics about requests, jobs and internal services.
+  remediation: |
+    Restrict gitlab_rails['monitoring_whitelist'] to the Prometheus and load-balancer addresses that need it, check that trusted proxies are set so client IPs are not taken from the proxy, or use the health check access token instead of an IP allowlist.
+  reference:
+    - https://docs.gitlab.com/administration/monitoring/ip_allowlist/
+    - https://docs.gitlab.com/administration/monitoring/health_check/
+    - https://docs.gitlab.com/administration/monitoring/prometheus/gitlab_metrics/
+    - https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/controllers/concerns/requires_allowlisted_monitoring_client.rb
+  classification:
+    cpe: cpe:2.3:a:gitlab:gitlab:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: gitlab
+    product: gitlab
+    shodan-query: http.title:"GitLab"
+    fofa-query: title="GitLab"
+  tags: misconfig,exposure,gitlab,metrics,prometheus
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/-/readiness?all=1"
+      - "{{BaseURL}}/-/metrics"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: readiness
+        dsl:
+          - 'regex("\"db_check\":\\s*\\[", body)'
+          - 'regex("\"gitaly_check\":\\s*\\[", body)'
+          - 'regex("\"status\":\\s*\"(ok|failed)\"", body)'
+          - 'contains(content_type, "application/json")'
+        condition: and
+
+      - type: dsl
+        name: metrics
+        dsl:
+          - 'regex("(?m)^# TYPE gitlab_[a-z0-9_]+ (counter|gauge|histogram|summary)", body)'
+          - 'contains(content_type, "text/plain")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          # labels are sorted, so revision="..." comes before version="..."
+          - '(?m)^deployments\{[^}]*version="([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

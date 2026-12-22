@@ -1,0 +1,45 @@
+id: apache-kafka-detect
+
+info:
+  name: Apache Kafka Broker - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Kafka broker was detected through its reply to an ApiVersions (v0) request on the Kafka wire protocol. Brokers listen on TCP 9092 by default.
+  reference:
+    - https://kafka.apache.org/protocol.html#The_Messages_ApiVersions
+    - https://kafka.apache.org/protocol.html#protocol_api_keys
+    - https://github.com/praetorian-inc/fingerprintx/blob/main/pkg/plugins/services/kafka/kafkaNew/kafkaNew.go
+  classification:
+    cpe: cpe:2.3:a:apache:kafka:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: kafka
+    shodan-query: product:"Kafka"
+  tags: network,apache,kafka,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      # size 16, ApiVersions (key 18) v0, correlation id "nucl", client id "nuclei"
+      - data: "00000010001200006e75636c00066e75636c6569"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 9092
+    read-size: 1024
+
+    matchers-condition: and
+    matchers:
+      # INT32 size, then our correlation id echoed back with error_code 0 (NONE)
+      - type: regex
+        part: raw
+        regex:
+          - '(?s)^.{4}nucl\x00\x00'
+
+      # api_versions array entry for ApiVersions itself: key 18, min version 0
+      - type: binary
+        part: raw
+        binary:
+          - "0012000000"

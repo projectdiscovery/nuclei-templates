@@ -1,0 +1,71 @@
+id: ibm-app-connect-enterprise-panel
+
+info:
+  name: IBM App Connect Enterprise / Integration Bus Web UI - Detect
+  author: pdneo
+  severity: info
+  description: |
+    IBM App Connect Enterprise (ACE) or IBM Integration Bus (IIB) administration web UI or admin REST API was detected. Independent integration servers listen on TCP 7600 and integration nodes on TCP 4414 by default.
+  reference:
+    - https://www.ibm.com/docs/en/app-connect/12.0.x?topic=interface-accessing-web-user
+    - https://github.com/ot4i/ace-docker
+    - https://hub.docker.com/r/ibmcom/ace
+    - https://hub.docker.com/r/ibmcom/iib
+  classification:
+    cpe: cpe:2.3:a:ibm:app_connect_enterprise:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: ibm
+    product: app_connect_enterprise
+    shodan-query:
+      - http.title:"IBM App Connect"
+      - http.title:"IBM Integration"
+    fofa-query:
+      - title="IBM App Connect"
+      - title="IBM Integration"
+  tags: panel,ibm,app-connect,ace,iib,integration-bus,esb,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/apiv2"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    redirects: true
+    max-redirects: 2
+
+    matchers-condition: or
+    matchers:
+      # admin REST API v2, served without credentials while admin security is inactive (the default)
+      - type: word
+        name: ace-admin-api
+        part: body
+        words:
+          - '"productName":"IBM App Connect Enterprise"'
+
+      # ACE web UI shell; with admin security active / redirects to /login, which serves the same shell
+      - type: word
+        name: ace-webui
+        part: body
+        words:
+          - '<title>IBM App Connect</title>'
+          - 'window.fireflyFeatureToggles'
+        condition: and
+
+      # IIB 10 web UI
+      - type: word
+        name: iib-webui
+        part: body
+        words:
+          - '<title>IBM Integration</title>'
+          - 'webui/widgets/common/WMBConsole'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"productName":"IBM App Connect Enterprise","version":"([0-9.]+)"'

@@ -1,0 +1,56 @@
+id: keycloak-self-registration
+
+info:
+  name: Keycloak - Master Realm Self-Registration Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    The Keycloak master realm has user registration enabled, so anyone can create an account through the realm's registration page. The check opens the OIDC registrations endpoint for the built-in account client and does not submit the form; both the current /realms/ path and the legacy /auth/realms/ path are tried.
+  impact: |
+    An anonymous visitor can create a user in the master realm and sign in to every application that trusts the realm, using whatever default roles and groups new users receive.
+  remediation: |
+    In the admin console open Realm settings > Login for the realm and turn off "User registration" (registrationAllowed = false). If registration is needed, require email verification and assign no privileged default roles.
+  reference:
+    - https://www.keycloak.org/docs/latest/server_admin/index.html#_user-registration
+    - https://github.com/keycloak/keycloak/blob/main/services/src/main/java/org/keycloak/protocol/oidc/endpoints/AuthorizationEndpoint.java
+    - https://github.com/keycloak/keycloak/blob/main/themes/src/main/resources/theme/base/login/register.ftl
+  classification:
+    cpe: cpe:2.3:a:redhat:keycloak:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: redhat
+    product: keycloak
+    shodan-query:
+      - http.favicon.hash:-1105083093
+      - http.title:"keycloak"
+    fofa-query:
+      - icon_hash=-1105083093
+      - title="keycloak"
+  tags: misconfig,registration,keycloak,redhat,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/realms/master/protocol/openid-connect/registrations?client_id=account&response_type=code&scope=openid&redirect_uri={{BaseURL}}/realms/master/account/"
+      - "{{BaseURL}}/auth/realms/master/protocol/openid-connect/registrations?client_id=account&response_type=code&scope=openid&redirect_uri={{BaseURL}}/auth/realms/master/account/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: registration-form
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "id=\"kc-register-form\"") || regex("action=\"[^\"]*/login-actions/registration\\?session_code=", body)'
+        condition: and
+
+      # Keycloak checks registrationAllowed before it validates the client and redirect_uri,
+      # so this error is only reachable when registration is on (e.g. KC_HOSTNAME differs from the scanned host).
+      - type: dsl
+        name: registration-allowed-redirect-mismatch
+        dsl:
+          - 'status_code == 400'
+          - 'contains(body, "id=\"kc-error-message\"")'
+          - 'contains(body, ">Invalid parameter: redirect_uri<")'
+        condition: and

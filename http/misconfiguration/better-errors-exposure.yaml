@@ -1,0 +1,64 @@
+id: better-errors-exposure
+
+info:
+  name: Better Errors - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The better_errors Ruby gem answered on /__better_errors for this client, so the client's address is in BetterErrors::Middleware's allowed IPs (allow_ip! or TRUSTED_IP). The page shows the last recorded exception with source code, local and instance variables and request data, and, when binding_of_caller is installed, a REPL that evaluates Ruby code in any stack frame.
+    The template only reads /__better_errors; it sends nothing to the REPL.
+  impact: |
+    Attackers can read application source, variables and session data from recorded exceptions and, with binding_of_caller installed, run arbitrary Ruby code in the application process.
+  remediation: |
+    Keep better_errors and binding_of_caller in the development group only, do not call BetterErrors::Middleware.allow_ip! with public ranges or set TRUSTED_IP, and never run the development environment on reachable hosts.
+  reference:
+    - https://github.com/BetterErrors/better_errors
+    - https://github.com/BetterErrors/better_errors/blob/master/lib/better_errors/middleware.rb
+    - https://github.com/BetterErrors/better_errors#security
+  metadata:
+    max-request: 1
+    vendor: bettererrors
+    product: better_errors
+    shodan-query: 'http.html:"No errors have been recorded yet"'
+  tags: misconfig,debug,ruby,rails,better_errors,bettererrors,console,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/__better_errors"
+
+    headers:
+      Accept: text/html
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: no-errors-page
+        part: body
+        words:
+          - "<h1>No errors</h1><p>No errors have been recorded yet.</p>"
+          - "<code>Better Errors v"
+        condition: and
+
+      - type: word
+        name: last-error-page
+        part: body
+        words:
+          - '<header class="exception">'
+          - 'id="application_frames">Application Frames</a>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<code>Better Errors v([0-9][0-9a-z.]*)</code>'
+
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - 'BetterErrors-([0-9][0-9a-z.]*)-CSRF-Token='

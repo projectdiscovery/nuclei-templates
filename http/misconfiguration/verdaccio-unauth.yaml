@@ -1,0 +1,63 @@
+id: verdaccio-unauth
+
+info:
+  name: Verdaccio - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Verdaccio private npm registry lets anonymous users list the packages it hosts through the web API /-/verdaccio/data/packages, because the default package access rule is $all.
+    Package names, versions, authors and tarball URLs of internal packages are exposed.
+  impact: |
+    An attacker can enumerate and download internal packages (source code) and use the internal package names for dependency confusion attacks against the public npm registry.
+  remediation: |
+    Set "access: $authenticated" (or a specific group) for every package pattern in config.yaml, disable open registration with auth.htpasswd.max_users: -1, and do not expose the registry to untrusted networks.
+  reference:
+    - https://verdaccio.org/docs/packages
+    - https://verdaccio.org/docs/configuration
+    - https://github.com/verdaccio/verdaccio/blob/master/conf/docker.yaml
+  classification:
+    cpe: cpe:2.3:a:verdaccio:verdaccio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: verdaccio
+    product: verdaccio
+    shodan-query: "X-Powered-By: verdaccio"
+    fofa-query: header="verdaccio"
+  tags: misconfig,unauth,verdaccio,npm,registry,devops,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/-/verdaccio/data/packages"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*\{\s*"name"\s*:\s*"[^"]+"'
+
+      - type: word
+        part: body
+        words:
+          - '"_id":'
+          - '"dist":'
+          - '"tarball":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: packages
+        group: 1
+        regex:
+          - '"_id"\s*:\s*"([^"]+)"'

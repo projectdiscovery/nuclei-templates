@@ -1,0 +1,51 @@
+id: mapserver-detect
+
+info:
+  name: MapServer - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OSGeo MapServer CGI (mapserv) was detected through its "MapServer Message" error page.
+    MapServer 7.x and older print the version in an HTML comment on that page; 8.x no longer does.
+  reference:
+    - https://mapserver.org/
+    - https://github.com/MapServer/MapServer/blob/main/src/mapservutil.c
+    - https://mapserver.org/cgi/controls.html
+  classification:
+    cpe: cpe:2.3:a:osgeo:mapserver:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: osgeo
+    product: mapserver
+    shodan-query: http.html:"MapServer version"
+    fofa-query: body="MapServer version"
+  tags: tech,osgeo,mapserver,gis,wms,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/cgi-bin/mapserv?map="
+      - "{{BaseURL}}/cgi-bin/mapserv.exe?map="
+      - "{{BaseURL}}/mapserv?map="
+      - "{{BaseURL}}/?map="
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)<title>MapServer Message</title>'
+
+      - type: regex
+        part: body
+        regex:
+          - '[A-Za-z]+\(\): [A-Za-z ]*error\.'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '<!-- MapServer version ([0-9]+\.[0-9]+(?:\.[0-9]+)?)'

@@ -1,0 +1,58 @@
+id: dbgpt-unauth
+
+info:
+  name: DB-GPT - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    DB-GPT has no authentication on its web API: every request is treated as a built-in admin user. The datasource list /api/v1/chat/db/list returns every configured database connection (type, name, host, port, user, password field and file path) to anonymous users.
+  impact: |
+    An attacker can read database connection details and credentials, run natural-language-to-SQL chats against the connected databases, read knowledge bases and conversations, and reach the file upload and agent features that recent DB-GPT CVEs abuse for code execution.
+  remediation: |
+    Do not expose DB-GPT to untrusted networks. Put it behind an authenticating reverse proxy or VPN, bind the webserver to 127.0.0.1, and set api_keys for the /api/v2 endpoints.
+  reference:
+    - https://github.com/eosphoros-ai/DB-GPT/blob/main/packages/dbgpt-serve/src/dbgpt_serve/utils/auth.py
+    - https://github.com/eosphoros-ai/DB-GPT/blob/main/packages/dbgpt-app/src/dbgpt_app/openapi/api_v1/api_v1.py
+    - https://docs.dbgpt.cn/
+  classification:
+    cpe: cpe:2.3:a:dbgpt:db-gpt:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: dbgpt
+    product: db-gpt
+    shodan-query: http.favicon.hash:100632689
+    fofa-query: icon_hash="100632689"
+  tags: misconfig,unauth,dbgpt,db-gpt,eosphoros-ai,llm,ai,database,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/chat/db/list"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"success":true'
+          - '"db_type":'
+          - '"db_name":'
+          - '"db_pwd":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: db_name
+        group: 1
+        regex:
+          - '"db_name":"([^"]+)"'

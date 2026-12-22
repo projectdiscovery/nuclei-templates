@@ -1,0 +1,54 @@
+id: rspamd-unauth
+
+info:
+  name: Rspamd Controller - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Rspamd controller API is reachable without a password. The controller trusts every client that matches secure_ip, so a reverse proxy on the same host or a wide secure_ip setting gives anonymous users full controller rights: read the scan history (senders, recipients, subjects), change actions, symbol scores and maps, and train the Bayes classifier. The template calls /auth, a read-only request that only returns "auth":"ok" when access is granted.
+  remediation: |
+    Set password and enable_password (hashed with "rspamadm pw") in local.d/worker-controller.inc, keep secure_ip limited to hosts that should have full access, and do not proxy the controller from localhost to untrusted networks.
+  reference:
+    - https://rspamd.com/doc/workers/controller.html
+    - https://rspamd.com/doc/faq.html
+  classification:
+    cpe: cpe:2.3:a:rspamd_project:rspamd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: rspamd_project
+    product: rspamd
+    shodan-query:
+      - http.title:"Rspamd Web Interface"
+      - http.html:"rspamd_logo_navbar"
+    fofa-query: body="rspamd_logo_navbar"
+  tags: rspamd_project,rspamd,email,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/auth"
+      - "{{BaseURL}}/rspamd/auth"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        condition: and
+        regex:
+          - '"auth"\s*:\s*"ok"'
+          - '"read_only"\s*:\s*(?:true|false)'
+          - '"(?:config_id|uptime)"\s*:'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9.]+)"'

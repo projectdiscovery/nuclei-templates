@@ -1,0 +1,47 @@
+id: nvidia-dynamo-detect
+
+info:
+  name: NVIDIA Dynamo Frontend - Detect
+  author: pdneo
+  severity: info
+  description: |
+    NVIDIA Dynamo OpenAI-compatible HTTP frontend was detected through its OpenAPI document (title "NVIDIA Dynamo OpenAI Frontend") or its dynamo_frontend_ Prometheus metrics, and the version was extracted. The frontend listens on TCP 8000 by default.
+  reference:
+    - https://github.com/ai-dynamo/dynamo/blob/v1.7.1/lib/llm/src/http/service/openapi_docs.rs
+    - https://github.com/ai-dynamo/dynamo/blob/v1.7.1/lib/llm/src/http/service/metrics.rs
+    - https://docs.nvidia.com/dynamo/latest/
+  metadata:
+    max-request: 2
+    vendor: nvidia
+    product: dynamo
+    shodan-query: '"NVIDIA Dynamo OpenAI Frontend"'
+  tags: tech,nvidia,dynamo,llm,ai,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+      - "{{BaseURL}}/metrics"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: openapi
+        part: body
+        words:
+          - '"title":"NVIDIA Dynamo OpenAI Frontend"'
+
+      - type: regex
+        name: metrics
+        part: body
+        regex:
+          - '(?m)^# TYPE dynamo_frontend_[a-z_]+ (gauge|counter|histogram)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"title":"NVIDIA Dynamo OpenAI Frontend".*?"version":"([0-9][0-9A-Za-z.+\-]*)"'

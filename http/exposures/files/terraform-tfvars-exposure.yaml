@@ -1,0 +1,57 @@
+id: terraform-tfvars-exposure
+
+info:
+  name: Terraform Variable Definitions (tfvars) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Terraform variable definitions file (terraform.tfvars, *.auto.tfvars or an environment .tfvars) is served from the web root. These files hold the input values for the infrastructure code and often contain database passwords, API tokens and cloud credentials in plain text.
+  remediation: |
+    Remove .tfvars files from the web root and keep secrets out of variable files (use a secrets manager or TF_VAR_ environment variables). Rotate any credentials found in the exposed file.
+  reference:
+    - https://developer.hashicorp.com/terraform/language/values/variables#variable-definition-files
+    - https://infosecwriteups.com/%EF%B8%8F-cloudy-with-a-chance-of-secrets-how-terraform-state-files-exposed-the-infrastructure-%EF%B8%8F-c78bd156a4f4
+  metadata:
+    max-request: 6
+    vendor: hashicorp
+    product: terraform
+  tags: exposure,config,terraform,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/terraform.tfvars"
+      - "{{BaseURL}}/production.auto.tfvars"
+      - "{{BaseURL}}/prod.tfvars"
+      - "{{BaseURL}}/production.tfvars"
+      - "{{BaseURL}}/terraform/terraform.tfvars"
+      - "{{BaseURL}}/infra/terraform.tfvars"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # at least two HCL attribute assignments with a string, list, map, bool or number value
+          - '(?ms)^[a-z_][a-z0-9_-]*[ \t]*=[ \t]*(?:"|\[|\{|true\b|false\b|-?[0-9]).*?^[a-z_][a-z0-9_-]*[ \t]*=[ \t]*(?:"|\[|\{|true\b|false\b|-?[0-9])'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: variables
+        group: 1
+        regex:
+          - '(?m)^([a-z_][a-z0-9_-]*)[ \t]*='

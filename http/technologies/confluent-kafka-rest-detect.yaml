@@ -1,0 +1,53 @@
+id: confluent-kafka-rest-detect
+
+info:
+  name: Confluent Kafka REST Proxy - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Confluent REST Proxy for Apache Kafka (or the Admin REST API embedded in Confluent Server) was detected.
+    The standalone proxy listens on 8082 and Confluent Server's embedded API on 8090 under /kafka.
+  reference:
+    - https://docs.confluent.io/platform/current/kafka-rest/api.html
+    - https://docs.confluent.io/platform/current/kafka-rest/production-deployment/rest-proxy/security.html
+    - https://github.com/confluentinc/kafka-rest
+  metadata:
+    max-request: 3
+    vendor: confluent
+    product: kafka_rest
+    shodan-query: "application/vnd.kafka.v2+json"
+    fofa-query: header="application/vnd.kafka.v2+json"
+  tags: tech,confluent,kafka-rest,kafka,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/v3/clusters"
+      - "{{BaseURL}}/kafka/v3/clusters"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: v2-api
+        dsl:
+          - 'status_code == 200'
+          - 'contains(to_lower(content_type), "application/vnd.kafka.v2+json")'
+        condition: and
+
+      - type: dsl
+        name: v3-api
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"kind\"\\s*:\\s*\"KafkaClusterList\"", body)'
+          - 'regex("\"kind\"\\s*:\\s*\"KafkaCluster\"", body)'
+          - 'regex("\"cluster_id\"\\s*:\\s*\"", body)'
+        condition: and
+
+      - type: regex
+        name: basic-auth
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="KafkaRest"'

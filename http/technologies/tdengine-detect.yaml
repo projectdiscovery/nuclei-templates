@@ -1,0 +1,63 @@
+id: tdengine-detect
+
+info:
+  name: TDengine - Detect
+  author: pdneo
+  severity: info
+  description: |
+    TDengine time-series database was detected through its taosAdapter REST API or the taosExplorer web UI.
+    taosAdapter listens on TCP 6041 and taosExplorer on 6060 by default; the built-in root account ships with the password taosdata.
+  reference:
+    - https://docs.tdengine.com/reference/components/taosadapter/
+    - https://docs.tdengine.com/reference/components/explorer/
+    - https://github.com/taosdata/taosadapter
+  classification:
+    cpe: cpe:2.3:a:tdengine:tdengine:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: tdengine
+    product: tdengine
+    shodan-query: http.html:"no auth info input"
+    fofa-query: body="no auth info input" || title="TDengine"
+  tags: tech,tdengine,taosdata,database,timeseries,iot,detect,discovery
+
+http:
+  - raw:
+      - |
+        POST /rest/sql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: text/plain
+
+        select server_version()
+      - |
+        GET /metrics HTTP/1.1
+        Host: {{Hostname}}
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: taosadapter-rest
+        part: body
+        regex:
+          - '"code"\s*:\s*4357'
+          - '"desc"\s*:\s*"no auth info input"'
+        condition: and
+
+      - type: word
+        name: taosadapter-metrics
+        part: body
+        words:
+          - "# TYPE taosadapter_system_"
+
+      - type: regex
+        name: taos-explorer
+        part: body
+        regex:
+          - '<title>TDengine[^<]{0,40}</title>'
+          - 'src="/static/logo\.svg"'
+        condition: and

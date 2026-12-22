@@ -1,0 +1,61 @@
+id: openai-compatible-api-exposed
+
+info:
+  name: OpenAI-Compatible API - Unauthenticated Model List
+  author: pdneo
+  severity: medium
+  description: |
+    An OpenAI-compatible LLM API (self-hosted inference server, embedding server or LLM gateway) answers its list-models endpoint without an API key. The template checks the standard /v1/models route and the prefixes real servers use instead: /models (Infinity, LiteLLM, llama.cpp, LocalAI), /openai/v1/models (KubeAI, Bifrost) and /v1/openai/v1/models (Llama Stack 0.2.x-0.3.x).
+  impact: |
+    Anyone who can reach the server can enumerate the served models and send inference requests to them, consuming the operator's GPUs or, for gateways, the operator's upstream provider credits (LLMjacking).
+  remediation: |
+    Require an API key on the OpenAI-compatible API (for example --api-key, API_KEY or a gateway master key), bind it to an internal interface, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://platform.openai.com/docs/api-reference/models/list
+    - https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server.cpp
+    - https://github.com/michaelfeil/infinity/blob/main/libs/infinity_emb/infinity_emb/infinity_server.py
+    - https://github.com/kubeai-project/kubeai/blob/main/docs/reference/openai-api-compatibility.md
+    - https://github.com/llamastack/llama-stack/blob/v0.2.22/llama_stack/apis/models/models.py
+  metadata:
+    max-request: 4
+  tags: exposure,openai,llm,ai,api,unauth,misconfig,generic
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}{{endpoint}}"
+
+    payloads:
+      endpoint:
+        - "/v1/models"
+        - "/models"
+        - "/openai/v1/models"
+        - "/v1/openai/v1/models"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(tolower(content_type), "application/json")'
+          - 'regex("^\\s*\\{", body)'
+          - 'regex("\"data\"\\s*:\\s*\\[\\s*\\{", body)'
+          - 'regex("\"object\"\\s*:\\s*\"model\"", body)'
+          - 'regex("\"owned_by\"\\s*:", body)'
+          # vLLM on /v1/models is reported by vllm-openai-api-exposed
+          - '!(endpoint == "/v1/models" && regex("\"owned_by\"\\s*:\\s*\"vllm\"", body))'
+        condition: and
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - '.data[].id'
+
+      - type: json
+        name: owned_by
+        part: body
+        json:
+          - '.data[].owned_by'

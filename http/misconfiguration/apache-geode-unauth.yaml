@@ -1,0 +1,49 @@
+id: apache-geode-unauth
+
+info:
+  name: Apache Geode - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Apache Geode (VMware GemFire) cluster management REST API on the locator HTTP service answered without authentication. Without a security manager, Geode's management interfaces (cluster management REST and gfsh over HTTP) accept anonymous requests, which allow creating regions, deploying JARs and executing functions on cluster members. The check reads the unauthenticated version string and lists members.
+  impact: |
+    Unauthenticated users can enumerate cluster members, hosts, ports and file paths, read and modify cluster configuration, and deploy and run arbitrary code on the cluster through JAR deployment and function execution.
+  remediation: |
+    Configure a SecurityManager (security-manager property) so that management, Pulse and REST endpoints require credentials, enable TLS for the HTTP service, and restrict network access to the locator HTTP port (7070).
+  reference:
+    - https://geode.apache.org/docs/guide/115/managing/security/implementing_security.html
+    - https://geode.apache.org/docs/guide/115/configuring/cluster_config/cluster_management_service.html
+  classification:
+    cpe: cpe:2.3:a:apache:geode:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: geode
+    shodan-query: http.title:"Pulse" port:7070
+    fofa-query: body="pulsescript/PulseCallbacks.js"
+  tags: misconfig,unauth,apache,geode,gemfire,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/geode-mgmt/v1/version"
+      - "{{BaseURL}}/management/v1/members"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^Apache Geode/[0-9]", body_1)'
+          - 'status_code_2 == 200'
+          - 'contains(body_2, "\"statusCode\":\"OK\"")'
+          - 'contains(body_2, "\"runtimeInfo\":[")'
+          - 'contains(body_2, "\"memberName\":\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: members
+        group: 1
+        regex:
+          - '"memberName":"([^"]+)"'

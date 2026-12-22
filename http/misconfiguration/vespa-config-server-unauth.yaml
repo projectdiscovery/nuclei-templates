@@ -1,0 +1,41 @@
+id: vespa-config-server-unauth
+
+info:
+  name: Vespa Config Server - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Vespa config server deploy API (port 19071) answers without authentication. Anyone who reaches it can deploy an application package, and application packages can carry Java components that the Vespa containers run, so an open config server means code execution on the cluster. The template lists the deployed applications, a read-only GET request.
+  remediation: |
+    Enable mTLS for the config server and all Vespa services, and keep port 19071 reachable only from the hosts that deploy applications.
+  reference:
+    - https://docs.vespa.ai/en/reference/deploy-rest-api-v2.html
+    - https://docs.vespa.ai/en/operations/self-managed/mtls.html
+    - https://docs.vespa.ai/en/jdisc/container-components.html
+  metadata:
+    max-request: 1
+    vendor: vespa.ai
+    product: vespa
+    shodan-query: 'product:"Vespa"'
+  tags: vespa,vector-db,search,ai,rce,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/application/v2/tenant/default/application/"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"https?://[^\"]+/application/v2/tenant/[^/\"]+/application/[^/\"]+/environment/[^/\"]+/region/[^/\"]+/instance/[^/\"]+\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: application
+        part: body
+        group: 1
+        regex:
+          - '/application/v2/tenant/([^/"]+/application/[^/"]+)/environment/'

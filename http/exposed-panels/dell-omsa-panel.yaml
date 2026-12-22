@@ -1,0 +1,75 @@
+id: dell-omsa-panel
+
+info:
+  name: Dell OpenManage Server Administrator Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Dell OpenManage Server Administrator (OMSA) web server login panel was detected.
+    The OMSA web server listens on HTTPS port 1311 by default.
+  reference:
+    - https://www.dell.com/support/kbdoc/en-us/000132087/support-for-dell-emc-openmanage-server-administrator-omsa
+    - https://rhinosecuritylabs.com/research/cve-2020-5377-dell-openmanage-server-administrator-file-read/
+    - https://github.com/RedSiege/EyeWitness/blob/master/Python/signatures.txt
+  classification:
+    cpe: cpe:2.3:a:dell:openmanage_server_administrator:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: dell
+    product: openmanage_server_administrator
+    shodan-query:
+      - port:1311 http.html:"Server Administrator"
+      - port:1311 http.html:"/oma/css/loginmaster.css"
+    fofa-query: port="1311" && body="Server Administrator"
+  tags: panel,dell,openmanage,omsa,login,detect,discovery
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: omsa
+        dsl:
+          - 'regex("(?i)<title>Open ?Manage&trade;</title>", body)'
+          - 'contains_any(body, "/oma/css/loginmaster.css", "/oma/js/Clarity.js")'
+        condition: and
+
+      - type: dsl
+        name: omsa-legacy
+        dsl:
+          - 'regex("(?i)<title>\\s*Dell OpenManage\\s*</title>", body)'
+          - 'contains(body, "Login?omacmd=getlogin")'
+        condition: and
+
+      - type: regex
+        name: omsa-legacy-redirect
+        part: body
+        regex:
+          - '(?i)/servlet/OMSALogin\?msgStatus='
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/UDataArea?plugin=com.dell.oma.webplugins.AboutWebPlugin"
+      - "{{BaseURL}}/servlet/UDataArea?plugin=com.dell.oma.webplugins.AboutWebPlugin"
+
+    stop-at-first-match: true
+    matchers:
+      - type: dsl
+        name: version
+        dsl:
+          - 'regex(">Version\\s+[0-9.]+", body)'
+          - 'contains_any(body, "OpenManage", "Server Administrator", "Dell Inc")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '>Version\s+([0-9.]+)'

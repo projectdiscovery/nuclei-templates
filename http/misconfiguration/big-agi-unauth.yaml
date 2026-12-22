@@ -1,0 +1,76 @@
+id: big-agi-unauth
+
+info:
+  name: Big-AGI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Big-AGI is reachable without HTTP basic auth and has server-side LLM providers configured (API keys or hosts in its environment), which its tRPC API uses for any visitor who brings no key of their own. The template confirms the Big-AGI page and reads the public backend.listCapabilities query, flagging it when at least one hasLlm* capability is true.
+  impact: |
+    Anyone can chat through the owner's configured providers (OpenAI, Anthropic, Gemini, OpenRouter, Ollama and others), running up usage costs and reaching internal model hosts.
+  remediation: |
+    Enable HTTP basic auth (middleware_BASIC_AUTH.ts with HTTP_BASIC_AUTH_USERNAME and HTTP_BASIC_AUTH_PASSWORD), put Big-AGI behind an authenticating reverse proxy, or remove server-side provider keys and let users bring their own.
+  reference:
+    - https://github.com/enricoros/big-AGI/blob/main/docs/deploy-authentication.md
+    - https://github.com/enricoros/big-AGI/blob/main/docs/environment-variables.md
+    - https://github.com/enricoros/big-AGI/blob/main/src/modules/backend/backend.router.ts
+  metadata:
+    max-request: 3
+    vendor: big-agi
+    product: big-agi
+    shodan-query: 'http.title:"big-AGI"'
+  tags: misconfig,unauth,exposure,big-agi,llm,ai
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '<title[^>]*>(?:\[DEV\] )?[Bb]ig-AGI'
+          - '<meta property="og:site_name" content="[Bb]ig-AGI \|'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/edge/backend.listCapabilities"
+      - "{{BaseURL}}/api/trpc-edge/backend.listCapabilities"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"hasLlm[A-Za-z]+":true'
+
+      - type: word
+        part: body
+        words:
+          - '"result":{"data":'
+          - '"hasDB":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: providers
+        part: body
+        group: 1
+        regex:
+          - '"hasLlm([A-Za-z]+)":true'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"pkgVersion":"([0-9][0-9.]*)"'

@@ -1,0 +1,127 @@
+id: zeromq-unauth
+
+info:
+  name: ZeroMQ ZMTP NULL Mechanism - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A ZeroMQ (ZMTP 3.x) socket accepted a connection with the NULL security mechanism and sent its READY command, so it neither requires PLAIN or CURVE credentials nor restricts peers through a ZAP handler. Anyone who reaches the port can join the socket and exchange messages with the application.
+    The template sends a ZMTP 3.0 greeting with the NULL mechanism, reads the peer's greeting and READY command, reports the socket type and closes without sending a message.
+  impact: |
+    Remote peers can send messages to or receive messages from the application (task queues, RPC, telemetry or trading feeds); applications that unpickle or execute received messages can be taken over.
+  remediation: |
+    Enable CURVE (or at least PLAIN over a trusted network) on the socket with a ZAP authenticator, bind it to localhost or an internal interface, and firewall the port.
+  reference:
+    - https://rfc.zeromq.org/spec/23/
+    - https://rfc.zeromq.org/spec/37/
+    - https://libzmq.readthedocs.io/en/latest/zmq_null.html
+    - http://api.zeromq.org/4-3:zmq-curve
+  classification:
+    cpe: cpe:2.3:a:zeromq:libzmq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: zeromq
+    product: libzmq
+  tags: js,network,zeromq,libzmq,zmtp,tcp,unauth,misconfig,exposure
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+
+      // ZMTP 3.0 greeting: signature (ff, 8 padding octets, 7f), version 3.0, mechanism "NULL"
+      // padded to 20 octets, as-server 0, 31 octets of filler
+      let greeting = 'ff00000000000000017f0300' + '4e554c4c';
+      for (let i = 0; i < 16 + 1 + 31; i++) {
+        greeting += '00';
+      }
+
+      let result = '';
+      let conn = null;
+      try {
+        conn = net.Open('tcp', Host + ':' + Port);
+        conn.SetTimeout(5);
+        conn.SendHex(greeting);
+        const g = conn.RecvFull(64);
+        // peer greeting: ZMTP signature, major version 3, mechanism NULL
+        let ok = g && g.length === 64 && g[0] === 0xff && g[9] === 0x7f && g[10] === 3;
+        const mech = [0x4e, 0x55, 0x4c, 0x4c];
+        for (let i = 0; ok && i < 20; i++) {
+          if (g[12 + i] !== (i < 4 ? mech[i] : 0)) {
+            ok = false;
+          }
+        }
+        if (ok) {
+          // first command: READY (NULL handshake done) rather than ERROR (ZAP refused the peer)
+          const h = conn.RecvFull(2);
+          let size = -1;
+          if (h && h.length === 2 && h[0] === 0x04) {
+            size = h[1];
+          } else if (h && h.length === 2 && h[0] === 0x06 && h[1] === 0) {
+            const rest = conn.RecvFull(7);
+            if (rest && rest.length === 7 && rest[0] === 0 && rest[1] === 0 && rest[2] === 0) {
+              size = (rest[3] * 16777216) + (rest[4] << 16) + (rest[5] << 8) + rest[6];
+            }
+          }
+          if (size >= 6 && size <= 65536) {
+            const c = conn.RecvFull(size);
+            const ready = [0x05, 0x52, 0x45, 0x41, 0x44, 0x59];
+            let isReady = c && c.length === size;
+            for (let i = 0; isReady && i < 6; i++) {
+              if (c[i] !== ready[i]) {
+                isReady = false;
+              }
+            }
+            if (isReady) {
+              // metadata: name-length(1) name value-length(4) value
+              let socketType = '';
+              let p = 6;
+              while (p < size) {
+                const nl = c[p];
+                if (p + 1 + nl + 4 > size) { break; }
+                let name = '';
+                for (let i = 0; i < nl; i++) { name += String.fromCharCode(c[p + 1 + i]); }
+                p += 1 + nl;
+                const vl = (c[p] * 16777216) + (c[p + 1] << 16) + (c[p + 2] << 8) + c[p + 3];
+                p += 4;
+                if (p + vl > size) { break; }
+                let value = '';
+                for (let i = 0; i < vl && i < 64; i++) { value += String.fromCharCode(c[p + i]); }
+                p += vl;
+                if (name.toLowerCase() === 'socket-type' && /^[A-Z]{3,8}$/.test(value)) {
+                  socketType = value;
+                }
+              }
+              if (socketType) {
+                result = 'ZMTP 3.' + g[11] + ' NULL, Socket-Type ' + socketType;
+              }
+            }
+          }
+        }
+      } catch (e) {
+        // closed, reset or timed out
+      } finally {
+        if (conn) {
+          try { conn.Close(); } catch (e) {}
+        }
+      }
+      if (!result) {
+        exit();
+      }
+      Export(result);
+
+    args:
+      Host: "{{Host}}"
+      Port: 5555,5556
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        name: zmtp
+        dsl:
+          - response

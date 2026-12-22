@@ -1,0 +1,51 @@
+id: dtale-unauth
+
+info:
+  name: D-Tale - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    D-Tale is reachable without authentication, which is its default: authentication is only active when it is configured ([auth] active = True). With authentication on, every page except /login and /dtale/static redirects to /login, so a served D-Tale application page proves anonymous access. The template reads the data loading page only.
+  impact: |
+    Anyone who can reach the server can browse, filter, export and edit every DataFrame the analyst loaded, load new data, and on versions or configurations with custom filters enabled, evaluate pandas expressions (several pre-auth RCE CVEs).
+  remediation: |
+    Run D-Tale on localhost only, or enable its authentication ([auth] active = True with a username and password in dtale.ini, or dtale.global_state.set_auth_settings) behind TLS, and keep enable_custom_filters and enable_web_uploads off.
+  reference:
+    - https://github.com/man-group/dtale
+    - https://github.com/man-group/dtale/blob/master/dtale/auth.py
+    - https://github.com/google/tsunami-security-scanner-plugins/blob/master/templated/templateddetector/plugins/exposedui/Dtale_ExposedUI.textproto
+  classification:
+    cpe: cpe:2.3:a:man:d-tale:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: man
+    product: d-tale
+    shodan-query: http.title:"D-Tale"
+  tags: misconfig,unauth,exposure,man,d-tale,dtale,pandas
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dtale/popup/upload"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - 'dtale/static/dist/base_styles_bundle.js'
+          - '<input type="hidden" id="data_id"'
+          - '<input type="hidden" id="processes"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: loaded_datasets
+        part: body
+        group: 1
+        regex:
+          - '<input type="hidden" id="processes" value=([0-9]+)'

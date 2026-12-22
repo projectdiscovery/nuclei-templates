@@ -1,0 +1,56 @@
+id: ejbca-unauth
+
+info:
+  name: EJBCA - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    EJBCA administration web interface is reachable without a client certificate. The EJBCA container image adds a public-access member to the Super Administrator Role at first start so the CA can be set up over HTTPS, and it stays there until an administrator removes it, so anyone who reaches the HTTPS port is a CA superadmin. The template reads the administration home page, a read-only request.
+  impact: |
+    An attacker can manage certificate authorities, crypto tokens, certificate profiles, end entities and administrator roles, issue certificates for arbitrary names and grant themselves persistent access.
+  remediation: |
+    Enroll a SuperAdmin client certificate, remove the PublicAccessAuthenticationToken member from the Super Administrator Role (EJBCA shows a "Possible Security Issue" warning with a Remove button on the admin home page), and restrict network access to the administration interface.
+  reference:
+    - https://hub.docker.com/r/keyfactor/ejbca-ce
+    - https://docs.keyfactor.com/how-to/latest/start-out-with-ejbca-docker-container
+    - https://github.com/Keyfactor/ejbca-ce
+  classification:
+    cpe: cpe:2.3:a:primekey:ejbca:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: primekey
+    product: ejbca
+    shodan-query:
+      - http.title:"EJBCA's RA GUI"
+      - http.title:"EJBCA Administration"
+    fofa-query: title="EJBCA's RA GUI" || title="EJBCA Administration"
+  tags: misconfig,unauth,exposure,primekey,ejbca,keyfactor,pki,ca
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/ejbca/adminweb/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)<title[^>]*>\s*EJBCA Administration\s*</title>'
+
+      - type: regex
+        part: body
+        regex:
+          - 'id="welcome">\s*Welcome\s[^<]{0,120}to EJBCA Administration'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<td>\s*EJBCA ([0-9]+\.[0-9]+(?:\.[0-9]+)*) (?:Community|Enterprise)'

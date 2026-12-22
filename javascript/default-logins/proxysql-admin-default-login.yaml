@@ -1,0 +1,71 @@
+id: proxysql-admin-default-login
+
+info:
+  name: ProxySQL Admin Interface - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    The ProxySQL admin interface (MySQL protocol, port 6032) accepted the documented default credentials radmin / radmin or admin / admin. radmin / radmin is the remote admin user in the configuration published on ProxySQL's Docker Hub page and in its sample datadir config; admin / admin is the built-in default, which current releases accept from localhost only. The admin interface exposes every backend MySQL user and password (mysql_users) and can rewrite routing and query rules.
+  reference:
+    - https://hub.docker.com/r/proxysql/proxysql
+    - https://github.com/sysown/proxysql/blob/v3.0/etc/proxysql.cnf
+    - https://github.com/sysown/proxysql/blob/v3.0/scripts/datadir/proxysql.cnf
+    - https://proxysql.com/documentation/global-variables/admin-variables/
+  metadata:
+    max-request: 3
+    vendor: proxysql
+    product: proxysql
+    shodan-query: port:6032 "ProxySQL"
+  tags: js,network,proxysql,mysql,default-login
+
+javascript:
+  - pre-condition: |
+      var m = require("nuclei/mysql");
+      var c = m.MySQLClient();
+      c.IsMySQL(Host, Port);
+
+    code: |
+      var m = require("nuclei/mysql");
+      var c = m.MySQLClient();
+      var version = "";
+      try {
+        // login and one read-only query: admin-version exists only in ProxySQL's admin schema
+        var res = c.ExecuteQuery(Host, Port, User, Pass, "SELECT variable_value FROM global_variables WHERE variable_name='admin-version'");
+        if (res && res.Rows && res.Rows.length > 0) {
+          version = String(res.Rows[0]["variable_value"]);
+        }
+      } catch (e) {
+        version = "";
+      }
+      version;
+
+    args:
+      Host: "{{Host}}"
+      Port: "6032"
+      User: "{{usernames}}"
+      Pass: "{{passwords}}"
+
+    payloads:
+      usernames:
+        - radmin
+        - admin
+      passwords:
+        - radmin
+        - admin
+    attack: pitchfork
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'success == true'
+          - 'regex("^[0-9]+\\.[0-9]+\\.[0-9]+", response)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: response
+        group: 1
+        regex:
+          - '^([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z._-]*)'

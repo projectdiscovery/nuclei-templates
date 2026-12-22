@@ -1,0 +1,59 @@
+id: netbox-unauth
+
+info:
+  name: NetBox - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    NetBox (netbox-community) DCIM/IPAM REST API returns inventory objects without authentication. This happens when LOGIN_REQUIRED is False (the default before NetBox 4.0) and EXEMPT_VIEW_PERMISSIONS exempts models from view permissions (for example '*'), or on NetBox releases before object permissions existed, so an anonymous user can read sites, devices, IP prefixes, circuits and the rest of the network inventory. The template lists sites, a read-only request.
+  impact: |
+    An attacker can map the internal network: sites, racks, devices, interfaces, IP addresses, prefixes, VLANs, circuits and tenants.
+  remediation: |
+    Set LOGIN_REQUIRED = True and remove entries from EXEMPT_VIEW_PERMISSIONS, or restrict network access to NetBox.
+  reference:
+    - https://netboxlabs.com/docs/netbox/configuration/security/
+    - https://github.com/netbox-community/netbox/blob/main/docs/configuration/security.md
+    - https://github.com/netbox-community/netbox/blob/main/netbox/netbox/api/authentication.py
+  classification:
+    cpe: cpe:2.3:a:netbox:netbox:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: netbox
+    product: netbox
+    shodan-query:
+      - http.title:"| NetBox"
+      - http.html:"data-netbox-version"
+    fofa-query: body="data-netbox-version" || body="data-netbox-url-name"
+  tags: misconfig,unauth,exposure,netbox,netbox-community,dcim,ipam
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/dcim/sites/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^api-version:\s*[0-9]+\.[0-9]+\s*$'
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"count"\s*:\s*[0-9]+\s*,\s*"next"\s*:'
+          - '"results"\s*:\s*\['
+          - '"device_count"\s*:\s*[0-9]+'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: site
+        part: body
+        group: 1
+        regex:
+          - '"display"\s*:\s*"([^"]+)"\s*,\s*"name"\s*:'

@@ -1,0 +1,52 @@
+id: karafka-web-unauth
+
+info:
+  name: Karafka Web UI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Karafka Web UI (the Kafka consumer dashboard of the Karafka framework) was served without authentication at /karafka/dashboard.
+    The Web UI has no authentication of its own; anonymous users can see consumer groups, topics, partitions, lag, processes and error reports with backtraces, and the Pro edition adds a message explorer and consumer controls.
+  impact: |
+    Anyone can read the application's Kafka topology, consumer error reports and processing metrics; with Karafka Pro, also Kafka message payloads.
+  remediation: |
+    Mount Karafka::Web::App behind authentication, for example inside a Devise `authenticate :user, ->(u) { u.admin? }` route block or with a Rack::Auth::Basic middleware.
+  reference:
+    - https://karafka.io/docs/Web-UI-Getting-Started/
+    - https://github.com/karafka/karafka-web/blob/master/lib/karafka/web/ui/views/shared/_header.erb
+    - https://github.com/karafka/karafka-web/blob/master/lib/karafka/web/ui/helpers/paths_helper.rb
+  metadata:
+    max-request: 1
+    vendor: karafka
+    product: karafka-web
+  tags: misconfig,unauth,exposure,karafka,kafka,rails,ruby,queue
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/karafka/dashboard"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<meta name="description" content="Karafka application dashboard">'
+
+      # asset_path helper: <mount>/assets/<karafka-web version>/stylesheets/...
+      - type: regex
+        part: body
+        regex:
+          - '/assets/[0-9]+\.[0-9]+\.[0-9]+[^/"]*/stylesheets/'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '/assets/([0-9]+\.[0-9]+\.[0-9]+(?:\.[a-z0-9]+)?)/stylesheets/'

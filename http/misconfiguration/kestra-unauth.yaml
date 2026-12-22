@@ -1,0 +1,66 @@
+id: kestra-unauth
+
+info:
+  name: Kestra - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Kestra API is reachable without authentication. Kestra OSS before 0.24.0 has no login and ships with basic authentication off, so anyone who reaches the server can list, create and execute flows (Shell, Script and Docker tasks run commands on the workers) and read namespace files and the KV store. The template reads the public configuration endpoint, then lists one flow, a read-only request.
+  impact: |
+    An unauthenticated attacker can read every flow and execution, and create and run a flow that executes commands on the Kestra workers.
+  remediation: |
+    Upgrade to Kestra 0.24.0 or later, where basic authentication is mandatory. On older releases set `kestra.server.basic-auth.enabled: true` with a strong password, and keep the server off untrusted networks.
+  reference:
+    - https://kestra.io/docs/migration-guide/v0.24.0/basic-authentication
+    - https://github.com/kestra-io/kestra/blob/v0.23.0/webserver/src/main/java/io/kestra/webserver/controllers/api/MiscController.java
+  classification:
+    cpe: cpe:2.3:a:kestra:kestra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: kestra
+    product: kestra
+    shodan-query: http.title:"Kestra"
+    fofa-query: title="Kestra"
+  tags: kestra,unauth,misconfig,exposure,workflow,devops
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/configs"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"uuid\":\"", "\"isTaskRunEnabled\":", "\"isAnonymousUsageEnabled\":", "\"isTemplateEnabled\":")'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: kestra_version
+        part: body
+        internal: true
+        json:
+          - '.version'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/flows/search?size=1"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("(?s)^\\{\"results\":\\[.*\\],\"total\":[0-9]+\\}$", body)'
+        condition: and
+
+    extractors:
+      - type: dsl
+        name: version
+        dsl:
+          - kestra_version

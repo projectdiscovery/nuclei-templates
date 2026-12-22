@@ -1,0 +1,44 @@
+id: letter-opener-web-unauth
+
+info:
+  name: letter_opener_web - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The letter_opener_web Rails engine is reachable without authentication at its documented /letter_opener mount and lists every email the application has sent through the letter_opener_web delivery method.
+    It has no authentication of its own; it is meant for development but is often mounted on staging hosts.
+  impact: |
+    Anyone can read the captured emails, including password reset, confirmation and magic-login links, and can delete them.
+  remediation: |
+    Mount LetterOpenerWeb::Engine only in development (if Rails.env.development?) or behind authentication, and do not use the letter_opener_web delivery method on reachable hosts.
+  reference:
+    - https://github.com/fgrehm/letter_opener_web
+    - https://github.com/fgrehm/letter_opener_web/blob/master/app/views/layouts/letter_opener_web/letters.html.erb
+    - https://github.com/fgrehm/letter_opener_web/blob/master/app/views/letter_opener_web/letters/index.html.erb
+  metadata:
+    max-request: 1
+    vendor: fgrehm
+    product: letter_opener_web
+    shodan-query: http.title:"LetterOpenerWeb"
+  tags: misconfig,unauth,debug,letter_opener_web,fgrehm,rails,ruby,email,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/letter_opener/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>LetterOpenerWeb</title>"
+
+      - type: regex
+        part: body
+        regex:
+          - 'class="(?:table table-hover )?letter-opener" data-letters-path="'
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,48 @@
+id: chromelogger-data-exposure
+
+info:
+  name: ChromeLogger / ChromePhp Debug Header - Server Log Disclosure
+  author: pdneo
+  severity: medium
+  description: |
+    The response carried an X-ChromeLogger-Data or X-ChromePhp-Data header: a ChromeLogger library (ChromePhp, Monolog's ChromePHPHandler, chromelogger for Python and similar) was left enabled in production. The header holds base64-encoded JSON log rows with the server-side debug output of every request, such as SQL queries, variables, file paths and backtraces.
+    Runs on the target URL as given (feed crawled pages for better coverage). A desktop Chrome User-Agent is sent because Monolog's handler only emits the header for Chrome and Firefox clients.
+  remediation: |
+    Remove the ChromeLogger/ChromePhp calls or disable the ChromePHPHandler outside development, and make sure debug logging is off in production.
+  reference:
+    - https://craig.is/writing/chrome-logger/techspecs
+    - https://github.com/ccampbell/chromephp/blob/4.1.0/ChromePhp.php
+    - https://github.com/Seldaek/monolog/blob/main/src/Monolog/Handler/ChromePHPHandler.php
+  metadata:
+    max-request: 1
+    shodan-query: 'http.headers:"X-ChromeLogger-Data"'
+  tags: misconfig,exposure,debug,logs,chromelogger,chromephp,php
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    headers:
+      User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+      Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+
+    # header present and its value decodes to the ChromeLogger JSON envelope ({"version":..,"columns":..,"rows":..});
+    # one matcher per header, because a DSL expression that names a missing header fails as a whole
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        dsl:
+          - "regex('(?mi)^x-chromelogger-data:[ ]*eyJ', header) && regex('^[{].version.[ ]?:', base64_decode(x_chromelogger_data)) && contains_all(base64_decode(x_chromelogger_data), 'columns', 'rows')"
+
+      - type: dsl
+        dsl:
+          - "regex('(?mi)^x-chromephp-data:[ ]*eyJ', header) && regex('^[{].version.[ ]?:', base64_decode(x_chromephp_data)) && contains_all(base64_decode(x_chromephp_data), 'columns', 'rows')"
+
+    extractors:
+      - type: regex
+        name: debug_header
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^(x-chrome(?:logger|php)-data):'

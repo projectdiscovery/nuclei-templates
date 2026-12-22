@@ -1,0 +1,62 @@
+id: lerna-debug-log
+
+info:
+  name: Lerna Debug Log - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A lerna-debug.log is served from the web root. Lerna writes it to the monorepo root when a command fails, with the full argv, the repository root path, git state, registry URLs and the error trace.
+  remediation: |
+    Remove lerna-debug.log from deployed directories, add it to the deploy ignore list, and deny requests to *.log files.
+  reference:
+    - https://github.com/lerna/lerna/blob/main/libs/core/src/lib/write-log-file.ts
+    - https://github.com/lerna/lerna/blob/main/libs/core/src/lib/command/index.ts
+  metadata:
+    max-request: 1
+    vendor: lerna
+    product: lerna
+  tags: lerna,logs,exposure,nodejs,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/lerna-debug.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^0 silly argv \{'
+          - '(?m)^\d+ notice cli v\d+\.\d+\.\d+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "lernaVersion"
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '(?m)^\d+ notice cli v(\d+\.\d+\.\d+)'

@@ -1,0 +1,65 @@
+id: ejabberd-detect
+
+info:
+  name: ejabberd - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ejabberd XMPP server was detected through its HTTP listener: the web admin Basic-auth realm "ejabberd", the mod_bosh information page, or the release notes served by legacy 2.x web admins (with version).
+    The HTTP listeners default to ports 5280 and 5443 (TLS); recent releases also serve the web admin at / on port 1880.
+  reference:
+    - https://www.ejabberd.im/
+    - https://docs.ejabberd.im/admin/guide/managing/#web-admin
+    - https://github.com/processone/docker-ejabberd/blob/master/ecs/conf/ejabberd.yml
+    - https://github.com/processone/ejabberd/blob/v2.1.13/src/web/ejabberd_web_admin.erl
+  classification:
+    cpe: cpe:2.3:a:process-one:ejabberd:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: process-one
+    product: ejabberd
+    shodan-query:
+      - http.html:"ejabberd"
+      - http.title:"ejabberd mod_bosh"
+    fofa-query:
+      - body="ejabberd"
+      - title="ejabberd mod_bosh"
+  tags: tech,process-one,ejabberd,xmpp,jabber,messaging,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/doc/README.txt"
+      - "{{BaseURL}}/admin/"
+      - "{{BaseURL}}/bosh"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: legacy-release-notes
+        part: body
+        regex:
+          - '(?m)^\s*Release Notes\s*\r?\n\s*ejabberd [0-9]+\.[0-9]'
+
+      - type: regex
+        name: web-admin
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*basic realm="ejabberd"'
+
+      - type: word
+        name: bosh-page
+        part: body
+        words:
+          - "<title>ejabberd mod_bosh</title>"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?m)^\s*ejabberd ([0-9]+\.[0-9][0-9.]*)\s*$'

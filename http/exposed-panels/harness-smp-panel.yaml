@@ -1,0 +1,48 @@
+id: harness-smp-panel
+
+info:
+  name: Harness Self-Managed Platform Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Harness Self-Managed Enterprise Edition (SMP) login panel (ng-auth-ui, served under /auth/) was detected. Harness SaaS pages are excluded.
+  reference:
+    - https://developer.harness.io/docs/self-managed-enterprise-edition/
+    - https://github.com/harness/helm-ng-auth-ui/blob/main/src/ng-auth-ui/templates/config.yaml
+    - https://github.com/harness/helm-ingress/blob/main/src/ingress/README.md
+    - https://hub.docker.com/r/harness/ng-auth-ui-signed
+  metadata:
+    max-request: 1
+    vendor: harness
+    product: harness_self_managed
+    shodan-query: http.html:"window.deploymentType = 'ON_PREM'"
+  tags: panel,harness,harness_self_managed,smp,cicd,devops,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/auth/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        condition: and
+        words:
+          - '<title>Harness</title>'
+          - 'static.harness.io/ng-static/images/favicon'
+          - 'window.deploymentType'
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - "window\\.deploymentType\\s*=\\s*'SAAS'"
+
+    extractors:
+      - type: regex
+        part: body
+        name: deployment_type
+        group: 1
+        regex:
+          - "window\\.deploymentType\\s*=\\s*'([A-Z_]+)'"

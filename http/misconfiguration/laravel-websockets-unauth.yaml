@@ -1,0 +1,44 @@
+id: laravel-websockets-unauth
+
+info:
+  name: Laravel WebSockets Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The beyondcode/laravel-websockets debug dashboard was reachable without authentication at /laravel-websockets. The page embeds the configuration of every Pusher app served by the WebSockets server, including its app id, key and secret, and lets the visitor connect to channels and broadcast events.
+    The package's viewWebSocketsDashboard gate only allows APP_ENV=local, so the dashboard is open when a production app runs in local mode or the gate is overridden.
+  remediation: |
+    Run production with APP_ENV=production, define a restrictive viewWebSocketsDashboard gate, or remove the dashboard routes (websockets.dashboard / websockets.path) from public access. Rotate the Pusher app secrets that were exposed.
+  reference:
+    - https://beyondco.de/docs/laravel-websockets/debugging/dashboard
+    - https://github.com/beyondcode/laravel-websockets/blob/1.x/resources/views/dashboard.blade.php
+    - https://github.com/beyondcode/laravel-websockets/blob/1.x/src/WebSocketsServiceProvider.php
+  metadata:
+    max-request: 1
+    vendor: beyondcode
+    product: laravel-websockets
+    shodan-query: http.title:"WebSockets Dashboard"
+    fofa-query: title="WebSockets Dashboard"
+  tags: misconfig,unauth,exposure,laravel,php,beyondcode,laravel-websockets,pusher
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/laravel-websockets"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>WebSockets Dashboard</title>"
+
+      # key names of BeyondCode\LaravelWebSockets\Apps\App in the embedded apps JSON (1.x and 2.x); values are not extracted
+      - type: regex
+        part: body
+        regex:
+          - '"capacity":(?:null|[0-9]+),"clientMessagesEnabled":(?:true|false),"statisticsEnabled":(?:true|false)'
+
+      - type: status
+        status:
+          - 200

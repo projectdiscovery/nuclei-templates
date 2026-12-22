@@ -1,0 +1,54 @@
+id: forgejo-detect
+
+info:
+  name: Forgejo - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Forgejo self-hosted software forge was detected through its /api/forgejo/v1/version endpoint or the "Powered by Forgejo" footer and default meta tags of the sign-in page.
+  reference:
+    - https://forgejo.org/docs/latest/
+    - https://codeberg.org/forgejo/forgejo/src/branch/forgejo/templates/base/footer_content.tmpl
+    - https://codeberg.org/forgejo/forgejo/src/branch/forgejo/routers/api/forgejo/v1/api.go
+  classification:
+    cpe: cpe:2.3:a:forgejo:forgejo:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: forgejo
+    product: forgejo
+    shodan-query: http.html:"Powered by Forgejo"
+    fofa-query: body="Powered by Forgejo"
+  tags: tech,forgejo,git,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/forgejo/v1/version"
+      - "{{BaseURL}}/user/login"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: version-api
+        part: body
+        regex:
+          - '^\{"version":"[0-9]+\.[0-9]+\.[0-9]+[^"]*\+gitea-[0-9.]+"\}'
+
+      - type: word
+        name: login-page
+        part: body
+        words:
+          - '>Powered by Forgejo</a>'
+          - '<meta name="author" content="Forgejo – Beyond coding. We forge.">'
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '^\{"version":"([0-9]+\.[0-9]+\.[0-9]+)'
+          - 'assetVersionEncoded: encodeURIComponent\(''([0-9]+\.[0-9]+\.[0-9]+)'

@@ -1,0 +1,44 @@
+id: cloudera-hue-unauth
+
+info:
+  name: Cloudera Hue - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Cloudera Hue has no user account yet and its login page offers first-login account creation: any visitor can pick a username and password and becomes the Hue superuser, gaining SQL access to the connected Hive, Impala and HDFS data.
+    This is the default state of a fresh install with the AllowFirstUserDjangoBackend auth backend. The check only reads the login page.
+  remediation: |
+    Create the Hue superuser immediately after installation, or configure an authentication backend (LDAP, SAML, OIDC, SPNEGO) and restrict network access to the Hue web UI.
+  reference:
+    - https://github.com/cloudera/hue/blob/master/desktop/core/src/desktop/templates/login.mako
+    - https://github.com/cloudera/hue/blob/master/desktop/core/src/desktop/auth/backend.py
+  classification:
+    cpe: cpe:2.3:a:cloudera:hue:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: cloudera
+    product: hue
+    shodan-query:
+      - http.title:"Hue - Welcome to Hue"
+      - http.favicon.hash:1185550588
+    fofa-query: title="Hue - Welcome to Hue"
+  tags: misconfig,unauth,cloudera,hue,hadoop,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/hue/accounts/login?next=/"
+      - "{{BaseURL}}/accounts/login/"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)<title>\s*Hue\s[^<]*-\s*Welcome to Hue\s*</title>'
+
+      - type: word
+        part: body
+        words:
+          - "they will become your Hue superuser credentials."

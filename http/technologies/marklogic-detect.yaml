@@ -1,0 +1,47 @@
+id: marklogic-detect
+
+info:
+  name: Progress MarkLogic Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Progress MarkLogic Server (App-Services, Admin or Manage app server) was detected through its Server header.
+    MarkLogic listens on 8000 (App-Services), 8001 (Admin Interface) and 8002 (Manage) by default.
+  reference:
+    - https://docs.marklogic.com/guide/installation/procedures
+    - https://hub.docker.com/r/progressofficial/marklogic-db
+    - https://stackoverflow.com/questions/46745528/unauthorized-error-using-rest-api-to-ingest-document-into-marklogic
+  classification:
+    cpe: cpe:2.3:a:progress:marklogic_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: progress
+    product: marklogic_server
+    shodan-query: '"Server: MarkLogic"'
+  tags: tech,progress,marklogic_server,marklogic,database,nosql,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    # an uninitialized Admin Interface (8001) redirects / to the "Server Install" page, which carries the version
+    redirects: true
+    max-redirects: 2
+    # nuclei evaluates every hop of the redirect chain, final page first: stop there instead of
+    # reporting the 302 (which also carries Server: MarkLogic) a second time
+    stop-at-first-match: true
+
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^Server:\s*MarkLogic\s*$'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '\.(?:css|js)\?v=([0-9]+\.[0-9]+[0-9.-]*)"'

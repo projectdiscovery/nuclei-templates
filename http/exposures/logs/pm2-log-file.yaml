@@ -1,0 +1,55 @@
+id: pm2-log-file
+
+info:
+  name: PM2 Daemon Log - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    The PM2 daemon log (~/.pm2/pm2.log) is served from the web root, typically because a Node.js app serves its home directory. It shows the PM2 and Node.js versions, the PM2 home path, managed app names and their restarts, and means the rest of ~/.pm2 (including dump.pm2 and app logs) is likely reachable too.
+  remediation: |
+    Never serve the user's home directory or ~/.pm2 over HTTP, and deny requests to dotfile directories.
+  reference:
+    - https://pm2.keymetrics.io/docs/usage/log-management/
+    - https://github.com/Unitech/pm2/blob/master/paths.js
+  metadata:
+    max-request: 1
+    vendor: pm2
+    product: pm2
+  tags: pm2,nodejs,logs,exposure,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.pm2/pm2.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?: PM2 (?:log|error): '
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'PM2 log: PM2 version\s+: (\d+\.\d+\.\d+)'

@@ -1,0 +1,62 @@
+id: influxdb-unauth
+
+info:
+  name: InfluxDB 1.x - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The InfluxDB 1.x HTTP API answers InfluxQL queries without credentials. InfluxDB 1.x ships with [http] auth-enabled = false, so anyone who reaches port 8086 can read and write every database and create users. The template runs the read-only statement SHOW DATABASES (GET /query) and reports the database names.
+  impact: |
+    Anonymous read, write and deletion of all time-series data (metrics, business and IoT telemetry), and creation of admin users.
+  remediation: |
+    Create an admin user and set auth-enabled = true in the [http] section (INFLUXDB_HTTP_AUTH_ENABLED=true in Docker), then restrict network access to port 8086.
+  reference:
+    - https://docs.influxdata.com/influxdb/v1/administration/authentication_and_authorization/
+    - https://docs.influxdata.com/influxdb/v1/tools/api/#query-http-endpoint
+    - https://github.com/influxdata/influxdb/blob/1.8/services/httpd/handler.go
+  classification:
+    cpe: cpe:2.3:a:influxdata:influxdb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: influxdata
+    product: influxdb
+    shodan-query:
+      - '"X-Influxdb-Version: 1."'
+      - product:"InfluxDB"
+    fofa-query: 'header="X-Influxdb-Version: 1."'
+  tags: influxdb,influxdata,unauth,misconfig,exposure,database
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/query?q=SHOW+DATABASES"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^X-Influxdb-Version:\s*v?1\.'
+
+      - type: regex
+        part: body
+        regex:
+          - '"series"\s*:\s*\[\s*\{\s*"name"\s*:\s*"databases"\s*,\s*"columns"\s*:\s*\[\s*"name"\s*\]'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Influxdb-Version:\s*v?([0-9][0-9.]*)'
+
+      - type: json
+        name: databases
+        part: body
+        json:
+          - '.results[0].series[0].values[]?[0]'

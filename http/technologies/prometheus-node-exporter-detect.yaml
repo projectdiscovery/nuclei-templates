@@ -1,0 +1,54 @@
+id: prometheus-node-exporter-detect
+
+info:
+  name: Prometheus Node Exporter - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Prometheus Node Exporter was detected through its node_exporter_build_info metric or its landing page, with the version taken from the build info.
+    Node Exporter listens on 9100 by default.
+  reference:
+    - https://github.com/prometheus/node_exporter
+    - https://github.com/prometheus/node_exporter/blob/master/node_exporter.go
+    - https://github.com/prometheus/exporter-toolkit/blob/master/web/landing_page.html
+    - https://www.aquasec.com/blog/300000-prometheus-servers-and-exporters-exposed-to-dos-attacks/
+  metadata:
+    max-request: 2
+    vendor: prometheus
+    product: node_exporter
+    shodan-query: http.title:"Node Exporter"
+    fofa-query: title="Node Exporter" || body="Prometheus Node Exporter"
+  tags: tech,prometheus,node-exporter,monitoring,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: build-info
+        part: body
+        regex:
+          - 'node_exporter_build_info\{[^}]*version="'
+
+      - type: regex
+        name: landing-page
+        part: body
+        regex:
+          - '<title>(?:Node Exporter|node_exporter)</title>'
+          - '<h1>(?:Node Exporter|node_exporter)</h1>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'node_exporter_build_info\{[^}]*version="([^"]+)"'
+          - 'Version: \(version=([^,)]+)'

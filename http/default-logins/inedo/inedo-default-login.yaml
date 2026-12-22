@@ -1,0 +1,99 @@
+id: inedo-default-login
+
+info:
+  name: Inedo ProGet / BuildMaster - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Inedo ProGet or BuildMaster accepts the default administrator account Admin/Admin that the built-in user directory creates on installation. An administrator can change feeds, read stored credentials and, in BuildMaster, run deployment plans on build agents. Current releases (ProGet 2026, BuildMaster 2026) keep Admin/Admin and only show a warning banner, so the check applies to them; it reads the anti-CSRF token and form field names from /log-in and posts the login form once.
+  remediation: |
+    Change the password of the built-in Admin account (or delete it) and switch to a managed user directory.
+  reference:
+    - https://docs.inedo.com/docs/proget/administration-security
+    - https://docs.inedo.com/docs/buildmaster/configuring-for-your-team/buildmaster-administration-security
+    - https://docs.inedo.com/docs/installation/linux/docker-guide
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/http/buildmaster_login.rb
+  classification:
+    cpe: cpe:2.3:a:inedo:buildmaster:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: inedo
+    product: buildmaster
+    shodan-query:
+      - http.html:"proget-login-user"
+      - http.title:"ProGet"
+      - http.title:"BuildMaster"
+    fofa-query: body="proget-login-user"
+  tags: default-login,inedo,proget,buildmaster
+
+http:
+  - raw:
+      - |
+        GET /log-in HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        POST /log-in HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+        Origin: {{BaseURL}}
+        Referer: {{BaseURL}}/log-in
+
+        AHAntiCsrfToken={{urlencode(csrf)}}&{{urlencode(userfield)}}={{username}}&{{urlencode(passfield)}}={{password}}&{{urlencode(passfield)}}={{urlencode(passstate)}}&__AhTrigger={{urlencode(button)}}&__AhEvent=click
+
+    attack: pitchfork
+    payloads:
+      username:
+        - Admin
+      password:
+        - Admin
+
+    extractors:
+      - type: regex
+        name: csrf
+        part: body_1
+        group: 1
+        internal: true
+        regex:
+          - 'name="AHAntiCsrfToken" value="([^"]+)"'
+
+      - type: regex
+        name: userfield
+        part: body_1
+        group: 1
+        internal: true
+        regex:
+          - 'id="(?:proget|buildmaster)-login-user"[^>]*\sname="([^"]+)"'
+
+      - type: regex
+        name: passfield
+        part: body_1
+        group: 1
+        internal: true
+        regex:
+          - 'id="(?:proget|buildmaster)-login-password"[^>]*\sname="([^"]+)"'
+
+      - type: regex
+        name: passstate
+        part: body_1
+        group: 1
+        internal: true
+        regex:
+          - 'id="(?:proget|buildmaster)-login-password"[^>]*/><input type="hidden" name="[^"]+" value="([^"]+)"'
+
+      - type: regex
+        name: button
+        part: body_1
+        group: 1
+        internal: true
+        regex:
+          - 'id="(?:proget|buildmaster)-login-button" name="([^"]+)"'
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_2 == 302'
+          - 'regex("(?i)set-cookie:\\s*\\.(proget|buildmaster)webauth=[0-9a-f]{32,}", header_2)'
+          - 'contains(body_1, "-login-password")'
+        condition: and

@@ -1,0 +1,61 @@
+id: lollms-webui-unauth
+
+info:
+  name: LoLLMS WebUI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    LoLLMS WebUI has no authentication and is listening beyond localhost (host set to 0.0.0.0 or published through a proxy). The template confirms the LoLLMS WebUI page and lists the stored discussions from GET /list_discussions, which has no access check.
+  impact: |
+    Anyone can list and read the stored chat discussions and use the configured models and bindings; LoLLMS WebUI has a long history of path traversal and code execution flaws in endpoints that are only blocked for remote clients by configuration.
+  remediation: |
+    Keep host set to localhost in the LoLLMS configuration, and only expose LoLLMS WebUI through an authenticating reverse proxy or VPN.
+  reference:
+    - https://github.com/ParisNeo/lollms-webui
+    - https://github.com/ParisNeo/lollms-webui/blob/main/lollms/server/endpoints/lollms_discussion.py
+    - https://github.com/ParisNeo/lollms-webui/blob/main/lollms/databases/discussions_database.py
+  classification:
+    cpe: cpe:2.3:a:lollms:lollms_web_ui:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: lollms
+    product: lollms_web_ui
+    fofa-query: title="LoLLMS WebUI"
+    shodan-query: http.title:"LoLLMS WebUI"
+  tags: misconfig,unauth,exposure,lollms-webui,lollms,llm,ai
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '<title>LoLLMS WebUI(?: - Welcome)?</title>'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/list_discussions"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\{"id":\s*\d+,\s*"title":'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: discussions
+        part: body
+        json:
+          - '.[].title'

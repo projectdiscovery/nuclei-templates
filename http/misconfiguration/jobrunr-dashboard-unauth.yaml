@@ -1,0 +1,57 @@
+id: jobrunr-dashboard-unauth
+
+info:
+  name: JobRunr Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    JobRunr dashboard API is reachable without authentication. The open-source dashboard has no authentication unless basic auth is configured, so anyone can read job parameters, exception stack traces and server details, and requeue, delete or trigger jobs and recurring jobs.
+    The template reads the succeeded-jobs page only (GET /api/jobs?state=SUCCEEDED).
+  impact: |
+    An unauthenticated attacker can read the arguments passed to background jobs (often customer identifiers, e-mail addresses or tokens) and their stack traces, delete or requeue jobs, and trigger recurring jobs on demand.
+  remediation: |
+    Enable dashboard basic authentication (JobRunrDashboardWebServerConfiguration.andBasicAuthentication, or the jobrunr.dashboard.username / jobrunr.dashboard.password properties), keep port 8000 on a management network, or put the dashboard behind an authenticating reverse proxy.
+  reference:
+    - https://www.jobrunr.io/en/documentation/background-methods/dashboard/
+    - https://github.com/jobrunr/jobrunr/blob/master/core/src/main/java/org/jobrunr/dashboard/JobRunrApiHandler.java
+  metadata:
+    max-request: 1
+    vendor: jobrunr
+    product: jobrunr
+    shodan-query: http.title:"JobRunr"
+    fofa-query: title="JobRunr"
+  tags: misconfig,unauth,jobrunr,java,jobs,scheduler,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/jobs?state=SUCCEEDED"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"currentPage":'
+          - '"totalPages":'
+          - '"hasPrevious":'
+          - '"hasNext":'
+          - '"items":['
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: job_class
+        part: body
+        group: 1
+        regex:
+          - '"jobDetails":\{"className":"([^"]+)"'

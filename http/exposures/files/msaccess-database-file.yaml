@@ -1,0 +1,58 @@
+id: msaccess-database-file
+
+info:
+  name: Microsoft Access Database File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A Microsoft Access database (.mdb) is served at a common classic-ASP location such as /db/ or /database/. Only the first 64 bytes are read to confirm the Jet or ACE file header; the whole database, usually including user tables and password fields, can be downloaded.
+  remediation: |
+    Move Access databases outside the web root (for example App_Data, which IIS never serves), remove the exposed file, and treat its contents as disclosed.
+  reference:
+    - https://github.com/mdbtools/mdbtools/blob/dev/HACKING.md
+    - https://www.tenable.com/plugins/was/113448
+    - https://github.com/maurosoria/dirsearch/blob/master/db/dicc.txt
+  classification:
+    cpe: cpe:2.3:a:microsoft:access:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 8
+    vendor: microsoft
+    product: access
+  tags: microsoft,access,mdb,asp,database,exposure,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/database.mdb"
+      - "{{BaseURL}}/db.mdb"
+      - "{{BaseURL}}/data.mdb"
+      - "{{BaseURL}}/db/database.mdb"
+      - "{{BaseURL}}/db/main.mdb"
+      - "{{BaseURL}}/database/database.mdb"
+      - "{{BaseURL}}/database/db.mdb"
+      - "{{BaseURL}}/data/data.mdb"
+
+    headers:
+      Range: bytes=0-63
+    max-size: 1024
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\x00\x01\x00\x00Standard (?:Jet|ACE) DB\x00'
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: engine
+        group: 1
+        regex:
+          - '^\x00\x01\x00\x00Standard (Jet|ACE) DB'

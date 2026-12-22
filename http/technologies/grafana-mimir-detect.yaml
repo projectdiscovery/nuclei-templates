@@ -1,0 +1,55 @@
+id: grafana-mimir-detect
+
+info:
+  name: Grafana Mimir - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Grafana Mimir metrics backend was detected through its unauthenticated build information endpoint or its admin index page.
+    The HTTP API listens on TCP 8080 by default.
+  reference:
+    - https://grafana.com/docs/mimir/latest/references/http-api/
+    - https://github.com/grafana/mimir/blob/main/pkg/util/version/info_handler.go
+    - https://github.com/grafana/mimir/blob/main/pkg/api/index.gohtml
+  classification:
+    cpe: cpe:2.3:a:grafana:enterprise_metrics:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: grafana
+    product: enterprise_metrics
+    shodan-query: http.title:"Grafana Mimir"
+    fofa-query: title="Grafana Mimir"
+  tags: tech,grafana,mimir,enterprise_metrics,metrics,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/status/buildinfo"
+      - "{{BaseURL}}/prometheus/api/v1/status/buildinfo"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: buildinfo
+        part: body
+        words:
+          - '"application":"Grafana Mimir"'
+
+      - type: word
+        name: admin-index
+        part: body
+        words:
+          - '<h1>Grafana Mimir Admin</h1>'
+          - 'alt="Mimir logo"'
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"application":"Grafana Mimir","version":"v?([^"]+)"'

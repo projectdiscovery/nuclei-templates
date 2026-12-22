@@ -1,0 +1,53 @@
+id: mockserver-unauth
+
+info:
+  name: MockServer - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    MockServer control plane was reachable without authentication and returned the full server configuration from /mockserver/configuration (MockServer 9.x).
+    With an open control plane anyone can read recorded requests and responses (often with real headers and tokens), add expectations, and create forward/proxy actions that make the server call arbitrary URLs.
+  remediation: |
+    Enable control-plane authentication (mockserver.controlPlaneJWTAuthenticationRequired, controlPlaneBasicAuthenticationRequired or controlPlaneTLSMutualAuthenticationRequired) and do not expose MockServer to untrusted networks.
+  reference:
+    - https://www.mock-server.com/mock_server/control_plane_authorisation.html
+    - https://www.mock-server.com/mock_server/configuration_properties.html
+    - https://github.com/mock-server/mockserver
+  metadata:
+    max-request: 1
+    vendor: mock-server
+    product: mockserver
+    shodan-query: http.title:"MockServer Dashboard"
+    fofa-query: title="MockServer Dashboard"
+  tags: misconfig,unauth,mock-server,mockserver,mock,proxy
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/mockserver/configuration"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"controlPlaneJWTAuthenticationRequired"'
+          - '"attemptToProxyIfNoMatchingExpectation"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?im)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)'

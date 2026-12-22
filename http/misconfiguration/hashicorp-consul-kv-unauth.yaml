@@ -1,0 +1,58 @@
+id: hashicorp-consul-kv-unauth
+
+info:
+  name: HashiCorp Consul KV Store - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    HashiCorp Consul KV store key names were listed without a token. ACLs are disabled by default (or the anonymous token can read keys), so anyone who reaches the HTTP API on 8500 can read, and usually write, application configuration and secrets kept in KV.
+    The check lists top-level key prefixes only (GET /v1/kv/?keys&separator=/) and never reads values.
+  remediation: |
+    Enable Consul ACLs with default_policy = "deny", give the anonymous token no key or key_prefix read rules, and do not expose the HTTP API (8500) to untrusted networks.
+  reference:
+    - https://developer.hashicorp.com/consul/api-docs/kv
+    - https://developer.hashicorp.com/consul/docs/security/acl
+  classification:
+    cpe: cpe:2.3:a:hashicorp:consul:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hashicorp
+    product: consul
+    shodan-query:
+      - product:"Consul"
+      - http.title:"Consul by HashiCorp"
+    fofa-query: title="consul by hashicorp"
+  tags: hashicorp,consul,kv,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/kv/?keys&separator=/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^X-Consul-Index:\s*[0-9]+'
+
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\s*"[^"]+"'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: key_prefixes
+        part: body
+        json:
+          - '.[]'

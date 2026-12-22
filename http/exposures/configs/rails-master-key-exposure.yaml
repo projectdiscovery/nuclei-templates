@@ -1,0 +1,53 @@
+id: rails-master-key-exposure
+
+info:
+  name: Ruby on Rails master.key / Secret Key Base File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A Ruby on Rails secret file is served because the web server's root points at the application directory instead of public/: config/master.key (or a per-environment config/credentials/<env>.key), which decrypts the encrypted credentials, or tmp/local_secret.txt / tmp/development_secret.txt, which holds a secret_key_base. With these an attacker can read every stored credential and forge signed or encrypted cookies.
+  remediation: |
+    Point the web server's document root at the application's public/ directory, remove the key files from any served location, and rotate the master key, secret_key_base and every credential stored in the encrypted credentials file.
+  reference:
+    - https://guides.rubyonrails.org/security.html#custom-credentials
+    - https://github.com/rails/rails/blob/main/activesupport/lib/active_support/encrypted_file.rb
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/application/configuration.rb
+    - https://www.gitguardian.com/remediation/rails-master-key
+  metadata:
+    max-request: 6
+    vendor: rubyonrails
+    product: rails
+  tags: exposure,config,rails,ruby,secret,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config/master.key"
+      - "{{BaseURL}}/config/credentials/production.key"
+      - "{{BaseURL}}/config/credentials/staging.key"
+      - "{{BaseURL}}/config/credentials/development.key"
+      - "{{BaseURL}}/tmp/local_secret.txt"
+      - "{{BaseURL}}/tmp/development_secret.txt"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\A[0-9a-f]{32}\s*\z'
+          - '\A[0-9a-f]{128}\s*\z'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

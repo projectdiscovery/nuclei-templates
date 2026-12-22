@@ -1,0 +1,51 @@
+id: firebase-emulator-debug-log
+
+info:
+  name: Firebase Emulator Debug Logs - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    Log files written by the Firebase Local Emulator Suite (firestore-debug.log, database-debug.log, pubsub-debug.log) are served from the web root. They show that the Firebase project directory is published and leak emulator endpoints, database namespaces and project ids. firebase-debug.log is covered by the firebase-debug-log template.
+  remediation: |
+    Remove the *-debug.log files and deploy only the public/build directory, or deny *.log in the web server configuration.
+  reference:
+    - https://firebase.google.com/docs/emulator-suite/install_and_configure
+    - https://github.com/firebase/firebase-tools/blob/master/src/emulator/downloadableEmulators.ts
+  metadata:
+    max-request: 3
+    vendor: google
+    product: firebase
+  tags: exposure,logs,firebase,google,debug,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/firestore-debug.log"
+      - "{{BaseURL}}/database-debug.log"
+      - "{{BaseURL}}/pubsub-debug.log"
+
+    stop-at-first-match: true
+    max-size: 65536
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # Cloud Firestore emulator
+          - 'contains(body, "FIRESTORE_EMULATOR_HOST") && regex("API endpoint: https?://", body) && (contains(body, "Dev App Server is now running") || contains(body, "com.google.cloud.datastore.emulator"))'
+          # Realtime Database emulator
+          - 'regex("com\\.firebase\\.(server\\.forge\\.App|core\\.namespace\\.)", body) && regex("Listening at [0-9a-zA-Z.:\\[\\]-]+:[0-9]+|-default-rtdb", body)'
+          # Pub/Sub emulator
+          - 'contains(body, "This is the Google Pub/Sub fake.") && contains(body, "com.google.cloud.pubsub.testing")'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

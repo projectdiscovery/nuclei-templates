@@ -1,0 +1,50 @@
+id: aspire-dashboard-unauth
+
+info:
+  name: .NET Aspire Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The .NET Aspire dashboard runs in unsecured mode (Dashboard:Frontend:AuthMode=Unsecured, ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS or DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS), so its structured logs page answers anonymous requests instead of redirecting to /login or to the OpenID Connect provider.
+    Anyone who can reach it can read resource environment variables, console logs, structured logs and traces, which often contain connection strings and other secrets.
+  impact: |
+    Unauthenticated users can read application telemetry and resource configuration, including secrets passed to resources through environment variables.
+  remediation: |
+    Remove the unsecured setting so the dashboard uses browser-token or OpenID Connect authentication, and do not expose the dashboard port (18888) outside the development machine.
+  reference:
+    - https://aspire.dev/dashboard/security-considerations/
+    - https://aspire.dev/dashboard/configuration/
+    - https://github.com/dotnet/aspire/blob/main/src/Aspire.Dashboard/DashboardWebApplication.cs
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: aspire
+    shodan-query: http.html:"Aspire.Dashboard.styles.css"
+    fofa-query: body="Aspire.Dashboard.styles.css"
+  tags: misconfig,unauth,exposure,microsoft,aspire,dotnet,dashboard
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/structuredlogs"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - 'href="Aspire.Dashboard.styles.css"'
+          - '_content/Microsoft.FluentUI.AspNetCore.Components/'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '<meta name="aspire-version" content="([0-9]+\.[0-9]+(?:\.[0-9]+)?)'

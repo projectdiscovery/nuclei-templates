@@ -1,0 +1,52 @@
+id: riverui-unauth
+
+info:
+  name: River UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    River UI answered its queue API without authentication and listed the River job queues with job counts. Basic auth is only enabled when RIVER_BASIC_AUTH_USER and RIVER_BASIC_AUTH_PASS are set (or the embedding app adds its own middleware), so anyone who reaches it can read job arguments and cancel, retry or delete jobs.
+    The template reads the queue list only (GET /api/queues).
+  impact: |
+    Unauthenticated users can read job arguments and errors and can cancel, retry, delete jobs and pause queues.
+  remediation: |
+    Set RIVER_BASIC_AUTH_USER and RIVER_BASIC_AUTH_PASS for the riverui executable, wrap an embedded River UI handler in the application's authentication middleware, and keep the dashboard off public networks.
+  reference:
+    - https://riverqueue.com/docs/river-ui
+    - https://github.com/riverqueue/riverui/blob/master/docs/README.md
+    - https://github.com/riverqueue/riverui/blob/master/handler_api_endpoint.go
+  metadata:
+    max-request: 2
+    vendor: riverqueue
+    product: riverui
+  tags: misconfig,unauth,exposure,riverqueue,riverui,river,queue,postgres,golang,dashboard
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/queues"
+      - "{{BaseURL}}/riverui/api/queues"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '{"data":['
+          - '"count_available":'
+          - '"count_running":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: queues
+        part: body
+        group: 1
+        regex:
+          - '"name":"([^"]+)","paused_at"'

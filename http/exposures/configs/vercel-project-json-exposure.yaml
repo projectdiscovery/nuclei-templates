@@ -1,0 +1,57 @@
+id: vercel-project-json-exposure
+
+info:
+  name: Vercel CLI Project Link (.vercel) - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    The Vercel CLI link directory is served from the web root: .vercel/project.json (projectId, orgId, project name and, after `vercel pull`, the build settings) or .vercel/repo.json (monorepo project ids and directories). It shows that the project directory, which may also hold .vercel/.env.*.local files, is published.
+  remediation: |
+    Deploy only the build output, not the project directory, or deny .vercel/ in the web server configuration.
+  reference:
+    - https://vercel.com/docs/cli/project-linking
+    - https://vercel.com/docs/cli/pull
+    - https://github.com/vercel/vercel/blob/main/packages/cli/src/util/projects/link.ts
+  metadata:
+    max-request: 2
+    vendor: vercel
+    product: vercel_cli
+  tags: exposure,config,vercel,paas,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vercel/project.json"
+      - "{{BaseURL}}/.vercel/repo.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # project.json written by `vercel link` / `vercel pull`
+          - 'regex("\"projectId\"\\s*:\\s*\"[A-Za-z0-9_]+\"", body) && regex("\"orgId\"\\s*:\\s*\"[A-Za-z0-9_]+\"", body)'
+          # project.json of a repo-linked project (settings only)
+          - 'regex("\"settings\"\\s*:\\s*\\{", body) && contains(body, "\"outputDirectory\"") && contains(body, "\"directoryListing\"")'
+          # repo.json written by `vercel link --repo`
+          - 'contains(body, "\"remoteName\"") && regex("\"projects\"\\s*:\\s*\\[", body) && regex("\"id\"\\s*:\\s*\"prj_", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '"projectName"\s*:\s*"([^"]+)"'

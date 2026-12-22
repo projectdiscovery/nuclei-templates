@@ -1,0 +1,56 @@
+id: temporal-web-ui-panel
+
+info:
+  name: Temporal Web UI Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Temporal Web UI was detected through its unauthenticated /api/v1/settings endpoint, which also reports the UI version and whether authentication is enabled.
+    The UI listens on TCP 8080 (standalone temporalio/ui) or 8233 (Temporal CLI dev server) by default.
+  reference:
+    - https://github.com/temporalio/ui
+    - https://github.com/temporalio/ui/blob/main/server/server/route/api.go
+    - https://docs.temporal.io/web-ui
+  classification:
+    cpe: cpe:2.3:a:temporal:temporal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: temporal
+    product: temporal
+    shodan-query: http.favicon.hash:557327884
+  tags: panel,temporal,workflow,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/settings"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"ShowTemporalSystemNamespace":'
+          - '"DefaultNamespace":'
+          - '"Codec":{'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"Auth":\{"Enabled":(true|false)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"Version":"v?([0-9]+\.[0-9]+\.[0-9]+)"'
+
+      - type: regex
+        name: auth_enabled
+        part: body
+        group: 1
+        regex:
+          - '"Auth":\{"Enabled":(true|false)'

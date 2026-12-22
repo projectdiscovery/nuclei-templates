@@ -1,0 +1,68 @@
+id: miniprofiler-detect
+
+info:
+  name: MiniProfiler - Detect
+  author: pdneo
+  severity: info
+  description: |
+    MiniProfiler (MiniProfiler for .NET / ASP.NET Core, or rack-mini-profiler for Ruby) was detected via its X-MiniProfiler-Ids header, injected script tag or include script.
+    A profiler answering anonymous requests in production usually means profiling data (request timings, SQL text) is reachable by anyone.
+  reference:
+    - https://github.com/MiniProfiler/dotnet/blob/main/src/MiniProfiler.Shared/Internal/Render.cs
+    - https://github.com/MiniProfiler/dotnet/blob/main/src/MiniProfiler.AspNetCore/MiniProfilerMiddleware.cs
+    - https://github.com/MiniProfiler/rack-mini-profiler
+  classification:
+    cpe: cpe:2.3:a:miniprofiler:rack-mini-profiler:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: miniprofiler
+    product: rack-mini-profiler
+    shodan-query: http.html:"mini-profiler-resources"
+    fofa-query: body="mini-profiler-resources"
+  tags: tech,miniprofiler,rack-mini-profiler,aspnet,rails,debug,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+      - "{{BaseURL}}/mini-profiler-resources/includes.min.js"
+      - "{{BaseURL}}/mini-profiler-resources/includes.js"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: miniprofiler-ids-header
+        part: header
+        regex:
+          - '(?im)^x-miniprofiler-ids:'
+
+      - type: regex
+        name: injected-script
+        part: body
+        regex:
+          - 'id="mini-profiler"[^>]+src="[^"]*/includes(?:\.min)?\.js\?v='
+
+      - type: word
+        name: dotnet-includes
+        part: body
+        words:
+          - "StackExchange.Profiling"
+          - "window.MiniProfiler=(new StackExchange.Profiling.MiniProfiler).init()"
+        condition: and
+
+      - type: word
+        name: rack-includes
+        part: body
+        words:
+          - "var _MiniProfiler = (function()"
+          - "window.MiniProfiler = _MiniProfiler;"
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'data-version="([0-9]+\.[0-9]+\.[0-9]+)'

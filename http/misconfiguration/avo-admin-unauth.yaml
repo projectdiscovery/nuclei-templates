@@ -1,0 +1,58 @@
+id: avo-admin-unauth
+
+info:
+  name: Avo Admin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    An Avo admin panel was served without authentication at /avo and listed the application's resources.
+    Avo has no authentication of its own: until the app sets config.authenticate_with (or wraps the mount in an authenticated route), anonymous users get the CRUD pages for every resource.
+  impact: |
+    Anyone can list, view, edit and delete the records of every model the panel exposes and run its actions.
+  remediation: |
+    Configure config.authenticate_with and config.current_user_method in config/initializers/avo.rb, or mount Avo inside an authenticated route block (for example `authenticate :user, ->(user) { user.admin? } do mount_avo end`).
+  reference:
+    - https://docs.avohq.io/3.0/authentication.html
+    - https://github.com/avo-hq/avo/blob/main/app/views/layouts/avo/application.html.erb
+    - https://github.com/avo-hq/avo/blob/main/app/views/avo/partials/_javascript.html.erb
+  metadata:
+    max-request: 1
+    vendor: avo-hq
+    product: avo
+  tags: misconfig,unauth,exposure,avo,avo-hq,rails,ruby,panel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/avo"
+
+    # /avo redirects to the first resource (or the configured home page)
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Built with Avo"
+          - "Avo.configuration.root_path = '"
+        condition: and
+
+      # resource links in the sidebar, rendered only for a signed-in (or unauthenticated-by-design) session
+      - type: regex
+        part: body
+        regex:
+          - 'href="[^"]*/resources/[a-z0-9_]+"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: resources
+        part: body
+        group: 1
+        regex:
+          - 'href="/avo/resources/([a-z0-9_]+)"'

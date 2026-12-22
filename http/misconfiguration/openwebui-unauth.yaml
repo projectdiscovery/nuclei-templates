@@ -1,0 +1,58 @@
+id: openwebui-unauth
+
+info:
+  name: Open WebUI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Open WebUI runs with authentication disabled (WEBUI_AUTH=False), or has no account yet so the first visitor can register as the administrator. The template reads the public /api/config endpoint, which reports both states ("auth":false, "onboarding":true). With WEBUI_AUTH=False any visitor is signed in as the admin@localhost administrator without a password.
+  impact: |
+    Anonymous users get administrator access: all chats, uploaded documents and knowledge bases, the configured model connections and their API keys, and Tools and Functions, which run arbitrary Python code on the server.
+  remediation: |
+    Do not deploy Open WebUI with WEBUI_AUTH=False on a reachable network, create the administrator account right after installation, and keep the instance behind a VPN or an authenticating reverse proxy.
+  reference:
+    - https://docs.openwebui.com/getting-started/env-configuration/
+    - https://github.com/open-webui/open-webui/blob/main/backend/open_webui/main.py
+    - https://github.com/open-webui/open-webui/blob/main/backend/open_webui/routers/auths.py
+  metadata:
+    max-request: 1
+    vendor: openwebui
+    product: open-webui
+    shodan-query:
+      - http.favicon.hash:-286484075
+      - http.title:"Open WebUI"
+    fofa-query: title="Open WebUI"
+  tags: misconfig,unauth,exposure,openwebui,open-webui,llm,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: auth-disabled
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"name\":\"[^\"]*Open WebUI", body)'
+          - 'contains(body, "\"features\":{")'
+          - 'contains(body, "\"auth\":false")'
+        condition: and
+
+      - type: dsl
+        name: admin-signup-open
+        dsl:
+          - 'status_code == 200'
+          - 'regex("\"name\":\"[^\"]*Open WebUI", body)'
+          - 'contains(body, "\"onboarding\":true")'
+          - 'contains(body, "\"auth\":true")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version":"([0-9][0-9.]*)"'

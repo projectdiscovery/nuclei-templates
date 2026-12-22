@@ -1,0 +1,52 @@
+id: arkime-viewer-panel
+
+info:
+  name: Arkime (Moloch) Viewer Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Arkime (formerly Moloch) full packet capture viewer was detected.
+    The viewer listens on 8005 by default; its /eshealth.json endpoint and Digest/Basic realm "Moloch" are reachable without credentials.
+  reference:
+    - https://arkime.com/
+    - https://github.com/arkime/arkime/blob/main/viewer/viewer.js
+    - https://github.com/arkime/arkime/blob/main/viewer/db.js
+    - https://github.com/arkime/arkime/blob/main/common/auth.js
+  metadata:
+    max-request: 2
+    vendor: arkime
+    product: arkime
+    shodan-query: 'port:8005 "realm=\"Moloch\""'
+    fofa-query: header="realm=\"Moloch\""
+  tags: panel,arkime,moloch,pcap,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/eshealth.json"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: eshealth
+        part: body
+        words:
+          - '"molochDbVersion"'
+          - '"cluster_name"'
+        condition: and
+
+      - type: regex
+        name: auth-realm
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*(?:Digest|Basic) realm="Moloch"'
+
+    extractors:
+      - type: regex
+        name: db_version
+        part: body
+        group: 1
+        regex:
+          - '"molochDbVersion"\s*:\s*([0-9]+)'

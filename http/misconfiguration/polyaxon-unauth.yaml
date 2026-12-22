@@ -1,0 +1,52 @@
+id: polyaxon-unauth
+
+info:
+  name: Polyaxon - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Polyaxon Community Edition API answers without authentication; CE ships no user management or auth layer. The template confirms the Polyaxon UI page and lists the projects of the default organization, both read-only GET requests.
+  impact: |
+    Remote attackers can list projects and runs, read run outputs, logs and artifacts, and submit new operations, which run attacker-chosen containers on the connected Kubernetes cluster.
+  remediation: |
+    Put Polyaxon CE behind an authenticating reverse proxy or VPN (or use an edition with authentication), and do not expose the gateway to untrusted networks.
+  reference:
+    - https://polyaxon.com/docs/setup/
+    - https://github.com/polyaxon/haupt
+  metadata:
+    max-request: 2
+    vendor: polyaxon
+    product: polyaxon
+    shodan-query: http.title:"Polyaxon"
+    fofa-query: title=="Polyaxon"
+  tags: misconfig,unauth,exposure,polyaxon,mlops,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/default/projects/list?limit=5"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Polyaxon</title>") && regex("/static/dist/js/0\\.bundle\\.js\\?version=", body_1)'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\{\"count\":[0-9]+,\"next\":(null|\"[^\"]*\"),\"previous\":(null|\"[^\"]*\"),\"results\":\\[", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body_1
+        group: 1
+        regex:
+          - '/static/dist/js/0\.bundle\.js\?version=([0-9]+\.[0-9]+\.[0-9]+)'
+
+      - type: regex
+        name: project
+        part: body_2
+        group: 1
+        regex:
+          - '"uuid":"[0-9a-f]{32}","name":"([^"]+)"'

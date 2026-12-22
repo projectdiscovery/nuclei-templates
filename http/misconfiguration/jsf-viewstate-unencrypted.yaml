@@ -1,0 +1,50 @@
+id: jsf-viewstate-unencrypted
+
+info:
+  name: JSF ViewState Not Encrypted - Java Serialized Object
+  author: pdneo
+  severity: high
+  description: |
+    A JavaServer Faces page carries a javax.faces.ViewState (or jakarta.faces.ViewState) field whose value is a plain or gzip-compressed Java serialized object (base64 rO0AB / H4sI) instead of an encrypted blob or a server-side state id. This happens with Mojarra client-side state saving and com.sun.faces.disableClientStateEncryption=true, or MyFaces with org.apache.myfaces.USE_ENCRYPTION=false (client or server state saving).
+  impact: |
+    The server deserializes the ViewState it receives on every postback, so an attacker can submit a crafted serialized object; with a usable gadget chain on the classpath this is remote code execution.
+  remediation: |
+    Keep ViewState encryption on (Mojarra: do not set com.sun.faces.disableClientStateEncryption, set a ClientStateSavingPassword; MyFaces: keep org.apache.myfaces.USE_ENCRYPTION=true with a strong SECRET and MAC_SECRET), or use server-side state saving with Mojarra.
+  reference:
+    - https://github.com/zaproxy/zap-extensions/blob/main/addOns/pscanrules/src/main/java/org/zaproxy/zap/extension/pscanrules/InsecureJsfViewStatePassiveScanRule.java
+    - https://myfaces.apache.org/#/core23?id=security
+    - https://github.com/vulhub/vulhub/tree/master/mojarra/jsf-viewstate-deserialization
+  classification:
+    cpe: cpe:2.3:a:oracle:mojarra:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 5
+    vendor: oracle
+    product: mojarra
+  tags: misconfig,jsf,java,deserialization,viewstate,mojarra,myfaces,oracle,apache
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+      - "{{BaseURL}}/login.xhtml"
+      - "{{BaseURL}}/index.xhtml"
+      - "{{BaseURL}}/login.jsf"
+      - "{{BaseURL}}/index.jsf"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: java-serialized
+        part: body
+        regex:
+          - '(?i)<input[^>]+name="(?:javax|jakarta)\.faces\.ViewState"[^>]+value="rO0AB'
+          - '(?i)<input[^>]+value="rO0AB[^"]*"[^>]+name="(?:javax|jakarta)\.faces\.ViewState"'
+
+      - type: regex
+        name: gzip-java-serialized
+        part: body
+        regex:
+          - '(?i)<input[^>]+name="(?:javax|jakarta)\.faces\.ViewState"[^>]+value="H4sI'
+          - '(?i)<input[^>]+value="H4sI[^"]*"[^>]+name="(?:javax|jakarta)\.faces\.ViewState"'

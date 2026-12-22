@@ -1,0 +1,52 @@
+id: openvino-model-server-unauth
+
+info:
+  name: OpenVINO Model Server - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    OpenVINO Model Server returns the status of every served model from GET /v1/config without credentials. OVMS has no authentication on its TensorFlow Serving and KServe APIs; the optional --api_key_file only protects the OpenAI-compatible generative endpoints. The template first confirms OVMS through its GET /v2 server metadata.
+  impact: |
+    Anyone who can reach the REST port can enumerate the served models and versions, read their input and output metadata, and run inference on them through the KServe (/v2/models/<name>/infer) and TensorFlow Serving (/v1/models/<name>:predict) APIs at the owner's compute cost.
+  remediation: |
+    Bind the REST and gRPC ports to an internal interface (--rest_bind_address, --grpc_bind_address) and put OVMS behind an authenticating reverse proxy or service mesh policy. Set --api_key_file to protect the OpenAI-compatible endpoints.
+  reference:
+    - https://docs.openvino.ai/2025/model-server/ovms_docs_rest_api_tfs.html
+    - https://docs.openvino.ai/2025/model-server/ovms_docs_security.html
+    - https://github.com/openvinotoolkit/model_server/blob/main/src/http_rest_api_handler.cpp
+  metadata:
+    max-request: 2
+    vendor: intel
+    product: openvino_model_server
+    shodan-query: '"OpenVINO Model Server"'
+  tags: misconfig,unauth,intel,openvino,ovms,ai,ml,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v2"
+      - "{{BaseURL}}/v1/config"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"name\"\\s*:\\s*\"OpenVINO Model Server\"\\s*,\\s*\"version\"\\s*:", body_1)'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\{\\s*\"[^\"]+\"\\s*:\\s*\\{\\s*\"model_version_status\"\\s*:\\s*\\[\\s*\\{\\s*\"version\"\\s*:\\s*\"[0-9]+\"\\s*,\\s*\"state\"\\s*:", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: model
+        group: 1
+        regex:
+          - '"([^"]+)"\s*:\s*\{\s*"model_version_status"'
+
+      - type: regex
+        part: body_1
+        name: version
+        group: 1
+        regex:
+          - '"name"\s*:\s*"OpenVINO Model Server"\s*,\s*"version"\s*:\s*"([0-9]+(?:\.[0-9]+)+)'

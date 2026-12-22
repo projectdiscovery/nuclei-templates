@@ -1,0 +1,49 @@
+id: duo-network-gateway-panel
+
+info:
+  name: Duo Network Gateway Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Duo Network Gateway (DNG) administrative console login page or user-facing access portal was detected.
+    The admin console is published on port 8443 by default, while the portal uses 80/443.
+  reference:
+    - https://duo.com/docs/dng
+    - https://hub.docker.com/r/duosecurity/network-gateway
+    - https://github.com/rapid7/recog/blob/main/xml/html_title.xml
+  metadata:
+    max-request: 2
+    vendor: duo
+    product: network_gateway
+    shodan-query: http.title:"Duo Network Gateway"
+    fofa-query: title="Duo Network Gateway"
+  tags: panel,duo,cisco,network-gateway,dng,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login"
+
+    host-redirects: true
+    max-redirects: 2
+
+    matchers:
+      - type: regex
+        name: admin-console
+        part: body
+        regex:
+          - '<title>(?:Login|Set Password) - Duo Network Gateway</title>'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/duo"
+
+    matchers:
+      - type: dsl
+        name: portal
+        dsl:
+          - 'status_code == 303'
+          - 'contains(server, "Duo/")'
+          - 'contains(header, "https://*.fed.trustedpath.info")'
+          - 'contains(location, "/login?final_redirect=")'
+        condition: and

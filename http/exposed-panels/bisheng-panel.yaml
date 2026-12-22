@@ -1,0 +1,46 @@
+id: bisheng-panel
+
+info:
+  name: Bisheng Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Bisheng (DataElem) LLM application platform web console was detected. The nginx frontend listens on 3001 by default.
+  reference:
+    - https://github.com/dataelement/bisheng
+    - https://github.com/dataelement/bisheng/blob/main/src/frontend/platform/index.html
+    - https://github.com/dataelement/bisheng/blob/main/src/backend/bisheng/api/v1/endpoints.py
+  metadata:
+    max-request: 2
+    vendor: dataelement
+    product: bisheng
+    shodan-query: http.title:"BISHENG"
+    fofa-query: title="BISHENG"
+  tags: panel,dataelement,bisheng,llm,ai,rag,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/env"
+
+    # matchers are re-evaluated after every response: both wait for the 2nd one, so a host reports once
+    req-condition: true
+    matchers:
+      - type: dsl
+        name: v1
+        dsl:
+          - 'contains(body_1, "<title>BISHENG</title>") && status_code_2 > 0'
+
+      - type: dsl
+        name: v2-v3
+        dsl:
+          - 'regex("src=\"/assets/bisheng/config\\.js\\?v=[0-9]+\"", body_1) && status_code_2 > 0'
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '"status_message":"SUCCESS","data":\{.*"version":"v?([0-9][0-9a-zA-Z.\-]*)"'

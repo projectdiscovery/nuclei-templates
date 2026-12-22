@@ -1,0 +1,39 @@
+id: dancer-show-errors
+
+info:
+  name: Perl Dancer / Dancer2 show_errors Debug Page - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Perl Dancer or Dancer2 application has show_errors (Dancer 1, Dancer2 before 1.0) or show_stacktrace (Dancer2 1.0+) enabled, as generated apps do in their development environment, and an error on the home page rendered the debug error page. It shows the stack trace with file paths, the full application settings (including plugin and database configuration) and the PSGI environment of the request.
+  remediation: |
+    Disable show_errors / show_stacktrace (and run with the production environment, e.g. plackup -E deployment or DANCER_ENVIRONMENT=production) on internet-facing deployments.
+  reference:
+    - https://metacpan.org/pod/Dancer2::Config#show_stacktrace
+    - https://metacpan.org/pod/Dancer::Config#show_errors
+    - https://github.com/PerlDancer/Dancer2/blob/main/lib/Dancer2/Core/Error.pm
+  metadata:
+    max-request: 1
+    vendor: perldancer
+    product: dancer2
+    shodan-query: http.html:"<div class=\"title\">Stack</div>"
+  tags: misconfig,debug,dancer,dancer2,perl,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<div class="title">Stack</div><pre class="content">'
+          - '<div class="title">Environment</div><pre class="content">'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '<div class="title">Settings</div><pre class="content">\{?\s*<span class="key">'

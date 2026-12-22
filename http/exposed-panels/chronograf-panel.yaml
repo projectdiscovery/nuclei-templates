@@ -1,0 +1,53 @@
+id: chronograf-panel
+
+info:
+  name: Chronograf Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    InfluxData Chronograf, the web UI of the InfluxDB 1.x TICK stack, was detected.
+    The UI listens on port 8888 by default, and every response carries an X-Chronograf-Version header, including when OAuth is enabled.
+  reference:
+    - https://docs.influxdata.com/chronograf/v1/
+    - https://github.com/influxdata/chronograf/blob/master/server/server.go
+    - https://github.com/influxdata/chronograf/blob/master/ui/src/index.html
+  classification:
+    cpe: cpe:2.3:a:influxdata:chronograf_docker_image:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: influxdata
+    product: chronograf_docker_image
+    shodan-query:
+      - http.title:"Chronograf"
+      - '"X-Chronograf-Version"'
+    fofa-query: header="X-Chronograf-Version" || title="Chronograf"
+  tags: panel,influxdata,chronograf,influxdb,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: version-header
+        part: header
+        regex:
+          - '(?im)^X-Chronograf-Version:\s*\S+'
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Chronograf</title>"
+          - 'id="react-root"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?im)^X-Chronograf-Version:\s*([0-9][0-9A-Za-z.\-]*)'

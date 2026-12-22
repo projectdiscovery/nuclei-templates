@@ -1,0 +1,57 @@
+id: istiod-debug-unauth
+
+info:
+  name: Istio istiod Debug Endpoints - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Istio control plane (istiod / Pilot) debug endpoints answer without authentication. Before Istio 1.11 every /debug/* handler on the monitoring port (15014) and the HTTP port (8080) was open; since 1.11 they require an XDS client certificate or token, except for requests from localhost. The template reads /debug/registryz, which lists every service in the mesh registry.
+  impact: |
+    An unauthenticated attacker can enumerate the mesh: every Kubernetes service and ServiceEntry hostname with namespace, ports and addresses (/debug/registryz), all Istio routing, security and EnvoyFilter resources (/debug/configz), connected proxies (/debug/syncz) and full Envoy configuration per workload (/debug/config_dump).
+  remediation: |
+    Upgrade Istio to a supported release (1.11 or later authenticates debug endpoints), do not expose istiod ports 15014 and 8080 outside the cluster, and set ENABLE_DEBUG_ON_HTTP=false on istiod if the HTTP debug interface is not needed.
+  reference:
+    - https://istio.io/latest/docs/ops/deployment/application-requirements/#ports-used-by-istio
+    - https://github.com/istio/istio/blob/1.10.6/pilot/pkg/xds/debug.go
+    - https://github.com/istio/istio/blob/1.11.0/pilot/pkg/xds/debug.go
+  classification:
+    cpe: cpe:2.3:a:istio:istio:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: istio
+    product: istio
+    shodan-query: http.title:"Pilot Debug Console"
+    fofa-query: title="Pilot Debug Console"
+  tags: misconfig,unauth,exposure,istio,istiod,pilot,service-mesh,kubernetes
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/debug/registryz"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\[\s*\{\s*"Attributes":\s*\{'
+          - '"hostname":\s*"[^"]+"'
+          - '\{\}\]\s*$'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: hostnames
+        group: 1
+        regex:
+          - '"hostname":\s*"([^"]+)"'

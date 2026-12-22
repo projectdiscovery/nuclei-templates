@@ -1,0 +1,48 @@
+id: browser-use-webui-unauth
+
+info:
+  name: Browser Use WebUI - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Browser Use WebUI (the Gradio front end for the browser-use AI browser agent, default port 7788) is reachable without authentication; webui.py launches Gradio without auth. The template reads the Gradio /config endpoint and matches the app title and header that only an unauthenticated session can see.
+  impact: |
+    Remote attackers can drive the browser agent with the owner's LLM API keys, browse internal sites and local files through the server's browser, read agent results, and load an MCP server configuration whose stdio servers run arbitrary commands on the host.
+  remediation: |
+    Bind the WebUI to 127.0.0.1 (the default --ip), or put it behind an authenticating reverse proxy or VPN; do not publish port 7788 on untrusted networks.
+  reference:
+    - https://github.com/browser-use/web-ui
+    - https://github.com/browser-use/web-ui/blob/main/src/webui/interface.py
+  metadata:
+    max-request: 1
+    vendor: browser-use
+    product: web-ui
+    shodan-query: http.html:"Browser Use WebUI"
+  tags: misconfig,unauth,exposure,browser-use,web-ui,gradio,agent,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"title":"Browser Use WebUI"'
+          - 'Control your browser with AI assistance'
+          - '"mode":"blocks"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: gradio_version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9]+\.[0-9]+\.[0-9]+)"'

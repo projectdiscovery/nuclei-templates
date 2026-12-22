@@ -1,0 +1,57 @@
+id: langserve-unauth
+
+info:
+  name: LangServe - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    A LangServe application exposes its runnable routes without authentication (add_routes() adds no auth unless dependencies are passed). The template reads a route from /openapi.json and loads that route's playground page, which only renders when the route's invoke, batch and stream endpoints are callable anonymously.
+  impact: |
+    Remote attackers can run the exposed LangChain chains or agents, spending the owner's LLM credits and reaching any tools, retrievers or data sources the chain uses.
+  remediation: |
+    Protect the routes with add_routes(..., dependencies=[...]) or an authenticating reverse proxy, and do not expose LangServe applications to untrusted networks.
+  reference:
+    - https://github.com/langchain-ai/langserve/blob/main/README.md
+    - https://github.com/langchain-ai/langserve/blob/main/langserve/server.py
+    - https://github.com/langchain-ai/langserve/blob/main/langserve/playground/dist/index.html
+  metadata:
+    max-request: 2
+    vendor: langchain
+    product: langserve
+  tags: misconfig,unauth,exposure,langchain,langserve,llm,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+
+    extractors:
+      - type: regex
+        name: langserve_route
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '"(/[^"{}]+)/input_schema"'
+
+  - method: GET
+    path:
+      - "{{RootURL}}{{langserve_route}}/playground/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<title>(?:Chat )?Playground</title>'
+
+      - type: word
+        part: body
+        words:
+          - 'window.INPUT_SCHEMA = '
+          - 'window.CONFIG_SCHEMA = '
+        condition: and
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,69 @@
+id: vercel-flags-discovery-unauth
+
+info:
+  name: Vercel Flags SDK Discovery Endpoint - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Flags SDK discovery endpoint (/.well-known/vercel/flags, or /api/vercel/flags in the Next.js Pages Router) returns the application's feature flag definitions to a request with no Authorization header. The route does not call verifyAccess (or createFlagsDiscoveryEndpoint), so anyone can list every flag with its description, options and default value.
+    This check sends no token, so it does not test the CVE-2025-46332 verifyAccess bypass in flags <= 3.2.0; it finds routes that are open on any version. Vercel's network mitigation for that CVE blocks only the default path on Vercel, not /api/vercel/flags or self-hosted apps.
+  impact: |
+    Unreleased features, internal experiments and the switches that gate them are disclosed, which helps an attacker find hidden functionality and target flag overrides.
+  remediation: |
+    Upgrade to flags 4.x and serve the endpoint through createFlagsDiscoveryEndpoint (or call verifyAccess on the Authorization header and answer 401 when it fails), with FLAGS_SECRET set in every environment.
+  reference:
+    - https://github.com/vercel/flags/security/advisories/GHSA-892p-pqrr-hxqr
+    - https://vercel.com/changelog/information-disclosure-in-flags-sdk-cve-2025-46332
+    - https://github.com/vercel/flags/blob/main/packages/flags/guides/upgrade-to-v4.md
+    - https://github.com/vercel/flags/blob/main/packages/flags/src/next/create-flags-discovery-endpoint.ts
+  classification:
+    cpe: cpe:2.3:a:vercel:flags:*:*:*:*:*:node.js:*:*
+  metadata:
+    max-request: 2
+    vendor: vercel
+    product: flags
+    shodan-query: http.html:"/_next/static"
+    fofa-query: body="/_next/static/"
+  tags: misconfig,exposure,unauth,vercel,flags,nextjs,feature-flags
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.well-known/vercel/flags"
+      - "{{BaseURL}}/api/vercel/flags"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"definitions"\s*:\s*\{\s*"[^"]+"\s*:\s*\{'
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"declaredInCode"\s*:\s*true'
+          - '"options"\s*:\s*\[\s*\{\s*"value"\s*:'
+          - '"origin"\s*:\s*"https?://'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?im)^x-flags-sdk-version:\s*([0-9]+\.[0-9]+\.[0-9]+)'
+
+      - type: regex
+        name: flag
+        part: body
+        group: 1
+        regex:
+          - '(?:"definitions"\s*:\s*\{|\}\s*,)\s*"([A-Za-z0-9_.:-]+)"\s*:\s*\{\s*"(?:options|origin|description|defaultValue|declaredInCode)"'

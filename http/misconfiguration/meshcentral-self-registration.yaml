@@ -1,0 +1,48 @@
+id: meshcentral-self-registration
+
+info:
+  name: MeshCentral - Open Account Registration
+  author: pdneo
+  severity: medium
+  description: |
+    The MeshCentral login page offers the "Create Account" form to anyone (newAccount true) without an account creation token (newAccountPass 0). MeshCentral renders this when the domain sets "newAccounts": true, and also on a server that has no user accounts yet, where the first account created becomes site administrator. The template only reads the login page; no account is created.
+  impact: |
+    Anyone can register an account on the remote management server. With newAccountsRights or newAccountsUserGroups set, new accounts receive device or group access; on a server without users, the first registrant becomes the full site administrator.
+  remediation: |
+    Set "newAccounts": false in the domain section of config.json (or require a token with newAccountsPass, or restrict sign-up with newAccountEmailDomains), create the administrator account immediately after installation, and restart MeshCentral.
+  reference:
+    - https://ylianst.github.io/MeshCentral/meshcentral/config/
+    - https://github.com/Ylianst/MeshCentral/blob/master/webserver.js
+    - https://github.com/Ylianst/MeshCentral/blob/master/views/login.handlebars
+  classification:
+    cpe: cpe:2.3:a:meshcentral:meshcentral:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: meshcentral
+    product: meshcentral
+    shodan-query: http.title:"MeshCentral - Login"
+    fofa-query: title="meshcentral - login"
+  tags: misconfig,registration,meshcentral,remote-access
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "var newAccount = '(?:true|1)';"
+
+      - type: word
+        part: body
+        words:
+          - "var newAccountPass = parseInt('0');"
+          - "Random length string for BREACH mitigation"
+        condition: and
+
+      - type: status
+        status:
+          - 200

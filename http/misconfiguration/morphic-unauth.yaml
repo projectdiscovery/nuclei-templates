@@ -1,0 +1,46 @@
+id: morphic-unauth
+
+info:
+  name: Morphic - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Morphic AI answer engine runs with authentication disabled (ENABLE_AUTH=false, the default in .env.local.example and docker-compose), so every visitor shares one anonymous user and can read the stored chat history. The template confirms the Morphic UI and reads the chat list with a read-only GET /api/chats; it only reports when at least one chat is returned.
+  impact: |
+    Remote attackers can read every stored conversation (search questions and AI answers) of the instance and run searches with the operator's LLM and search API keys.
+  remediation: |
+    Set ENABLE_AUTH=true with Supabase (or another supported auth provider) for any deployment reachable by others, or keep Morphic bound to localhost.
+  reference:
+    - https://github.com/miurla/morphic/blob/main/.env.local.example
+    - https://github.com/miurla/morphic/blob/main/app/api/chats/route.ts
+    - https://github.com/miurla/morphic/blob/main/docker-compose.yaml
+  metadata:
+    max-request: 2
+    vendor: miurla
+    product: morphic
+    shodan-query: http.title:"Morphic" html:"answer engine with a generative UI"
+  tags: misconfig,unauth,exposure,miurla,morphic,llm,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/chats?offset=0&limit=20"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body_1, "<title>Morphic</title>", "answer engine with a generative UI")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\{\"chats\":\\[\\{\"", body_2)'
+          - 'contains_all(body_2, "\"title\":\"", "\"userId\":\"", "\"nextOffset\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: chat_title
+        group: 1
+        regex:
+          - '"title":"([^"]{1,120})"'

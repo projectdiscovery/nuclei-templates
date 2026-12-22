@@ -1,0 +1,54 @@
+id: n8n-unauth
+
+info:
+  name: n8n Owner Setup - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    An n8n instance has not completed its owner setup, so the first visitor can create the instance owner account and take over the instance. The template reads the public /rest/settings endpoint (the same call the login page makes) and matches "showSetupOnFirstLoad":true, which n8n reports while no owner exists.
+  impact: |
+    Remote attackers can claim the owner account without credentials, then read and change every workflow and credential and run arbitrary code on the server through the Code and Execute Command nodes.
+  remediation: |
+    Complete the owner setup immediately after installation, keep n8n off untrusted networks until then, and put the editor behind an authenticating reverse proxy or VPN.
+  reference:
+    - https://docs.n8n.io/hosting/configuration/user-management-self-hosted/
+    - https://github.com/n8n-io/n8n/blob/master/packages/cli/src/controllers/owner.controller.ts
+    - https://github.com/n8n-io/n8n/blob/master/packages/cli/src/services/frontend.service.ts
+  classification:
+    cpe: cpe:2.3:a:n8n:n8n:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 1
+    vendor: n8n
+    product: n8n
+    shodan-query: http.favicon.hash:-831756631
+    fofa-query: title="n8n.io - Workflow Automation"
+  tags: misconfig,unauth,exposure,n8n,workflow,automation,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/rest/settings"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"userManagement":\{[^}]*"showSetupOnFirstLoad":\s*true'
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"versionCli":\s*"([0-9][^"]+)"'

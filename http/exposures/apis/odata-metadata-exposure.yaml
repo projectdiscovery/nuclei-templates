@@ -1,0 +1,49 @@
+id: odata-metadata-exposure
+
+info:
+  name: OData Service Metadata Document - Exposure
+  author: pdneo
+  severity: info
+  description: |
+    An OData service metadata document ($metadata) was reachable without authentication on the route prefix used by ASP.NET (Core) OData. It lists every entity set, entity type, property, navigation property and function the service exposes.
+  reference:
+    - https://learn.microsoft.com/en-us/odata/webapi-8/fundamentals/routing-overview
+    - https://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part2-url-conventions.html
+    - https://stackoverflow.com/questions/79734439/how-can-i-enforce-authentication-for-odata-metadata-endpoints
+  metadata:
+    max-request: 2
+    vendor: microsoft
+    product: asp.net_odata
+    shodan-query: html:"edmx:Edmx"
+    fofa-query: body="edmx:Edmx"
+  tags: exposure,api,odata,aspnet,dotnet,microsoft,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/odata/$metadata"
+      - "{{BaseURL}}/api/odata/$metadata"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<edmx:Edmx\s[^>]*Version="[0-9.]+"'
+          - '<EntityContainer\s'
+          - '<EntitySet\s+Name="'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: entity_set
+        group: 1
+        regex:
+          - '<EntitySet\s+Name="([^"]+)"'

@@ -1,0 +1,56 @@
+id: mattermost-self-registration
+
+info:
+  name: Mattermost - Open Server Self-Registration Enabled
+  author: pdneo
+  severity: medium
+  description: |
+    Mattermost runs as an open server (TeamSettings.EnableOpenServer) with user creation and at least one sign-up method enabled, so anyone can create an account without an invitation and join the open teams. The settings are read from the unauthenticated limited client config (/api/v4/config/client?format=old).
+  impact: |
+    An outsider can create an account and read the public channels, files, user directory and integrations of the company's chat workspace.
+  remediation: |
+    In System Console > Authentication > Signup set "Enable Open Server" to false (invite-only), or set "Restrict new system and team members to specified email domains", or turn off account creation.
+  reference:
+    - https://docs.mattermost.com/administration-guide/configure/authentication-configuration-settings.html
+    - https://github.com/mattermost/mattermost/blob/master/server/config/client.go
+  classification:
+    cpe: cpe:2.3:a:mattermost:mattermost_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: mattermost
+    product: mattermost_server
+    shodan-query: http.title:"Mattermost"
+    fofa-query: title="Mattermost"
+  tags: misconfig,registration,mattermost,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v4/config/client?format=old"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"EnableOpenServer":"true"'
+          - '"EnableUserCreation":"true"'
+          - '"BuildHashEnterprise":'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"EnableSignUpWith(Email|GitLab|Google|Office365|OpenId)":"true"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"Version":"([0-9]+\.[0-9]+\.[0-9]+)"'

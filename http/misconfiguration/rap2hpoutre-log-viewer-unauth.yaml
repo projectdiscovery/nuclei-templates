@@ -1,0 +1,47 @@
+id: rap2hpoutre-log-viewer-unauth
+
+info:
+  name: Laravel Log Viewer (rap2hpoutre) - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The rap2hpoutre/laravel-log-viewer page was reachable without authentication on its documented /logs route and listed the application's log files and entries, with links that download, clear or delete them.
+    The package ships no access control: the route is added by hand and is only protected by whatever middleware the developer attaches to it.
+  remediation: |
+    Put the LogViewerController route behind authentication and an authorisation check (for example ->middleware(['auth', 'can:viewLogs'])), or remove the route in production.
+  reference:
+    - https://github.com/rap2hpoutre/laravel-log-viewer
+    - https://github.com/rap2hpoutre/laravel-log-viewer/blob/master/src/views/log.blade.php
+  metadata:
+    max-request: 1
+    vendor: rap2hpoutre
+    product: laravel-log-viewer
+    shodan-query: http.title:"Laravel log viewer"
+    fofa-query: title="Laravel log viewer"
+  tags: misconfig,unauth,exposure,logs,laravel,php,rap2hpoutre,log-viewer
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/logs"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Laravel log viewer</title>"
+          - 'id="table-log"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: log-files
+        part: body
+        group: 1
+        regex:
+          - '(?s)<a href="\?l=[^"]+"\s+class="list-group-item[^"]*">\s*([^<\s][^<]*?)\s*</a>'

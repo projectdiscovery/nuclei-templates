@@ -1,0 +1,62 @@
+id: tidb-pd-unauth
+
+info:
+  name: TiDB PD API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The TiDB Placement Driver (PD) HTTP API is reachable without authentication. PD has no API authentication unless mutual TLS is configured, so an anonymous GET /pd/api/v1/members returns the cluster id and the client and peer URLs of every PD member.
+    The same API changes cluster configuration, scheduling and region placement, which gives control over the whole TiDB/TiKV cluster. PD listens on TCP 2379 by default.
+  remediation: |
+    Enable TLS between TiDB components with client certificate verification (security.cacert-path, cert-path, key-path and cert-allowed-cn), and keep the PD client port (2379) on a private network reachable only by cluster components.
+  reference:
+    - https://docs.pingcap.com/tidb/stable/enable-tls-between-components
+    - https://docs.pingcap.com/tidb/stable/pd-configuration-file
+    - https://github.com/tikv/pd/blob/master/server/api/router.go
+  classification:
+    cpe: cpe:2.3:a:pingcap:tidb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: pingcap
+    product: tidb
+    shodan-query: http.html:"x-distro-strings-res"
+    fofa-query: body="x-distro-strings-res" || body="dashboard_page_spinner"
+  tags: misconfig,unauth,pingcap,tidb,pd,database,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/pd/api/v1/members"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"members"\s*:\s*\['
+          - '"cluster_id"\s*:\s*[0-9]+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"client_urls"'
+          - '"peer_urls"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: cluster_id
+        group: 1
+        regex:
+          - '"cluster_id"\s*:\s*([0-9]+)'

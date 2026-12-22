@@ -1,0 +1,42 @@
+id: dify-unauth
+
+info:
+  name: Dify - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A self-hosted Dify instance has not completed its first-run setup and no INIT_PASSWORD gate is in place, so anyone who opens /install can create the first (owner) account. The template loads the /install page to confirm Dify, then only reads the setup and init-validation status endpoints (GET /console/api/setup and GET /console/api/init); it never submits the setup form.
+  impact: |
+    A remote attacker can register as the workspace owner and take over the instance: configure model providers and API keys, build and run apps and workflows (including code nodes in the sandbox), and read any data later added to it.
+  remediation: |
+    Complete the Dify setup immediately (create the admin account at /install), set INIT_PASSWORD for new deployments, and do not expose the console to untrusted networks before setup is finished.
+  reference:
+    - https://github.com/langgenius/dify/blob/main/api/controllers/console/setup.py
+    - https://github.com/langgenius/dify/blob/main/api/controllers/console/init_validate.py
+    - https://docs.dify.ai/getting-started/install-self-hosted/docker-compose
+  classification:
+    cpe: cpe:2.3:a:langgenius:dify:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: langgenius
+    product: dify
+    fofa-query: icon_hash="97378986"
+  tags: misconfig,unauth,exposure,install,langgenius,dify,llm,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/install"
+      - "{{BaseURL}}/console/api/setup"
+      - "{{BaseURL}}/console/api/init"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("<title>(?:[^<]{1,80} - )?Dify</title>", body_1) || contains(body_1, "data-marketplace-url-prefix=\"https://marketplace.dify.ai")'
+          - 'status_code_2 == 200 && status_code_3 == 200'
+          - 'contains(content_type_2, "application/json")'
+          - 'contains_any(body_2, "\"step\": \"not_started\"", "\"step\":\"not_started\"")'
+          - 'contains_any(body_3, "\"status\": \"finished\"", "\"status\":\"finished\"")'
+        condition: and

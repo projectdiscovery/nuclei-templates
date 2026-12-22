@@ -1,0 +1,48 @@
+id: typesense-default-key
+
+info:
+  name: Typesense - Default API Key
+  author: pdneo
+  severity: high
+  description: |
+    Typesense accepted the bootstrap API key xyz used in its installation guide and Docker / docker-compose examples (--api-key=xyz, TYPESENSE_API_KEY=xyz). The bootstrap key is an admin key: it can list, read and export every collection, change or delete data and mint new API keys.
+  reference:
+    - https://typesense.org/docs/guide/install-typesense.html
+    - https://typesense.org/docs/latest/api/cluster-operations.html
+    - https://github.com/typesense/typesense/blob/v30.1/src/main/typesense_server.cpp
+  classification:
+    cpe: cpe:2.3:a:typesense:typesense:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: typesense
+    product: typesense
+    shodan-query: '"x-typesense"'
+    fofa-query: header="x-typesense"
+  tags: typesense,default-login,default-key,search
+
+variables:
+  api_key: xyz
+
+http:
+  - raw:
+      - |
+        GET /debug HTTP/1.1
+        Host: {{Hostname}}
+        X-TYPESENSE-API-KEY: {{api_key}}
+        Accept: application/json
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\s*\\{\\s*\"state\"\\s*:\\s*[0-9]+\\s*,\\s*\"version\"\\s*:\\s*\"[^\"]+\"\\s*\\}\\s*$", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([^"]+)"'

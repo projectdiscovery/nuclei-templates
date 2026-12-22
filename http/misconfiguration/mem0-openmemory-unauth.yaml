@@ -1,0 +1,57 @@
+id: mem0-openmemory-unauth
+
+info:
+  name: Mem0 OpenMemory - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Mem0 OpenMemory API is reachable without authentication. The API and its MCP endpoints have no authentication, so anyone who reaches them can read, create, archive and delete every stored memory and read or change the LLM, embedder and vector store configuration, including API keys stored there. The template reads the configuration, a read-only request.
+  remediation: |
+    Bind the OpenMemory API and dashboard to localhost or put them behind an authenticating reverse proxy, and keep provider API keys in environment variables rather than the stored configuration.
+  reference:
+    - https://github.com/mem0ai/mem0/blob/1dcee153b96b396e5f2d77d148fe605c26f4449e/openmemory/api/main.py
+    - https://github.com/mem0ai/mem0/blob/1dcee153b96b396e5f2d77d148fe605c26f4449e/openmemory/api/app/routers/config.py
+  classification:
+    cpe: cpe:2.3:a:mem0:mem0:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: mem0
+    product: mem0
+    shodan-query: http.title:"OpenMemory - Developer Dashboard"
+    fofa-query:
+      - title="OpenMemory - Developer Dashboard"
+      - title="OpenMemory API - Swagger UI"
+  tags: mem0,openmemory,mcp,ai,llm,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/config/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"openmemory":'
+          - '"mem0":'
+          - '"llm":'
+          - '"embedder":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: llm-provider
+        group: 1
+        regex:
+          - '"llm"\s*:\s*\{\s*"provider"\s*:\s*"([^"]+)"'

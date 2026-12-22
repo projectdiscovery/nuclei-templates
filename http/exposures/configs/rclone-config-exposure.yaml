@@ -1,0 +1,58 @@
+id: rclone-config-exposure
+
+info:
+  name: rclone Config File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    An rclone configuration file (rclone.conf) is served from the web root or an exposed home directory. Its remotes hold cloud storage credentials: S3 access keys, OAuth tokens for Google Drive / OneDrive / Dropbox, storage account keys, and SFTP/FTP/WebDAV passwords in rclone's reversible obscured form.
+  remediation: |
+    Remove rclone.conf from the web root, encrypt the configuration (rclone config, s) and rotate every key, token and password defined in its remotes.
+  reference:
+    - https://rclone.org/docs/#config-config-file
+    - https://rclone.org/commands/rclone_config_create/
+    - https://rclone.org/commands/rclone_reveal/
+  metadata:
+    max-request: 3
+    vendor: rclone
+    product: rclone
+  tags: exposure,config,rclone,cloud,storage,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.config/rclone/rclone.conf"
+      - "{{BaseURL}}/rclone.conf"
+      - "{{BaseURL}}/.rclone.conf"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[[^\]\r\n]+\]\s*$'
+          - '(?m)^type\s*=\s*(?:s3|drive|dropbox|onedrive|azureblob|azurefiles|b2|google cloud storage|gcs|sftp|ftp|webdav|swift|box|mega|pcloud|smb|crypt|protondrive)\s*$'
+          - '(?m)^(?:access_key_id|secret_access_key|token|pass|password|key|client_secret|account|sas_url|service_account_credentials)\s*=\s*\S+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: remote
+        group: 1
+        regex:
+          - '(?m)^\[([^\]\r\n]+)\]\s*$'

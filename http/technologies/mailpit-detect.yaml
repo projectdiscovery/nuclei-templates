@@ -1,0 +1,69 @@
+id: mailpit-detect
+
+info:
+  name: Mailpit - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Mailpit email testing tool web UI / API was detected, including instances protected by --ui-auth-file basic authentication.
+    The web UI and API listen on 8025 by default.
+  reference:
+    - https://github.com/axllent/mailpit
+    - https://github.com/axllent/mailpit/blob/develop/server/server.go
+    - https://mailpit.axllent.org/docs/api-v1/
+  classification:
+    cpe: cpe:2.3:a:axllent:mailpit:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: axllent
+    product: mailpit
+    shodan-query: http.title:"mailpit"
+    fofa-query: title="mailpit"
+  tags: tech,axllent,mailpit,smtp,email,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/info"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: api-info
+        part: body
+        words:
+          - '"Version":"'
+          - '"DatabaseSize":'
+          - '"LatestVersion":'
+          - '"Messages":'
+        condition: and
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<title>Mailpit</title>'
+          - 'dist/app.css'
+        condition: and
+
+      - type: dsl
+        name: basic-auth
+        dsl:
+          - 'status_code == 401'
+          - 'contains(header, "Basic realm=\"Login\"")'
+          - 'contains(header, "img-src * data: blob:;")'
+          - 'contains(header, " ws: wss:; object-src ")'
+          - 'contains(body, "Unauthorised.")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"Version":"v?([0-9][0-9.]+)"'
+          - 'data-version="v?([0-9][0-9.]+)"'

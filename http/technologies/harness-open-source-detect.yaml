@@ -1,0 +1,58 @@
+id: harness-open-source-detect
+
+info:
+  name: Harness Open Source (Gitness) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Harness Open Source (formerly Gitness) code hosting, pipeline and artifact registry platform was detected through its web UI and /api/v1/system/config endpoint.
+    The server listens on TCP 3000 by default.
+  reference:
+    - https://github.com/harness/harness
+    - https://github.com/harness/harness/blob/main/web/src/index.html
+    - https://github.com/harness/harness/blob/main/app/router/api.go
+  metadata:
+    max-request: 3
+    vendor: harness
+    product: harness_open_source
+    shodan-query:
+      - http.title:"Harness Open Source"
+      - http.title:"Gitness"
+    fofa-query:
+      - title="Harness Open Source"
+      - title="Gitness"
+  tags: tech,harness,gitness,git,devops,cicd,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/system/config"
+      - "{{BaseURL}}/api/v1/system/version"
+
+    req-condition: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: web-ui
+        dsl:
+          - 'contains_any(body_1, "<title>Harness Open Source</title>", "<title>Gitness</title>", "window.publicAccessOnGitness")'
+          - 'contains(body_1, "<div id=\"react-root\"></div>")'
+          - 'status_code_3 > 0'
+        condition: and
+
+      - type: dsl
+        name: system-config
+        dsl:
+          - 'status_code_2 == 200'
+          - 'contains_all(body_2, "\"user_signup_allowed\":", "\"public_resource_creation_enabled\":")'
+          - 'status_code_3 > 0'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_3
+        name: version
+        group: 1
+        regex:
+          - '^([0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?)\s*$'

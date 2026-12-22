@@ -1,0 +1,55 @@
+id: goldilocks-dashboard-unauth
+
+info:
+  name: Fairwinds Goldilocks Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Fairwinds Goldilocks dashboard is reachable without authentication (the dashboard has no built-in authentication). The template reads the namespace list page with a read-only GET request.
+    The dashboard listens on port 8080 by default.
+  impact: |
+    Anyone can browse the cluster's Goldilocks-enabled namespaces and, per namespace, the workloads, containers and their CPU/memory requests, limits and VPA recommendations, which maps the cluster's internal workloads.
+  remediation: |
+    Do not expose the goldilocks-dashboard Service through an ingress or LoadBalancer without an authenticating proxy; access it with kubectl port-forward instead.
+  reference:
+    - https://github.com/FairwindsOps/goldilocks
+    - https://goldilocks.docs.fairwinds.com/installation/
+    - https://github.com/FairwindsOps/goldilocks/blob/master/pkg/dashboard/templates/namespace_list.gohtml
+  metadata:
+    max-request: 1
+    vendor: fairwinds
+    product: goldilocks
+    shodan-query: http.title:"Goldilocks by Fairwinds"
+    fofa-query: title="Goldilocks by Fairwinds"
+  tags: misconfig,unauth,exposure,fairwinds,goldilocks,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/namespaces"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Goldilocks by Fairwinds</title>"
+
+      - type: regex
+        part: body
+        regex:
+          - '<ul [^>]*class="namespaceList"'
+          - '<li data-filter="[^"]+">\s*<a class="buttonLink --withIcon" href="[^"]*dashboard/'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: namespace
+        part: body
+        group: 1
+        regex:
+          - '<li data-filter="([^"]+)">'

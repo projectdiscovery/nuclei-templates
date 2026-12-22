@@ -1,0 +1,62 @@
+id: tomcat-catalina-log
+
+info:
+  name: Apache Tomcat catalina.out Log - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Apache Tomcat console log (catalina.out) is served because the web root points at the Tomcat install or its logs directory. It holds the server and JVM versions, CATALINA_BASE paths, JVM arguments, deployed applications and anything the applications print, including stack traces.
+  remediation: |
+    Do not serve the Tomcat installation or logs directory from a web server, deny requests to catalina.out, and review the log for secrets passed as JVM arguments or printed by applications.
+  reference:
+    - https://tomcat.apache.org/tomcat-10.1-doc/logging.html
+    - https://github.com/apache/tomcat/blob/main/java/org/apache/juli/OneLineFormatter.java
+  classification:
+    cpe: cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: apache
+    product: tomcat
+  tags: tomcat,apache,logs,exposure,misconfig,java,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/logs/catalina.out"
+      - "{{BaseURL}}/catalina.out"
+      - "{{BaseURL}}/tomcat/logs/catalina.out"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\d{2}-[^\s-]{3,6}-\d{4} \d{2}:\d{2}:\d{2}\.\d{3} (?:SEVERE|WARNING|INFO|CONFIG|FINE|FINER|FINEST) \[[^\]\r\n]+\] org\.apache\.(?:catalina|coyote|jasper|tomcat)\.'
+          - '(?m)^[A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2}:\d{2} [AP]M org\.apache\.(?:catalina|coyote|jasper|tomcat)\.'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'Server version(?: name)?:\s+Apache Tomcat/(\d+(?:\.\d+)+)'

@@ -1,0 +1,61 @@
+id: netbox-panel
+
+info:
+  name: NetBox Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    NetBox (netbox-community) DCIM/IPAM login panel, or its REST API status endpoint when it is readable, was detected.
+    netbox-docker serves on port 8080; other installs sit behind nginx or Apache on 80/443.
+  reference:
+    - https://github.com/netbox-community/netbox
+    - https://github.com/netbox-community/netbox/blob/main/netbox/templates/base/base.html
+    - https://github.com/netbox-community/netbox/blob/main/netbox/netbox/middleware.py
+    - https://github.com/netbox-community/netbox-docker
+  classification:
+    cpe: cpe:2.3:a:netbox:netbox:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: netbox
+    product: netbox
+    shodan-query:
+      - http.title:"| NetBox"
+      - http.html:"data-netbox-version"
+    fofa-query: body="data-netbox-version" || body="data-netbox-url-name"
+  tags: panel,netbox,netbox-community,dcim,ipam,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login/"
+      - "{{BaseURL}}/api/status/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: login-page
+        part: body
+        regex:
+          - '<title>[^<]*\s[|-] NetBox\s*</title>'
+          - 'data-netbox-url-name="|var netbox_csrf_token\s*=|name="csrfmiddlewaretoken"'
+        condition: and
+
+      - type: dsl
+        name: rest-api
+        dsl:
+          - 'regex("(?mi)^api-version:\\s*[0-9]+\\.[0-9]+\\s*$", header)'
+          - 'regex("\"netbox-version\"\\s*:\\s*\"", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'data-netbox-version="([0-9]+\.[0-9]+\.[0-9]+)'
+          - '/static/netbox(?:-light)?\.(?:css|js)\?v=([0-9]+\.[0-9]+\.[0-9]+)'
+          - '/static/css/base\.css\?v([0-9]+\.[0-9]+\.[0-9]+)'
+          - '"netbox-version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)'

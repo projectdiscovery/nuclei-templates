@@ -1,0 +1,53 @@
+id: ansible-vars-exposure
+
+info:
+  name: Ansible Vault and group_vars Files - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An Ansible variables file (group_vars/all, vault.yml) is served from the web root. It holds Ansible Vault ciphertext (whole-file or inline !vault values that can be attacked offline) or plain-text connection variables such as ansible_user and ansible_become_password.
+  remediation: |
+    Remove group_vars, host_vars and vault files from the web root, or deny access to them in the web server configuration. Change the vault password and rotate the secrets it protects.
+  reference:
+    - https://docs.ansible.com/ansible/latest/vault_guide/vault_using_encrypted_content.html
+    - https://docs.ansible.com/ansible/latest/tips_tricks/ansible_tips_tricks.html#keep-vaulted-variables-safely-visible
+    - https://docs.ansible.com/ansible/latest/inventory_guide/intro_inventory.html#organizing-host-and-group-variables
+  metadata:
+    max-request: 7
+    vendor: redhat
+    product: ansible
+  tags: exposure,config,ansible,vault,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/group_vars/all.yml"
+      - "{{BaseURL}}/group_vars/all/vault.yml"
+      - "{{BaseURL}}/group_vars/all/vars.yml"
+      - "{{BaseURL}}/group_vars/all"
+      - "{{BaseURL}}/group_vars/all/vault"
+      - "{{BaseURL}}/vault.yml"
+      - "{{BaseURL}}/vars/vault.yml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # vault header ($ANSIBLE_VAULT;1.1;AES256 or 1.2 with a label) followed by hex ciphertext
+          - 'regex("(?m)^[ \\t]*\\$ANSIBLE_VAULT;1\\.[0-2];AES(256)?(;[^\\s;]+)?[ \\t]*\\n[ \\t]*[0-9a-f]{32,}", body)'
+          # plain-text group_vars with top-level Ansible connection variables
+          - 'regex("(?m)^ansible_(user|host|port|password|ssh_pass|ssh_user|ssh_private_key_file|become|become_user|become_pass|become_password|connection|python_interpreter):[ \\t]*\\S", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

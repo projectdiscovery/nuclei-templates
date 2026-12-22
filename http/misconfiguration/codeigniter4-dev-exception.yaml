@@ -1,0 +1,50 @@
+id: codeigniter4-dev-exception
+
+info:
+  name: CodeIgniter 4 Development Mode Exception Details - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    CodeIgniter 4 runs with CI_ENVIRONMENT=development. For any request that does not accept text/html, its exception handler answers errors (including a 404 for an unknown route) with a JSON dump of the exception class, message, file, line and the full stack trace with call arguments.
+  impact: |
+    The stack trace discloses file system paths and the serialized arguments of each frame, including framework configuration objects (App, Routing and similar).
+  remediation: |
+    Set CI_ENVIRONMENT=production in .env (or the server environment) on internet-facing deployments.
+  reference:
+    - https://codeigniter.com/user_guide/general/errors.html
+    - https://codeigniter.com/user_guide/general/environments.html
+    - https://github.com/codeigniter4/CodeIgniter4/blob/develop/system/Debug/ExceptionHandler.php
+  classification:
+    cpe: cpe:2.3:a:codeigniter:codeigniter:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: codeigniter
+    product: codeigniter
+    shodan-query: http.html:"CodeIgniter\\Exceptions\\PageNotFoundException"
+  tags: misconfig,debug,codeigniter,php,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"type":\s*"CodeIgniter\\\\[A-Za-z\\\\]*Exception"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"trace":\s*\['
+          - '"line":\s*[0-9]+'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"

@@ -1,0 +1,58 @@
+id: questdb-unauth
+
+info:
+  name: QuestDB - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    QuestDB SQL-over-HTTP API is reachable without authentication. QuestDB open source has no HTTP credentials unless http.user and http.password are set, so an anonymous GET /exec?query=tables() returns the list of tables.
+    The same endpoint runs any SQL statement, so the exposure allows reading, inserting, altering and dropping data. The HTTP server listens on TCP 9000 by default.
+  remediation: |
+    Set http.user and http.password (QDB_HTTP_USER / QDB_HTTP_PASSWORD) or use QuestDB Enterprise RBAC, consider http.security.readonly=true, and keep port 9000 off the internet.
+  reference:
+    - https://questdb.com/docs/operations/rbac/
+    - https://questdb.com/docs/reference/api/rest/
+    - https://questdb.com/docs/reference/function/meta/
+  metadata:
+    max-request: 1
+    vendor: questdb
+    product: questdb
+    shodan-query: title:"QuestDB · Console"
+    fofa-query: title="QuestDB · Console"
+  tags: misconfig,unauth,questdb,database,timeseries,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/exec?query=tables()"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"columns"\s*:\s*\[\s*\{"name":"id","type":"INT"\}\s*,\s*\{"name":"(?:table_)?name","type":"STRING"\}'
+          - '"dataset"\s*:\s*\['
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - '"designatedTimestamp"'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: tables
+        group: 1
+        regex:
+          - '\[\s*[0-9]+\s*,\s*"([^"]+)"'

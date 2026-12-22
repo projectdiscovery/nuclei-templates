@@ -1,0 +1,47 @@
+id: hatchet-default-login
+
+info:
+  name: Hatchet - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    Hatchet seeds the dashboard account admin@example.com with the password Admin123!! when ADMIN_EMAIL and ADMIN_PASSWORD are not changed (hatchet-lite, the Docker Compose guide and the Helm chart defaults). These credentials were accepted, giving access to the tenant's workflows, run inputs and outputs, API tokens and settings.
+  reference:
+    - https://github.com/hatchet-dev/hatchet/blob/main/pkg/config/database/config.go
+    - https://github.com/hatchet-dev/hatchet/blob/main/cmd/hatchet-admin/cli/seed/seed.go
+    - https://docs.hatchet.run/self-hosting/hatchet-lite
+    - https://docs.hatchet.run/self-hosting/kubernetes-helm-configuration
+  metadata:
+    max-request: 1
+    vendor: hatchet-dev
+    product: hatchet
+    shodan-query: http.title:"Hatchet"
+    fofa-query: title="Hatchet"
+  tags: hatchet,default-login
+
+variables:
+  username: admin@example.com
+  password: Admin123!!
+
+http:
+  - raw:
+      - |
+        POST /api/v1/users/login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"email":"{{username}}","password":"{{password}}"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"emailVerified\"", "\"hasPassword\"", "\"metadata\"", "\"createdAt\"")'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - username + ":" + password

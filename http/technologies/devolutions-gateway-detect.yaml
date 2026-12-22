@@ -1,0 +1,52 @@
+id: devolutions-gateway-detect
+
+info:
+  name: Devolutions Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Devolutions Gateway was detected through its unauthenticated /jet/health endpoint, which answers 'Devolutions Gateway "<hostname>" is alive and healthy.' and, when JSON is requested, returns the gateway version (2023.1 and later).
+    The HTTP listener uses TCP 7171 by default.
+  reference:
+    - https://github.com/Devolutions/devolutions-gateway/blob/master/devolutions-gateway/src/api/health.rs
+    - https://github.com/Devolutions/devolutions-gateway/blob/master/CHANGELOG.md
+    - https://hub.docker.com/r/devolutions/devolutions-gateway
+  classification:
+    cpe: cpe:2.3:a:devolutions:devolutions_gateway:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: devolutions
+    product: devolutions_gateway
+    shodan-query: '"Devolutions Gateway" "is alive and healthy"'
+    fofa-query: body="is alive and healthy" && body="Devolutions Gateway"
+  tags: tech,devolutions,devolutions_gateway,gateway,remote-access,detect,discovery
+
+http:
+  - raw:
+      # plain-text health message, returned by every release when JSON is not requested
+      - |
+        GET /jet/health HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/plain
+
+      # Identity JSON {"id":..,"hostname":..,"version":..}; the gateway selects it by the Accept header and ignores the query string
+      - |
+        GET /jet/health?identity HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^Devolutions Gateway \".*\" is alive and healthy\\.", body_1)'
+          - 'status_code_2 > 0'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: version
+        group: 1
+        regex:
+          - '"hostname":"[^"]*","version":"([0-9][^"]*)"'

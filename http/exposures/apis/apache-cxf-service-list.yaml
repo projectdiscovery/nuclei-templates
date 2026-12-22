@@ -1,0 +1,54 @@
+id: apache-cxf-service-list
+
+info:
+  name: Apache CXF Service List - Exposure
+  author: pdneo
+  severity: info
+  description: |
+    The Apache CXF servlet service list page is exposed. CXFServlet renders an index of every SOAP and JAX-RS endpoint with its address and WSDL link by default (hide-service-list-page=false); the Spring Boot starter mounts it at /services and Apache Karaf / ServiceMix / Fuse at /cxf (port 8181).
+  impact: |
+    The page lists the whole SOAP and REST attack surface of the application (operations, endpoint addresses, WSDL documents and target namespaces).
+  remediation: |
+    Set the CXFServlet init parameter hide-service-list-page=true (cxf.servlet.init.hide-service-list-page=true with the Spring Boot starter) and restrict the WSDL documents if they are not meant to be public.
+  reference:
+    - https://cxf.apache.org/docs/servlet-transport.html
+    - https://github.com/apache/cxf/blob/main/rt/transports/http/src/main/java/org/apache/cxf/transport/servlet/servicelist/FormattedServiceListWriter.java
+  classification:
+    cpe: cpe:2.3:a:apache:cxf:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: cxf
+    shodan-query: http.title:"CXF - Service list"
+    fofa-query: title="CXF - Service list"
+  tags: exposure,api,soap,apache,cxf,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/services"
+      - "{{BaseURL}}/cxf"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<span class="heading">Available SOAP services:</span>'
+          - '<span class="heading">Available RESTful services:</span>'
+          - '<span class="heading">No services have been found.</span>'
+        condition: or
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: soap_service
+        part: body
+        group: 1
+        regex:
+          - '<span class="porttypename">([^<]+)</span>'

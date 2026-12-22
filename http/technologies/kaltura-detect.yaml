@@ -1,0 +1,78 @@
+id: kaltura-detect
+
+info:
+  name: Kaltura Video Platform - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Kaltura video platform server (Community Edition / on-prem: api_v3, start page, TestMe documentation or KMC) was detected.
+  reference:
+    - https://www.kaltura.com/api_v3/testmeDoc/general/inout.html
+    - https://github.com/kaltura/KalturaGeneratedAPIClientsPHP53/blob/master/library/Kaltura/Client/Service/SystemService.php
+    - https://github.com/kaltura/kmc-ng/blob/master/src/index.html
+    - https://knowledge.kaltura.com/help/getting-started-kmc
+  classification:
+    cpe: cpe:2.3:a:kaltura:kaltura_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: kaltura
+    product: kaltura_server
+    shodan-query:
+      - http.title:"Kaltura Video Platform"
+      - http.title:"Kaltura - TestMe Console Documentation"
+    fofa-query:
+      - title="Kaltura Video Platform"
+      - title="Kaltura - Everything Video"
+  tags: tech,kaltura,kaltura_server,video,media,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api_v3/service/system/action/getVersion"
+      - "{{BaseURL}}/start/index.php"
+      - "{{BaseURL}}/api_v3/testmeDoc/"
+      - "{{BaseURL}}/index.php/kmcng/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # api_v3 XML container (result or nested error, then executionTime), returned with or without a KS
+      - type: regex
+        name: api-v3
+        part: body
+        regex:
+          - '(?s)<xml>\s*<result>.*</result>\s*<executionTime>[0-9.Ee-]+</executionTime>\s*</xml>'
+
+      # CE / on-prem start page (Greenbone gb_kaltura_http_detect.nasl)
+      - type: regex
+        name: start-page
+        part: body
+        regex:
+          - 'title>Kaltura Video Platf(ro|or)m'
+          - '<title>Kaltura Platform Start Page'
+          - '<h1>Kaltura Video Platf(?:ro|or)m \([0-9]'
+
+      - type: word
+        name: testme-doc
+        part: body
+        words:
+          - '<title>Kaltura - TestMe Console Documentation</title>'
+
+      - type: word
+        name: kmc-ng
+        part: body
+        words:
+          - '<title>Kaltura - Everything Video</title>'
+          - 'var kmcConfig'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<result>(?:[A-Z][a-z]+-)?([0-9][0-9A-Za-z._-]*)</result>\s*<executionTime>'
+          - 'Community Edition (?:Kaltura Server )?([0-9][0-9.-]*[0-9])'
+          - 'Kaltura Video Platf(?:ro|or)m \(([0-9][0-9.-]*[0-9])\)'

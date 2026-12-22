@@ -1,0 +1,46 @@
+id: postgres-dump-file
+
+info:
+  name: PostgreSQL Custom-Format Dump - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A PostgreSQL custom-format archive (pg_dump -Fc) is served from the web root, such as the latest.dump that 'heroku pg:backups:download' saves in the current directory or the db.dump name used in the pg_dump documentation. Only the first 64 bytes are read to confirm the PGDMP header; the whole database can be downloaded and restored with pg_restore.
+  remediation: |
+    Remove database dumps from web-served directories, store backups outside the document root with restricted permissions, and treat the database contents as disclosed.
+  reference:
+    - https://www.postgresql.org/docs/current/app-pgdump.html
+    - https://devcenter.heroku.com/articles/heroku-postgres-import-export
+    - https://github.com/postgres/postgres/blob/master/src/bin/pg_dump/pg_backup_archiver.c
+  classification:
+    cpe: cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: postgresql
+    product: postgresql
+  tags: postgresql,postgres,backup,database,exposure,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/latest.dump"
+      - "{{BaseURL}}/db.dump"
+      - "{{BaseURL}}/database.dump"
+      - "{{BaseURL}}/backup.dump"
+
+    headers:
+      Range: bytes=0-63
+    max-size: 1024
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^PGDMP\x01[\x00-\x7f]\x00'
+
+      - type: status
+        status:
+          - 200
+          - 206

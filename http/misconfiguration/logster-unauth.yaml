@@ -1,0 +1,47 @@
+id: logster-unauth
+
+info:
+  name: Logster - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Logster log viewer was served without authentication at /logs.
+    Logster leaves access control to the host app ("mount Logster::Web behind its normal administrator authentication constraint"), so a plain mount shows the application's warnings and exceptions, with backtraces and the request environment (URLs, params, headers), to anonymous users. The page also leaks the server's gems directory.
+  impact: |
+    Anyone can read application errors and logged request data, which can include session tokens, API keys and user data, and can clear or suppress log entries.
+  remediation: |
+    Mount Logster::Web inside the app's admin authentication constraint, or set Logster.config.authorize_request to a check that rejects anonymous requests.
+  reference:
+    - https://github.com/discourse/logster#installation
+    - https://github.com/discourse/logster/blob/main/lib/logster/middleware/viewer.rb
+  metadata:
+    max-request: 1
+    vendor: discourse
+    product: logster
+  tags: misconfig,unauth,exposure,logster,discourse,logs,rails,ruby
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/logs"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<meta id="preloaded-data" data-root-path="'
+          - 'name="client-app/config/environment"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: gems_dir
+        part: body
+        group: 1
+        regex:
+          - '&quot;gems_dir&quot;:&quot;([^&]+)&quot;'

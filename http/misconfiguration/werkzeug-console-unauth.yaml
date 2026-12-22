@@ -1,0 +1,56 @@
+id: werkzeug-console-unauth
+
+info:
+  name: Werkzeug Debugger Console - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Werkzeug interactive debugger console (/console) is reachable and its PIN protection is disabled (EVALEX_TRUSTED is true for an anonymous request), so anyone who can reach it can run Python code in the application process.
+    The template only reads the console page; it sends no command and no PIN.
+  impact: |
+    Unauthenticated remote attackers can execute arbitrary Python code and operating system commands with the privileges of the application.
+  remediation: |
+    Never run Flask or Werkzeug with the debugger enabled in production (debug=True, FLASK_DEBUG=1, use_debugger=True). Do not set WERKZEUG_DEBUG_PIN=off, and do not expose the development server to untrusted networks.
+  reference:
+    - https://werkzeug.palletsprojects.com/en/stable/debug/#debugger-pin
+    - https://github.com/pallets/werkzeug/blob/main/src/werkzeug/debug/__init__.py
+    - https://github.com/pallets/werkzeug/blob/main/src/werkzeug/debug/tbtools.py
+  classification:
+    cpe: cpe:2.3:a:palletsprojects:werkzeug:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: palletsprojects
+    product: werkzeug
+    shodan-query: html:"Werkzeug powered traceback interpreter"
+  tags: misconfig,unauth,debug,werkzeug,flask,python,rce,console
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/console"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<h1>Interactive Console</h1>"
+          - "// Werkzeug Debugger</title>"
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - 'CONSOLE_MODE = true,\s+EVALEX = true,\s+EVALEX_TRUSTED = true'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)Server: Werkzeug/([0-9][0-9a-z.]*)'

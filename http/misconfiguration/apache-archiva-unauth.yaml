@@ -1,0 +1,44 @@
+id: apache-archiva-unauth
+
+info:
+  name: Apache Archiva - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache Archiva has no administrator account yet. A fresh Archiva installation asks the first visitor to create the admin user, so until that is done anyone who reaches the UI can create the administrator account and take over the repository manager. The check only reads the isAdminUserExists flag.
+  impact: |
+    An unauthenticated attacker can create the admin account, then manage users, repositories, proxy connectors and upload artifacts that downstream Maven builds will consume.
+  remediation: |
+    Create the administrator account immediately after installation, before exposing Archiva to any network, and restrict access to the Archiva port. Archiva is retired; migrate to a maintained repository manager.
+  reference:
+    - https://archiva.apache.org/docs/2.2.10/quick-start.html
+    - https://github.com/apache/archiva/blob/archiva-2.2.10/archiva-modules/archiva-web/archiva-webapp/src/main/webapp/js/archiva/startup.js
+  classification:
+    cpe: cpe:2.3:a:apache:archiva:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: apache
+    product: archiva
+    shodan-query: http.title:"Apache Archiva"
+    fofa-query: title="Apache Archiva"
+  tags: misconfig,unauth,apache,archiva,maven,takeover,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/index.html"
+      - "{{BaseURL}}/restServices/redbackServices/userService/isAdminUserExists"
+      - "{{BaseURL}}/archiva/index.html"
+      - "{{BaseURL}}/archiva/restServices/redbackServices/userService/isAdminUserExists"
+
+    headers:
+      Referer: "{{BaseURL}}/"
+      Accept: application/json
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_4 > 0 && contains(body_1, "<title>Apache Archiva</title>") && contains(body_1, "js/archiva/archiva.js") && status_code_2 == 200 && regex("^\\s*false\\s*$", body_2)'
+          - 'status_code_4 > 0 && contains(body_3, "<title>Apache Archiva</title>") && contains(body_3, "js/archiva/archiva.js") && status_code_4 == 200 && regex("^\\s*false\\s*$", body_4)'
+        condition: or

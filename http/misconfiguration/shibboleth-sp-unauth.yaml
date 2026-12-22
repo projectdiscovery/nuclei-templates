@@ -1,0 +1,61 @@
+id: shibboleth-sp-unauth
+
+info:
+  name: Shibboleth Service Provider Status Handler - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Shibboleth Service Provider Status handler (/Shibboleth.sso/Status) answers anonymous remote clients. The stock shibboleth2.xml restricts it to 127.0.0.1 and ::1 with an acl attribute; when that ACL is removed or widened, the handler returns its full XML status report.
+  impact: |
+    Anonymous users can read the exact Shibboleth SP, OpenSAML, XMLTooling, XML-Security and Xerces library versions, the server hostname, OS and kernel release, the SP entityID, every configured handler location and the SP's signing and encryption certificates, which helps target known SP vulnerabilities.
+  remediation: |
+    Restore the acl attribute on the Status handler in shibboleth2.xml (acl="127.0.0.1 ::1" by default) or otherwise limit /Shibboleth.sso/Status to administrative addresses.
+  reference:
+    - https://shibboleth.atlassian.net/wiki/spaces/SP3/pages/2065335566/Handler
+    - https://sec-consult.com/vulnerability-lab/advisory/unauthenticated-sql-injection-vulnerability-in-shibboleth-service-provider-sp-odbc-interface/
+  classification:
+    cpe: cpe:2.3:a:shibboleth:service_provider:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: shibboleth
+    product: service_provider
+    shodan-query: http.html:"Shibboleth.sso"
+  tags: misconfig,unauth,exposure,shibboleth,service_provider,saml,sso
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Shibboleth.sso/Status"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<StatusHandler time='
+          - '<Handlers>'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - "<Version [^>]*Shibboleth='[0-9]"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - "<Version [^>]*Shibboleth='([0-9][0-9A-Za-z.\\-]*)'"
+
+      - type: regex
+        name: hostname
+        part: body
+        group: 1
+        regex:
+          - "<NonWindows [^>]*nodename='([^']+)'"

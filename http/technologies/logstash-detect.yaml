@@ -1,0 +1,49 @@
+id: logstash-detect
+
+info:
+  name: Logstash - Detect
+  author: pdneo
+  severity: info
+  description: |
+    The Elastic Logstash monitoring API was detected through its root JSON document (node id, http_address, build and pipeline metadata) or, when API authentication is on, through its "logstash-api" Basic realm. The API listens on 9600 (first free port in 9600-9700).
+  reference:
+    - https://www.elastic.co/guide/en/logstash/current/monitoring-logstash.html
+    - https://github.com/elastic/logstash/blob/main/logstash-core/lib/logstash/api/commands/default_metadata.rb
+    - https://github.com/elastic/logstash/blob/main/logstash-core/lib/logstash/webserver.rb
+  classification:
+    cpe: cpe:2.3:a:elastic:logstash:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: elastic
+    product: logstash
+    shodan-query: port:9600 http.html:"ephemeral_id" http.html:"http_address"
+    fofa-query: port="9600" && body="ephemeral_id" && body="http_address"
+  tags: tech,elastic,logstash,elk,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: api
+        part: body
+        regex:
+          - '"http_address"\s*:\s*"[^"]*".*"(?:ephemeral_id|build_sha)"\s*:'
+          - '"(?:ephemeral_id|build_sha)"\s*:.*"http_address"\s*:\s*"[^"]*"'
+
+      - type: regex
+        name: basic-auth
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="logstash-api"'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9][^"]*)"'

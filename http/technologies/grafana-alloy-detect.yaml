@@ -1,0 +1,68 @@
+id: grafana-alloy-detect
+
+info:
+  name: Grafana Alloy / Grafana Agent - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Grafana Alloy or its predecessor Grafana Agent (flow and static mode) telemetry collector was detected through its metrics endpoint, debug UI or (Alloy only) readiness endpoint.
+    The HTTP server listens on TCP 12345 by default (bound to 127.0.0.1 unless --server.http.listen-addr is changed, which container and Helm deployments do).
+  reference:
+    - https://grafana.com/docs/alloy/latest/reference/cli/run/
+    - https://grafana.com/docs/alloy/latest/troubleshoot/debug/
+    - https://github.com/grafana/alloy/blob/main/internal/service/http/http.go
+    - https://github.com/grafana/agent/blob/main/internal/web/ui/public/index.html
+  classification:
+    cpe: cpe:2.3:a:grafana:agent:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: grafana
+    product: agent
+    shodan-query:
+      - http.title:"Grafana Alloy"
+      - http.title:"Grafana Agent"
+    fofa-query:
+      - title="Grafana Alloy"
+      - title="Grafana Agent"
+  tags: tech,grafana,agent,alloy,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/-/ready"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: metrics
+        part: body
+        regex:
+          - '(?m)^(?:alloy|agent)_build_info\{'
+          - '(?m)^(?:alloy|agent)_config_hash\{'
+        condition: and
+
+      - type: word
+        name: debug-ui
+        part: body
+        words:
+          - '<title>Grafana Alloy</title>'
+          - '<title>Grafana Agent</title>'
+        condition: or
+
+      - type: regex
+        name: ready
+        part: body
+        regex:
+          - '^Alloy is (?:ready|not ready)\.\s*$'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '(?:alloy|agent)_build_info\{[^}]*version="v?([^"]+)"'

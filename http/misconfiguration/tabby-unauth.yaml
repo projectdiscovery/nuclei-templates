@@ -1,0 +1,38 @@
+id: tabby-unauth
+
+info:
+  name: Tabby - Unclaimed Admin Account Setup
+  author: pdneo
+  severity: high
+  description: |
+    Tabby (TabbyML) reports that no administrator exists yet. Until one does, Tabby lets anyone register without an invitation and makes that first account the admin, which gives access to the connected repositories, indexed code, model settings and API tokens. The template sends the same read-only serverInfo GraphQL query the Tabby web UI sends (a POST, since the GraphQL endpoint only accepts queries by POST).
+  remediation: |
+    Register the administrator account immediately after installing Tabby, and keep Tabby behind a VPN or an authenticating reverse proxy until then.
+  reference:
+    - https://github.com/TabbyML/tabby/blob/main/ee/tabby-schema/src/schema/mod.rs
+    - https://github.com/TabbyML/tabby/blob/main/ee/tabby-webserver/src/service/auth.rs
+    - https://github.com/TabbyML/tabby/blob/main/ee/tabby-ui/lib/hooks/use-server-info.ts
+  metadata:
+    max-request: 1
+    vendor: tabbyml
+    product: tabby
+    fofa-query: title="Tabby"
+  tags: tabby,tabbyml,ai,llm,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"operationName":"GetServerInfo","variables":{},"query":"query GetServerInfo { serverInfo { isAdminInitialized isChatEnabled allowSelfSignup } }"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'regex("\"serverInfo\"\\s*:\\s*\\{[^}]*\"isAdminInitialized\"\\s*:\\s*false", body)'
+        condition: and

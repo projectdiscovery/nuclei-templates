@@ -1,0 +1,44 @@
+id: codemagic-config-exposure
+
+info:
+  name: Codemagic CI Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Codemagic CI/CD configuration file (codemagic.yaml) is served from the web root. It lists the mobile build workflows, environment variable groups, signing setup, scripts and publishing targets (App Store Connect, Google Play, email).
+  remediation: |
+    Remove codemagic.yaml and the other repository files from the web root, or deny access to them in the web server configuration.
+  reference:
+    - https://docs.codemagic.io/yaml-basic-configuration/yaml-getting-started/
+    - https://github.com/codemagic-ci-cd/codemagic-sample-projects/blob/main/codemagic.yaml
+  metadata:
+    max-request: 1
+    vendor: codemagic
+    product: codemagic
+  tags: exposure,config,cicd,codemagic,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/codemagic.yaml"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^workflows:[ \t]*$'
+          - '(?m)^[ \t]+scripts:[ \t]*$'
+          - '(?m)^[ \t]+(environment|instance_type|max_build_duration|triggering|publishing|working_directory):'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

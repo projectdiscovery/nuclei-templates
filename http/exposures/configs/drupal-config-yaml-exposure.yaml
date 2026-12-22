@@ -1,0 +1,73 @@
+id: drupal-config-yaml-exposure
+
+info:
+  name: Drupal Configuration YAML (config sync / services.yml) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    Drupal configuration YAML is served from the web root: the exported configuration (config sync directory, checked here through core.extension.yml, which lists the installed profile, modules and themes) or sites/default/services.yml (session, Twig debug and CORS settings). This happens when the Composer project root rather than web/ is the document root, or when nginx lacks the .yml deny rule that Drupal's .htaccess provides; the rest of the exported configuration (system.site.yml with the site e-mail, user, mail and module settings) is then readable too.
+  remediation: |
+    Point the document root at the Drupal root (web/ or docroot/), keep the config sync directory outside it, and deny .yml files in the web server configuration as Drupal's .htaccess does.
+  reference:
+    - https://www.drupal.org/docs/configuration-management/changing-the-storage-location-of-the-sync-directory
+    - https://github.com/drupal-composer/drupal-project/blob/10.x/scripts/composer/ScriptHandler.php
+    - https://github.com/acquia/drupal-recommended-settings/blob/1.x/settings/config.settings.php
+    - https://github.com/pantheon-systems/drupal-integrations/blob/11.x/assets/settings.pantheon.php
+  classification:
+    cpe: cpe:2.3:a:drupal:drupal:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 7
+    vendor: drupal
+    product: drupal
+  tags: exposure,config,drupal,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config/sync/core.extension.yml"
+      - "{{BaseURL}}/config/default/core.extension.yml"
+      - "{{BaseURL}}/config/core.extension.yml"
+      - "{{BaseURL}}/sites/default/config/core.extension.yml"
+      - "{{BaseURL}}/sites/default/sync/core.extension.yml"
+      - "{{BaseURL}}/sites/default/services.yml"
+      - "{{BaseURL}}/web/sites/default/services.yml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # core.extension.yml: module list (with system: 0) followed by the install profile
+          - '(?ms)^module:\s*$.*^\s+system:\s*0\s*$.*^profile:\s*\S+'
+          # services.yml: copied from default.services.yml
+          - '(?ms)^parameters:\s*$.*^\s+twig\.config:\s*$'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: profile
+        group: 1
+        regex:
+          - '(?m)^profile:\s*(\S+)'
+
+      - type: regex
+        part: body
+        name: twig_debug
+        group: 1
+        regex:
+          - '(?ms)^\s+twig\.config:\s*$.*?^\s+debug:\s*(\w+)'

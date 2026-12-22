@@ -1,0 +1,111 @@
+id: parse-server-master-key-exposure
+
+info:
+  name: Parse Server - Master Key Exposed in Frontend
+  author: pdneo
+  severity: critical
+  description: |
+    The page or JavaScript bundle embeds a Parse Server master key next to the application id and serverURL, and the Parse Server accepts that master key from a remote client.
+    The master key bypasses every class-level permission and ACL, giving full read and write access to all data, users, schemas and Cloud Code configuration. The check calls the master-key-only /serverInfo endpoint, which returns server metadata only.
+  remediation: |
+    Remove the master key from all client-side code and rotate it immediately. Use the JavaScript or REST key in clients, and restrict master key use with the masterKeyIps option.
+  reference:
+    - https://docs.parseplatform.org/js/guide/#security
+    - https://docs.parseplatform.org/rest/guide/#security
+    - https://github.com/parse-community/parse-server/blob/alpha/src/Routers/FeaturesRouter.js
+  classification:
+    cpe: cpe:2.3:a:parseplatform:parse-server:*:*:*:*:node.js:*:*:*
+  metadata:
+    max-request: 3
+    vendor: parseplatform
+    product: parse-server
+    shodan-query: '"X-Parse-Application-Id"'
+    fofa-query: body="Parse.initialize"
+  tags: parse,parse-server,parseplatform,baas,exposure,misconfig,token
+
+flow: |
+  function first(v) { for (let x of iterate(v)) { return x; } return ""; }
+  if (http(1)) {
+    set("app_id", first(template["appid"]));
+    set("master_key", first(template["masterkey"]));
+    let n = 0;
+    for (let u of iterate(template["parse_server"])) {
+      if (n++ >= 2) { break; }
+      set("parse_base", u);
+      if (http(2)) { break; }
+    }
+  }
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: parse_server
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '\bserverURL["'']?\s*[=:]\s*["''`](https?://[A-Za-z0-9.-]+(?::[0-9]{2,5})?(?:/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?)/?["''`]'
+
+      - type: regex
+        name: appid
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '\bParse\.initialize\(\s*["''`]([A-Za-z0-9_-]{3,64})["''`]'
+          - '\.initialize\(\s*"([A-Za-z0-9_-]{3,64})"\s*,\s*(?:"[A-Za-z0-9_-]*"|null|void 0|undefined)\s*,\s*"[A-Za-z0-9_-]{8,128}"\s*\)'
+          - '\bParse\.applicationId\s*=\s*["''`]([A-Za-z0-9_-]{3,64})["''`]'
+          - '(?i)["'']?X-Parse-Application-Id["'']?\s*:\s*["''`]([A-Za-z0-9_-]{3,64})["''`]'
+          - '\bappId["'']?\s*:\s*["''`]([A-Za-z0-9_-]{3,64})["''`]\s*,\s*["'']?masterKey["'']?\s*:'
+
+      - type: regex
+        name: masterkey
+        part: body
+        internal: true
+        group: 1
+        regex:
+          - '\.initialize\(\s*["''`][A-Za-z0-9_-]{3,64}["''`]\s*,\s*(?:["''`][A-Za-z0-9_-]*["''`]|null|void 0|undefined)\s*,\s*["''`]([A-Za-z0-9_-]{8,128})["''`]\s*\)'
+          - '\bParse\.masterKey\s*=\s*["''`]([A-Za-z0-9_-]{8,128})["''`]'
+          - '(?i)["'']?X-Parse-Master-Key["'']?\s*:\s*["''`]([A-Za-z0-9_-]{8,128})["''`]'
+          - '\bmasterKey["'']?\s*:\s*["''`]([A-Za-z0-9_-]{8,128})["''`]'
+
+    matchers:
+      - type: dsl
+        internal: true
+        dsl:
+          - 'len(parse_server) > 0 && len(appid) > 0 && len(masterkey) > 0'
+
+  - raw:
+      - |
+        @Host: {{replace_regex(parse_base, "^(https?://[^/]+).*$", "$1")}}
+        GET {{replace_regex(parse_base, "^https?://[^/]+", "")}}/serverInfo HTTP/1.1
+        Host: {{replace_regex(parse_base, "^https?://([^/]+).*$", "$1")}}
+        X-Parse-Application-Id: {{app_id}}
+        X-Parse-Master-Key: {{master_key}}
+        Accept: application/json
+
+    disable-path-automerge: true
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"parseServerVersion":"'
+          - '"features":{'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"parseServerVersion":"([^"]+)"'

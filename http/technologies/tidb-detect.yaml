@@ -1,0 +1,68 @@
+id: tidb-detect
+
+info:
+  name: TiDB - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A TiDB cluster HTTP API was detected: the PD (Placement Driver) API, the TiDB server status port or the TiDB Dashboard info endpoint.
+    PD serves its API and the embedded TiDB Dashboard on TCP 2379 by default; the TiDB server status API listens on TCP 10080.
+  reference:
+    - https://docs.pingcap.com/tidb/stable/dashboard-intro
+    - https://github.com/tikv/pd/blob/master/server/api/router.go
+    - https://github.com/pingcap/tidb/blob/master/pkg/server/http_status.go
+    - https://github.com/pingcap/tidb-dashboard/blob/master/pkg/apiserver/info/info.go
+  classification:
+    cpe: cpe:2.3:a:pingcap:tidb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: pingcap
+    product: tidb
+    shodan-query: http.html:"x-distro-strings-res"
+    fofa-query: body="x-distro-strings-res" || body="dashboard_page_spinner"
+  tags: tech,pingcap,tidb,pd,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/pd/api/v1/status"
+      - "{{BaseURL}}/status"
+      - "{{BaseURL}}/dashboard/api/info/info"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: pd-api
+        part: body
+        words:
+          - '"build_ts"'
+          - '"git_hash"'
+          - '"start_timestamp"'
+        condition: and
+
+      - type: regex
+        name: tidb-status-port
+        part: body
+        regex:
+          - '"version"\s*:\s*"[0-9.]+-TiDB-v[0-9]'
+
+      - type: word
+        name: tidb-dashboard
+        part: body
+        words:
+          - '"internal_version"'
+          - '"pd_version"'
+          - '"supported_features"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"v([0-9][0-9A-Za-z.+-]*)"'
+          - '-TiDB-v([0-9][0-9A-Za-z.+-]*)"'
+          - '"pd_version"\s*:\s*"v([0-9][0-9A-Za-z.+-]*)"'

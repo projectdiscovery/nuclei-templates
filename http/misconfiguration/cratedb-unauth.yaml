@@ -1,0 +1,60 @@
+id: cratedb-unauth
+
+info:
+  name: CrateDB - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    CrateDB accepts SQL over its HTTP endpoint without credentials, which is the default when host-based authentication (auth.host_based) is not enabled: every client is trusted as the "crate" superuser. The template POSTs the read-only statement "SELECT current_user" to the /_sql query API and reads the returned user name; nothing is written.
+  impact: |
+    Anyone who can reach port 4200 can read, modify and drop every table, create users, and use COPY FROM / COPY TO with file URIs to read and write files on the database nodes.
+  remediation: |
+    Enable host-based authentication (auth.host_based.enabled: true) with password or certificate methods for remote clients, create a password for administrative users, and do not expose port 4200 to untrusted networks.
+  reference:
+    - https://cratedb.com/docs/crate/reference/en/latest/admin/auth/hba.html
+    - https://cratedb.com/docs/crate/reference/en/latest/interfaces/http.html
+    - https://cratedb.com/docs/crate/reference/en/latest/admin/auth/trust.html
+  classification:
+    cpe: cpe:2.3:a:crate:cratedb:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: crate
+    product: cratedb
+    shodan-query:
+      - port:4200 "cluster_name"
+      - http.title:"CrateDB Admin UI"
+  tags: misconfig,unauth,exposure,crate,cratedb,database
+
+http:
+  - raw:
+      - |
+        POST /_sql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"stmt":"SELECT current_user"}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"cols"\s*:\s*\[\s*"current_user"\s*\]\s*,\s*"rows"\s*:\s*\[\s*\[\s*"[^"]+"\s*\]\s*\]'
+
+      - type: word
+        part: body
+        words:
+          - '"rowcount"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: user
+        part: body
+        group: 1
+        regex:
+          - '"rows"\s*:\s*\[\s*\[\s*"([^"]+)"'

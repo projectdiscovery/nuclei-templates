@@ -1,0 +1,47 @@
+id: mission-control-jobs-unauth
+
+info:
+  name: Mission Control Jobs - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Mission Control - Jobs dashboard (the Rails dashboard for Solid Queue and Resque) was served without authentication at /jobs.
+    Since 1.0 the engine closes itself with HTTP basic auth until credentials are set; it is open when an app sets http_basic_auth_enabled = false and points base_controller_class at a controller without authentication, or runs a pre-1.0 release. Anonymous users can read job arguments and errors and retry or discard jobs.
+  impact: |
+    Anyone can read queued and failed job payloads and errors, and retry or discard background jobs.
+  remediation: |
+    Keep the built-in HTTP basic authentication on and set strong credentials (http_basic_auth_user / http_basic_auth_password in Rails credentials, or MissionControl::Jobs.http_basic_auth_user / _password), or set config.mission_control.jobs.base_controller_class to a controller that enforces the app's admin authentication.
+  reference:
+    - https://github.com/rails/mission_control-jobs#authentication
+    - https://github.com/rails/mission_control-jobs/blob/main/app/views/layouts/mission_control/jobs/application.html.erb
+  metadata:
+    max-request: 1
+    vendor: rails
+    product: mission_control-jobs
+  tags: misconfig,unauth,exposure,mission-control,solid-queue,rails,ruby,queue
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/jobs"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Mission control - "
+          - "mission_control/jobs/application"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: failed_jobs
+        part: body
+        group: 1
+        regex:
+          - '>Failed jobs \(([0-9]+)\)<'

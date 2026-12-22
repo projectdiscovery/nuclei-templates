@@ -1,0 +1,46 @@
+id: spring-cloud-dataflow-unauth
+
+info:
+  name: Spring Cloud Data Flow - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Spring Cloud Data Flow server is running with authentication disabled, which is its default. The /about endpoint, which requires the VIEW role when security is on, answers anonymously and reports authenticationEnabled false, so every REST endpoint is open.
+  impact: |
+    An unauthenticated attacker can register applications from arbitrary Maven, Docker or HTTP URIs and launch them as tasks or streams on the server's platform, which is code execution by design, and can read task, job and stream definitions with their properties.
+  remediation: |
+    Enable OAuth 2.0 security on the Data Flow and Skipper servers (spring.security.oauth2.* with role mappings), and do not expose port 9393 to untrusted networks.
+  reference:
+    - https://dataflow.spring.io/docs/configuration/security/
+    - https://github.com/spring-cloud/spring-cloud-dataflow/blob/main/spring-cloud-dataflow-server-core/src/main/resources/META-INF/dataflow-server-defaults.yml
+    - https://github.com/spring-cloud/spring-cloud-dataflow/blob/main/spring-cloud-dataflow-server-core/src/main/java/org/springframework/cloud/dataflow/server/controller/AboutController.java
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_cloud_data_flow:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: vmware
+    product: spring_cloud_data_flow
+    shodan-query: http.title:"Spring Cloud Data Flow"
+    fofa-query: title="Spring Cloud Data Flow"
+  tags: misconfig,unauth,exposure,vmware,spring,spring-cloud-dataflow,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/about"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains_all(body, "\"featureInfo\":{", "\"versionInfo\":{")'
+          - 'regex("\"securityInfo\":\\{[^}]*\"authenticationEnabled\":false", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"implementation":\{"name":"spring-cloud-dataflow-server[a-z-]*","version":"([0-9][^"]*)"'

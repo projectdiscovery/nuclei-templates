@@ -1,0 +1,63 @@
+id: shibboleth-sp-detect
+
+info:
+  name: Shibboleth Service Provider - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Shibboleth Service Provider (SP, mod_shib / shibd) SAML handler endpoint was detected.
+    The SP handlers live under /Shibboleth.sso/ on the protected web server and answer over HTTPS by default (handlerSSL).
+  reference:
+    - https://shibboleth.atlassian.net/wiki/spaces/SP3/pages/2065335566/Handler
+    - https://www.shibboleth.net/products/
+  classification:
+    cpe: cpe:2.3:a:shibboleth:service_provider:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: shibboleth
+    product: service_provider
+    shodan-query: http.html:"Shibboleth.sso"
+  tags: tech,shibboleth,service_provider,saml,sso,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/Shibboleth.sso/Session"
+      - "{{BaseURL}}/Shibboleth.sso/Metadata"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # Session handler (enabled in the default shibboleth2.xml) with no SP session
+      - type: word
+        name: session-handler
+        part: body
+        words:
+          - '<title>Session Summary</title>'
+          - 'A valid session was not found.'
+        condition: and
+
+      # MetadataGenerator handler: SP metadata pointing at the SP's own handler locations
+      - type: word
+        name: metadata-generator
+        part: body
+        words:
+          - 'SPSSODescriptor'
+          - '/Shibboleth.sso/SAML2/POST'
+        condition: and
+
+      # either handler removed from shibboleth2.xml: the SP renders its error template for the unconfigured location
+      - type: word
+        name: handler-error
+        part: body
+        words:
+          - 'Shibboleth handler invoked at an unconfigured location.'
+
+    extractors:
+      - type: regex
+        name: entity-id
+        part: body
+        group: 1
+        regex:
+          - '<(?:md:)?EntityDescriptor[^>]+entityID="([^"]+)"'

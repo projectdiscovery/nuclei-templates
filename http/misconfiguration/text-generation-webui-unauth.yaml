@@ -1,0 +1,47 @@
+id: text-generation-webui-unauth
+
+info:
+  name: Text Generation Web UI API - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    oobabooga Text Generation Web UI (TextGen) API is reachable without an API key. The API (--api, port 5000) only checks a key when --api-key is set, so by default anyone can use it. The template confirms the product from the API's OpenAPI document and reads the loaded model (GET /v1/internal/model/info).
+  impact: |
+    An unauthenticated attacker can run inference on the host's hardware and list, load and unload models and LoRAs, disrupting the service.
+  remediation: |
+    Start the API with --api-key (and --admin-key), keep it bound to localhost (no --listen/--api-listen), or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/oobabooga/text-generation-webui/blob/c93f8871239550de2ccfe1e95d469aa82616f07e/modules/api/script.py#L68-L94
+    - https://github.com/oobabooga/text-generation-webui/blob/c93f8871239550de2ccfe1e95d469aa82616f07e/modules/api/models.py
+  classification:
+    cpe: cpe:2.3:a:oobabooga:textgen:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: oobabooga
+    product: textgen
+    shodan-query: http.html:"__gradio_mode__" http.html:"TextGen"
+    fofa-query: body="__gradio_mode__" && (body="TextGen" || body="Text generation web UI")
+  tags: oobabooga,textgen,text-generation-webui,llm,ai,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+      - "{{BaseURL}}/v1/internal/model/info"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && contains(body_1, "\"/v1/internal/model/info\"") && contains(body_1, "\"/v1/internal/lora/load\"")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'contains(body_2, "\"model_name\":") && contains(body_2, "\"lora_names\":") && contains(body_2, "\"loader\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: model
+        group: 1
+        regex:
+          - '"model_name":"([^"]+)"'

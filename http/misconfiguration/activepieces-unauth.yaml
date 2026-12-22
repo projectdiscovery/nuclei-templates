@@ -1,0 +1,61 @@
+id: activepieces-unauth
+
+info:
+  name: Activepieces Platform Setup - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    An Activepieces instance has no user yet, so the first visitor can sign up and becomes the platform admin. The template reads the public /api/v1/flags endpoint (loaded by the sign-in page) and reports instances whose flags lack "USER_CREATED":true, which Activepieces stores when the first account is created.
+  impact: |
+    Remote attackers can register the platform admin account without credentials, then read and change all flows and connections and run arbitrary code through Code steps (with npm packages) on the worker.
+  remediation: |
+    Create the first (admin) account immediately after installation, keep Activepieces off untrusted networks until then, and put it behind an authenticating proxy or VPN.
+  reference:
+    - https://github.com/activepieces/activepieces
+    - https://www.activepieces.com/docs/install/overview
+  metadata:
+    max-request: 1
+    vendor: activepieces
+    product: activepieces
+    shodan-query: 'http.title:"Activepieces"'
+    fofa-query: title="Activepieces"
+  tags: misconfig,unauth,exposure,activepieces,automation,workflow,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/flags"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"CURRENT_VERSION":"'
+          - '"WEBHOOK_URL_PREFIX":"'
+          - '"EDITION":"'
+          - '"FLOW_RUN_TIME_SECONDS":'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '"USER_CREATED":\s*true'
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"CURRENT_VERSION":"([0-9][^"]*)"'

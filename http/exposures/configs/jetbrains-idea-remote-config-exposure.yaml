@@ -1,0 +1,64 @@
+id: jetbrains-idea-remote-config-exposure
+
+info:
+  name: JetBrains IDE SSH / Local Data Source Config (.idea) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A JetBrains IDE project file that describes remote connections is served from the web root: .idea/sshConfigs.xml (SSH hosts, ports, user names and auth types used for deployment and remote interpreters) or .idea/dataSources.local.xml (per-user database logins and SSH tunnel hosts, users and key paths). Passwords stay in the IDE's credential store, but the files map out internal servers and accounts.
+  remediation: |
+    Remove the .idea directory from the web root, deny access to dot-folders in the web server configuration, and keep .idea/sshConfigs.xml and .idea/dataSources.local.xml out of version control and deployments.
+  reference:
+    - https://www.jetbrains.com/help/idea/create-ssh-configurations.html
+    - https://www.jetbrains.com/help/datagrip/configuring-database-connections.html
+    - https://intellij-support.jetbrains.com/hc/en-us/articles/206544839-How-to-manage-projects-under-Version-Control-Systems
+  metadata:
+    max-request: 2
+    vendor: jetbrains
+    product: intellij_idea
+    github-query: path:.idea filename:sshConfigs.xml
+  tags: exposure,config,jetbrains,intellij,idea,ssh,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.idea/sshConfigs.xml"
+      - "{{BaseURL}}/.idea/dataSources.local.xml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?s)<component\s+name="SshConfigs"\s*>.*<sshConfig\s[^>]*\bhost="[^"]+"'
+          - '(?s)<component\s+name="dataSourceStorageLocal"[^>]*>.*<data-source\s[^>]*\bname="'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: ssh_host
+        group: 1
+        regex:
+          - '<sshConfig\s[^>]*\bhost="([^"]+)"'
+
+      - type: regex
+        part: body
+        name: data_source
+        group: 1
+        regex:
+          - '<data-source\s[^>]*\bname="([^"]+)"'

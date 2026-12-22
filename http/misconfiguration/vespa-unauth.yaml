@@ -1,0 +1,41 @@
+id: vespa-unauth
+
+info:
+  name: Vespa - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Vespa query and document APIs answer without authentication. Self-hosted Vespa has no authentication unless mTLS or a request filter is configured, so anyone who reaches the container port (8080) can search, read, feed and remove documents. The template runs a match-all query with hits=0, which returns only the document count.
+  remediation: |
+    Enable mTLS for the Vespa container and config server (or add an authenticating request filter or reverse proxy), and keep ports 8080 and 19071 off public networks.
+  reference:
+    - https://docs.vespa.ai/en/reference/query-api-reference.html
+    - https://docs.vespa.ai/en/operations/self-managed/mtls.html
+    - https://docs.vespa.ai/en/reference/default-result-format.html
+  metadata:
+    max-request: 1
+    vendor: vespa.ai
+    product: vespa
+    shodan-query: 'product:"Vespa"'
+  tags: vespa,vector-db,search,ai,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/search/?yql=select%20*%20from%20sources%20*%20where%20true&hits=0"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"root\":{\"id\":\"toplevel\"", "\"totalCount\":", "\"coverage\":{")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: documents
+        part: body
+        group: 1
+        regex:
+          - '"totalCount":([0-9]+)'

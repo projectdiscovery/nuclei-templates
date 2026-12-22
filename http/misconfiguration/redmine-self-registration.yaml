@@ -1,0 +1,54 @@
+id: redmine-self-registration
+
+info:
+  name: Redmine - Self-Registration Enabled
+  author: pdneo
+  severity: low
+  description: |
+    Redmine serves its account registration form at /account/register, so self-registration is enabled. Redmine's default setting is "manual account activation", where an administrator must approve new accounts; with "account activation by email" or "automatic account activation" anyone can get a working account. The activation mode is not visible without registering.
+  impact: |
+    When activation is by email or automatic, an outsider can create a Redmine account and read the issues, wikis, files and repositories of every project open to the Non member role.
+  remediation: |
+    Set Administration > Settings > Authentication > Self-registration to "disabled", or keep it on "manual account activation" and review pending accounts.
+  reference:
+    - https://www.redmine.org/projects/redmine/wiki/RedmineSettings
+    - https://github.com/redmine/redmine/blob/master/app/controllers/account_controller.rb
+    - https://github.com/redmine/redmine/blob/master/app/views/account/register.html.erb
+  classification:
+    cpe: cpe:2.3:a:redmine:redmine:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: redmine
+    product: redmine
+    shodan-query: http.html:'content="Redmine'
+    fofa-query: app="Redmine"
+  tags: misconfig,registration,redmine,sign-up,vuln
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/account/register"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<form [^>]*action="[^"]*/account/register"'
+
+      - type: word
+        part: body
+        words:
+          - 'name="user[login]"'
+          - 'name="user[password_confirmation]"'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '<meta name="description" content="Redmine"'
+          - 'Powered by <a [^>]*href="https?://www\.redmine\.org/?"[^>]*>Redmine</a>'
+
+      - type: status
+        status:
+          - 200

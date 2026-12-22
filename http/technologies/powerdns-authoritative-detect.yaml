@@ -1,0 +1,53 @@
+id: powerdns-authoritative-detect
+
+info:
+  name: PowerDNS Authoritative Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    PowerDNS Authoritative Server built-in webserver or HTTP API was detected through its monitor page or the 401 challenge on an Authoritative-only API route.
+    The webserver and API listen on 8081 by default when enabled.
+  reference:
+    - https://doc.powerdns.com/authoritative/http-api/index.html
+    - https://github.com/PowerDNS/pdns/blob/master/pdns/ws-auth.cc
+    - https://github.com/PowerDNS/pdns/blob/master/pdns/webserver.hh
+  classification:
+    cpe: cpe:2.3:a:powerdns:authoritative_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: powerdns
+    product: authoritative_server
+    shodan-query: http.title:"PowerDNS Authoritative Server Monitor"
+    fofa-query: title="PowerDNS Authoritative Server Monitor"
+  tags: tech,powerdns,authoritative_server,dns,api,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/v1/servers/localhost/tsigkeys"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: monitor-page
+        part: body
+        words:
+          - "<title>PowerDNS Authoritative Server Monitor</title>"
+
+      # /tsigkeys is registered only by the Authoritative server; Recursor answers 404 there
+      - type: dsl
+        name: api-key-challenge
+        dsl:
+          - 'status_code == 401 && regex("(?mi)^WWW-Authenticate:\\s*X-API-Key realm=\"PowerDNS\"", header)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'id="appname">PowerDNS ([0-9][0-9A-Za-z.+~-]*)</a>'
+          - 'PowerDNS Authoritative Server ([0-9][0-9A-Za-z.+~-]*)'

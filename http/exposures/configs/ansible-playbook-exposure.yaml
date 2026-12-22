@@ -1,0 +1,48 @@
+id: ansible-playbook-exposure
+
+info:
+  name: Ansible Playbook - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    An Ansible playbook (site.yml / playbook.yml) is served from the web root. It shows which host groups are managed, the roles and tasks run on them and often variables such as package sources, users and service settings.
+  remediation: |
+    Remove the playbooks and the rest of the Ansible project from the web root, or deny access to them in the web server configuration.
+  reference:
+    - https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html
+    - https://docs.ansible.com/ansible/latest/tips_tricks/sample_setup.html
+  metadata:
+    max-request: 3
+    vendor: redhat
+    product: ansible
+  tags: exposure,config,ansible,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/site.yml"
+      - "{{BaseURL}}/playbook.yml"
+      - "{{BaseURL}}/playbook.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # top-level list of import_playbook entries (site.yml layout)
+          - 'regex("(?m)^-[ \\t]+(ansible\\.builtin\\.)?import_playbook:[ \\t]*\\S", body)'
+          # a play: list item with hosts: <pattern> and a tasks / roles / handlers section
+          - 'regex("(?m)^-[ \\t]+\\S", body) && regex("(?m)^(-[ \\t]+|[ \\t]+)hosts:[ \\t]*[^\\s#]", body) && regex("(?m)^[ \\t]+(tasks|roles|pre_tasks|post_tasks|handlers):[ \\t]*$", body)'
+        condition: or
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

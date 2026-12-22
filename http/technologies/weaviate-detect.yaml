@@ -1,0 +1,63 @@
+id: weaviate-detect
+
+info:
+  name: Weaviate - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Weaviate vector database REST API was detected, with its version when /v1/meta is readable.
+    The REST API listens on TCP 8080 by default (gRPC on 50051).
+  reference:
+    - https://weaviate.io/developers/weaviate/api/rest
+    - https://github.com/weaviate/weaviate/blob/main/adapters/handlers/rest/middlewares.go
+    - https://github.com/weaviate/weaviate/blob/main/usecases/auth/authentication/anonymous/middleware.go
+  classification:
+    cpe: cpe:2.3:a:weaviate:weaviate:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: weaviate
+    product: weaviate
+    shodan-query: http.html:"api v1" http.html:"documentationHref"
+    fofa-query: body="\"name\":\"api v1\"" && body="documentationHref"
+  tags: tech,weaviate,vectordb,database,ai,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/meta"
+      - "{{BaseURL}}/v1"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: meta
+        part: body
+        regex:
+          - '"modules"\s*:\s*\{'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+'
+          - '"(?:hostname|grpcMaxMessageSize)"\s*:'
+        condition: and
+
+      - type: word
+        name: anonymous-access-disabled
+        part: body
+        words:
+          - "anonymous access not enabled. Please authenticate through one of the available methods"
+
+      - type: word
+        name: api-links
+        part: body
+        words:
+          - '"Meta information about this instance/cluster"'
+          - '"view complete schema"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+[0-9A-Za-z.+-]*)"'

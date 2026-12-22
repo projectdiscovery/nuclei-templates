@@ -1,0 +1,44 @@
+id: boto-config-exposure
+
+info:
+  name: Boto / gsutil .boto Config - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A boto / gsutil configuration file (.boto) from a served home directory is exposed with credentials in its [Credentials] section: Google Cloud Storage HMAC keys, an OAuth2 refresh token, a service account key password, or AWS access keys.
+  remediation: |
+    Stop serving the home directory, remove the file from the web root, and delete the HMAC keys / revoke the refresh token / rotate the AWS keys it contains.
+  reference:
+    - https://cloud.google.com/storage/docs/boto-gsutil
+    - https://github.com/GoogleCloudPlatform/gsutil/blob/master/gslib/commands/config.py
+  metadata:
+    max-request: 1
+    vendor: google
+    product: gsutil
+  tags: exposure,config,google,gsutil,boto,aws,cloud,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.boto"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[Credentials\]\s*$'
+          - '(?m)^(?:gs_oauth2_refresh_token|gs_access_key_id|gs_secret_access_key|gs_service_key_file_password|aws_access_key_id|aws_secret_access_key)\s*=\s*\S+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

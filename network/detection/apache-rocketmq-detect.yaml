@@ -1,0 +1,53 @@
+id: apache-rocketmq-detect
+
+info:
+  name: Apache RocketMQ NameServer / Broker - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache RocketMQ NameServer or Broker was detected through its reply to a remoting-protocol GET_BROKER_CLUSTER_INFO (code 106) request. The NameServer listens on TCP 9876 and the Broker on TCP 10911 by default.
+    The extracted remoting_version is the MQVersion ordinal the server reports (e.g. 401 = 4.9.4, 413 = 5.0.0, 475 = 5.3.1; for releases >= 4.0.0, n = (ordinal - 213) / 2 gives major 4 + n/100, minor n/10 % 10, patch n % 10).
+  reference:
+    - https://github.com/apache/rocketmq/blob/develop/remoting/src/main/java/org/apache/rocketmq/remoting/protocol/RemotingCommand.java
+    - https://github.com/apache/rocketmq/blob/develop/remoting/src/main/java/org/apache/rocketmq/remoting/protocol/RequestCode.java
+    - https://github.com/apache/rocketmq/blob/develop/common/src/main/java/org/apache/rocketmq/common/MQVersion.java
+  classification:
+    cpe: cpe:2.3:a:apache:rocketmq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: rocketmq
+    shodan-query: title:"RocketMQ"
+    fofa-query: protocol="rocketmq"
+  tags: network,apache,rocketmq,detect,detection,tcp,discovery
+
+tcp:
+  - inputs:
+      # 4-byte frame length, 4-byte JSON header length, then
+      # {"code":106,"flag":0,"language":"OTHER","opaque":0,"serializeTypeCurrentRPC":"JSON","version":401}
+      - data: "00000066000000627b22636f6465223a3130362c22666c6167223a302c226c616e6775616765223a224f54484552222c226f7061717565223a302c2273657269616c697a655479706543757272656e74525043223a224a534f4e222c2276657273696f6e223a3430317d"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 9876,10911
+    read-size: 2048
+
+    # The reply header is a response (flag 1) written by the Java server; the request carries
+    # flag 0 and language OTHER, so an echo of the request cannot match.
+    matchers:
+      - type: word
+        part: raw
+        words:
+          - '"flag":1'
+          - '"language":"JAVA"'
+          - '"serializeTypeCurrentRPC"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: raw
+        name: remoting_version
+        group: 1
+        regex:
+          - '"serializeTypeCurrentRPC":"[A-Z]+","version":([0-9]+)'

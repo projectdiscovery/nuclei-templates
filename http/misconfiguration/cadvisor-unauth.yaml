@@ -1,0 +1,57 @@
+id: cadvisor-unauth
+
+info:
+  name: cAdvisor API - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    The Google cAdvisor REST API answered without authentication and returned the machine attributes (kernel and OS version, Docker version, cores, memory, machine ID, filesystems) from /api/v2.0/attributes.
+    cAdvisor's --http_auth_file / --http_digest_file options protect only the web UI; the REST API (/api/*) and /metrics are registered without authentication, so they stay open even when the UI asks for a password.
+  impact: |
+    Anonymous users can enumerate the host and every container it runs (names, images, labels, processes, resource usage) through the API and /metrics, which helps target the container host and its workloads.
+  remediation: |
+    Do not expose cAdvisor to untrusted networks: bind it to localhost or an internal interface (--listen_ip), or put the whole port (API and /metrics included) behind an authenticating reverse proxy or network policy.
+  reference:
+    - https://github.com/google/cadvisor/blob/master/docs/web.md
+    - https://github.com/google/cadvisor/blob/master/docs/api_v2.md
+    - https://github.com/google/cadvisor/blob/master/cmd/internal/http/handlers.go
+  metadata:
+    max-request: 1
+    vendor: google
+    product: cadvisor
+    shodan-query: title:"cAdvisor"
+    fofa-query: title="cAdvisor"
+  tags: misconfig,unauth,exposure,google,cadvisor,docker,kubernetes,monitoring
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2.0/attributes"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"kernel_version":'
+          - '"container_os_version":'
+          - '"num_cores":'
+          - '"machine_id":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"cadvisor_version":"v?([0-9]+\.[0-9]+\.[0-9]+[0-9a-z.\-]*)"'

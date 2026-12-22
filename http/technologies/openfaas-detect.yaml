@@ -1,0 +1,54 @@
+id: openfaas-detect
+
+info:
+  name: OpenFaaS Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenFaaS gateway (Community Edition, also used by faasd) was detected through the headers it adds to function invocations, or through the OpenFaaS Portal UI.
+    The function route stays public when gateway basic auth is on; the gateway listens on 8080 (31112 as a NodePort in older charts).
+  reference:
+    - https://github.com/openfaas/faas/blob/master/gateway/handlers/callid_middleware.go
+    - https://github.com/openfaas/faas-provider/blob/master/proxy/proxy.go
+    - https://docs.openfaas.com/architecture/gateway/
+  metadata:
+    max-request: 2
+    vendor: openfaas
+    product: openfaas
+    shodan-query: http.title:"OpenFaaS Portal"
+    fofa-query: title="OpenFaaS Portal"
+  tags: tech,openfaas,faasd,serverless,kubernetes,k8s,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/function/{{randstr}}"
+      - "{{BaseURL}}/ui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: gateway-header
+        part: header
+        regex:
+          - '(?mi)^X-Served-By: openfaas-[a-z]+/'
+          - '(?mi)^X-Openfaas-Internal: proxy'
+        condition: or
+
+      - type: word
+        name: portal
+        part: body
+        words:
+          - "<title>OpenFaaS Portal</title>"
+          - 'ng-app="faasGateway"'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: header
+        name: version
+        group: 1
+        regex:
+          - '(?mi)^X-Served-By: openfaas-[a-z]+/([0-9][0-9.]*)'

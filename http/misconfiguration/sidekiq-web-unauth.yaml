@@ -1,0 +1,57 @@
+id: sidekiq-web-unauth
+
+info:
+  name: Sidekiq Web - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Sidekiq Web answered its /stats JSON endpoint without authentication, at the default /sidekiq mount or the common /admin/sidekiq mount.
+    The JSON is served by Sidekiq::Web itself, so it identifies an open dashboard even when the app replaces the HTML layout or title. Sidekiq Web has no authentication of its own; anonymous users can read job arguments and errors and retry, delete or kill jobs.
+  impact: |
+    Anyone can read queued, retried and dead job payloads (which often hold user data or tokens) and delete or re-run background jobs.
+  remediation: |
+    Mount Sidekiq::Web behind authentication, for example `authenticate :user, ->(u) { u.admin? } do mount Sidekiq::Web => "/sidekiq" end` with Devise, or a Rack::Auth::Basic middleware (Sidekiq::Web.use Rack::Auth::Basic).
+  reference:
+    - https://github.com/sidekiq/sidekiq/wiki/Monitoring
+    - https://github.com/sidekiq/sidekiq/blob/main/lib/sidekiq/web/application.rb
+  classification:
+    cpe: cpe:2.3:a:contribsys:sidekiq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: contribsys
+    product: sidekiq
+    shodan-query: http.title:"sidekiq"
+  tags: misconfig,unauth,exposure,sidekiq,contribsys,rails,ruby,redis,queue
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/sidekiq/stats"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{"sidekiq":\{"processed":[0-9]+,"failed":[0-9]+,'
+
+      - type: word
+        part: body
+        words:
+          - '"default_latency":'
+          - '"redis":{'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: redis_version
+        part: body
+        group: 1
+        regex:
+          - '"redis_version":"([^"]+)"'

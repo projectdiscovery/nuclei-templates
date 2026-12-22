@@ -1,0 +1,76 @@
+id: apache-subversion-detect
+
+info:
+  name: Apache Subversion (mod_dav_svn) - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Subversion repository served over HTTP by mod_dav_svn was detected through the SVN Server header token or a repository listing page.
+  reference:
+    - https://subversion.apache.org/
+    - https://github.com/apache/subversion/blob/trunk/subversion/mod_dav_svn/repos.c
+    - https://github.com/apache/subversion/blob/trunk/subversion/mod_dav_svn/mod_dav_svn.c
+    - https://svnbook.red-bean.com/en/1.7/svn.serverconfig.httpd.html
+  classification:
+    cpe: cpe:2.3:a:apache:subversion:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: apache
+    product: subversion
+    shodan-query: "\"Server:\" \"SVN/\""
+    fofa-query: body="Powered by" && body="Apache Subversion"
+  tags: tech,apache,subversion,svn,mod_dav_svn,scm,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/svn/"
+      - "{{BaseURL}}/repos/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-token
+        part: header
+        regex:
+          - '(?mi)^Server:.*\bSVN/\d+\.\d+'
+
+      - type: word
+        name: powered-by
+        part: body
+        words:
+          - 'Apache Subversion</a> version '
+
+      - type: word
+        name: parent-path-listing
+        part: body
+        words:
+          - "<title>Collection of Repositories</title>"
+          - "<h2>Collection of Repositories</h2>"
+        condition: and
+
+      - type: regex
+        name: repository-listing
+        part: body
+        regex:
+          - '<title>(?:[^<]+ - )?Revision \d+: /</title>'
+          - '<h2>(?:[^<]+ - )?Revision \d+: /</h2>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:.*\bSVN/(\d+\.\d+[\w.]*)'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - 'Apache Subversion</a> version (\d+\.\d+[\w.]*)'

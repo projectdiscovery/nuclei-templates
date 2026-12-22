@@ -1,0 +1,60 @@
+id: ksqldb-server-detect
+
+info:
+  name: Confluent ksqlDB Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A Confluent ksqlDB server REST API was detected through /info (KsqlServerInfo, with version), the /healthcheck document, which stays public when HTTP Basic authentication is on, or the ksqlDB generic_error responses. The default port is 8088.
+  reference:
+    - https://docs.ksqldb.io/en/latest/developer-guide/ksqldb-rest-api/info-endpoint/
+    - https://docs.ksqldb.io/en/latest/developer-guide/ksqldb-rest-api/
+    - https://github.com/confluentinc/ksql/blob/master/ksqldb-rest-model/src/main/java/io/confluent/ksql/rest/entity/ServerInfo.java
+  metadata:
+    max-request: 2
+    vendor: confluent
+    product: ksqldb
+    shodan-query: "\"KsqlServerInfo\""
+    fofa-query: body="KsqlServerInfo"
+  tags: tech,confluent,ksqldb,ksql,kafka,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/info"
+      - "{{BaseURL}}/healthcheck"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: server-info
+        part: body
+        words:
+          - '"KsqlServerInfo"'
+          - '"ksqlServiceId"'
+        condition: and
+
+      - type: word
+        name: healthcheck
+        part: body
+        words:
+          - '"isHealthy"'
+          - '"commandRunner"'
+          - '"metastore"'
+        condition: and
+
+      - type: regex
+        name: error
+        part: body
+        regex:
+          - '^\{"@type":"generic_error","error_code":[1-5][0-9]{4},"message":'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"KsqlServerInfo":\{"version":"([^"]+)"'

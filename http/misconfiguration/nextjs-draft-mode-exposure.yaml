@@ -1,0 +1,42 @@
+id: nextjs-draft-mode-exposure
+
+info:
+  name: Next.js Draft Mode / Preview Mode - Unauthenticated Enable
+  author: pdneo
+  severity: medium
+  description: |
+    A Next.js Draft Mode (App Router) or Preview Mode (Pages Router) enable endpoint set the __prerender_bypass / __next_preview_data cookie for an anonymous request. The endpoint either has no secret check (the first example in the Next.js docs), still compares against the docs placeholder MY_SECRET_TOKEN, or compares req.query.secret with an unset environment variable, which passes when no secret is sent. The template only reads the Set-Cookie response header and follows no redirect.
+  impact: |
+    Anyone can obtain the build's draft bypass cookie, view unpublished CMS content (embargoed pages, drafts) and force every statically generated page to render on demand, bypassing the ISR cache.
+  remediation: |
+    Check a strong secret from a configured environment variable before calling draftMode().enable() or res.setPreviewData() / res.setDraftMode(), reject the request when the variable is unset, and validate the slug against the CMS before enabling draft mode.
+  reference:
+    - https://nextjs.org/docs/app/guides/draft-mode
+    - https://nextjs.org/docs/pages/guides/preview-mode
+    - https://nextjs.org/docs/pages/guides/draft-mode
+    - https://www.contentful.com/developers/docs/tools/vercel/vercel-nextjs/setting-up-draft-mode-route-handler/
+  metadata:
+    max-request: 7
+    vendor: vercel
+    product: next.js
+    shodan-query: http.component:"Next.js"
+  tags: misconfig,exposure,nextjs,vercel,draft-mode,cms
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/draft?slug=/"
+      - "{{BaseURL}}/api/draft?secret=MY_SECRET_TOKEN&slug=/"
+      - "{{BaseURL}}/api/preview?slug=/"
+      - "{{BaseURL}}/api/preview?secret=MY_SECRET_TOKEN&slug=/"
+      - "{{BaseURL}}/api/enable-draft?slug=/"
+      - "{{BaseURL}}/api/draft-mode/enable?slug=/"
+      - "{{BaseURL}}/api/draft/enable?slug=/"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^set-cookie:\s*(?:__prerender_bypass|__next_preview_data)=[^;\s]+'

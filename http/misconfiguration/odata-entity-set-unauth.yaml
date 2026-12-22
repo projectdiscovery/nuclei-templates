@@ -1,0 +1,152 @@
+id: odata-entity-set-unauth
+
+info:
+  name: OData Service - Unauthenticated Entity Set Access
+  author: pdneo
+  severity: medium
+  description: |
+    An ASP.NET (Core) OData service let an anonymous user read an entity set. The check takes the first entity set named in $metadata and requests only its row count (/<EntitySet>/$count), so no records are returned.
+    OData controllers added without [Authorize] or a global authorization policy expose their data this way, and $metadata names every other entity set.
+  impact: |
+    Anyone can query the exposed entity set with $filter, $select and $expand and read its records, and enumerate the other entity sets listed in $metadata.
+  remediation: |
+    Require authorization on the OData controllers (an [Authorize] attribute or a global AuthorizeFilter / fallback authorization policy), including the metadata controller, and expose only the entity sets that must be public.
+  reference:
+    - https://learn.microsoft.com/en-us/odata/webapi-8/fundamentals/routing-overview
+    - https://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part2-url-conventions.html
+    - https://infosecwriteups.com/unauthorized-access-to-odata-entities-2k-bounty-from-microsoft-e070b2ef88c2
+    - https://www.invicti.com/web-application-vulnerabilities/odata-feed-accessible-anonymously
+  metadata:
+    max-request: 4
+    vendor: microsoft
+    product: asp.net_odata
+    shodan-query: html:"edmx:Edmx"
+    fofa-query: body="edmx:Edmx"
+  tags: misconfig,unauth,exposure,odata,aspnet,dotnet,microsoft
+
+flow: (http(1) && http(2)) || (http(3) && http(4))
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/odata/$metadata"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<edmx:Edmx\s[^>]*Version="[0-9.]+"'
+          - '<EntityContainer\s'
+          - '<EntitySet\s+Name="'
+        condition: and
+        internal: true
+
+      - type: status
+        status:
+          - 200
+        internal: true
+
+    extractors:
+      - type: regex
+        part: body
+        name: entityset
+        group: 1
+        regex:
+          - '(?s)<EntityContainer\s[^>]*>.*?<EntitySet\s+Name="([A-Za-z0-9_.]+)"'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/odata/{{entityset}}/$count"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*[0-9]+\s*$'
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^(?:OData-Version|DataServiceVersion):\s*[1-4]\.0'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: entity_set
+        dsl:
+          - entityset
+
+      - type: regex
+        part: body
+        name: row_count
+        group: 1
+        regex:
+          - '^\s*([0-9]+)\s*$'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/odata/$metadata"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<edmx:Edmx\s[^>]*Version="[0-9.]+"'
+          - '<EntityContainer\s'
+          - '<EntitySet\s+Name="'
+        condition: and
+        internal: true
+
+      - type: status
+        status:
+          - 200
+        internal: true
+
+    extractors:
+      - type: regex
+        part: body
+        name: entityset
+        group: 1
+        regex:
+          - '(?s)<EntityContainer\s[^>]*>.*?<EntitySet\s+Name="([A-Za-z0-9_.]+)"'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/odata/{{entityset}}/$count"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*[0-9]+\s*$'
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^(?:OData-Version|DataServiceVersion):\s*[1-4]\.0'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: entity_set
+        dsl:
+          - entityset
+
+      - type: regex
+        part: body
+        name: row_count
+        group: 1
+        regex:
+          - '^\s*([0-9]+)\s*$'

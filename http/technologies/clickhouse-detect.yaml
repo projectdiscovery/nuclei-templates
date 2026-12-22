@@ -1,0 +1,51 @@
+id: clickhouse-detect
+
+info:
+  name: ClickHouse - Detect
+  author: pdneo
+  severity: info
+  description: |
+    ClickHouse HTTP interface was detected through its X-ClickHouse response headers or its DB::Exception error format, with the server version taken from the query result or the error message.
+    The HTTP interface listens on 8123 (8443 with TLS) by default.
+  reference:
+    - https://clickhouse.com/docs/interfaces/http
+    - https://github.com/ClickHouse/ClickHouse/blob/master/src/Server/HTTP/WriteBufferFromHTTPServerResponse.cpp
+    - https://github.com/ClickHouse/ClickHouse/blob/master/src/Common/Exception.cpp
+  classification:
+    cpe: cpe:2.3:a:clickhouse:clickhouse:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: clickhouse
+    product: clickhouse
+    shodan-query: "\"X-ClickHouse-Summary\""
+    fofa-query: header="X-ClickHouse-Summary"
+  tags: tech,clickhouse,database,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/?query=SELECT%20version()"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: clickhouse-header
+        part: header
+        regex:
+          - '(?mi)^X-ClickHouse-(Summary|Query-Id|Exception-Code|Server-Display-Name|Format):'
+          - '(?i)WWW-Authenticate:\s*Basic realm="ClickHouse server HTTP API"'
+
+      - type: regex
+        name: clickhouse-exception
+        part: body
+        regex:
+          - '(?s)Code: [0-9]+\. DB::Exception: .+?\(version [0-9.]+'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '\(version ([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)'
+          - '^([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\s*$'

@@ -1,0 +1,44 @@
+id: cirrus-ci-config-exposure
+
+info:
+  name: Cirrus CI Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Cirrus CI configuration file (.cirrus.yml) is served from the web root. It lists the tasks, container and VM images, scripts, environment variables and encrypted variables used to build the project.
+  remediation: |
+    Remove .cirrus.yml and the other repository files from the web root, or deny access to dotfiles in the web server configuration.
+  reference:
+    - https://cirrus-ci.org/guide/writing-tasks/
+    - https://github.com/cirruslabs/cirrus-cli/blob/master/.cirrus.yml
+  metadata:
+    max-request: 1
+    vendor: cirruslabs
+    product: cirrus_ci
+  tags: exposure,config,cicd,cirrus,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cirrus.yml"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # a task / builder / pipe block (task:, <name>_task:, docker_builder:) with a *_script: instruction
+          - '(?m)^([a-z0-9_]+_)?(task|builder|pipe):[ \t]*$'
+          - '(?m)^[ \t]+([a-z0-9_]+_)?script:'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

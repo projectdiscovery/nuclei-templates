@@ -1,0 +1,61 @@
+id: chaos-mesh-ctrl-server-unauth
+
+info:
+  name: Chaos Mesh Controller GraphQL Server - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Chaos Mesh chaos-controller-manager GraphQL debug server (chaosctl backend, port 10082 by default) answered a read-only namespace query without authentication (CVE-2025-59358).
+    The template sends a POST because the server only accepts GraphQL queries; the query only lists namespace names.
+    The same API offers mutations that kill processes and clean tc/iptables rules in any pod, which are OS command injections up to 2.7.2 (CVE-2025-59359, CVE-2025-59360, CVE-2025-59361).
+  impact: |
+    Anyone who can reach the port can enumerate the cluster and kill processes in arbitrary pods; on Chaos Mesh 2.7.2 and earlier the mutations give code execution on nodes through chaos-daemon and lead to cluster takeover.
+  remediation: |
+    Upgrade Chaos Mesh to 2.7.3 or later and keep the ctrl server disabled (Helm value enableCtrlServer=false, the default from 2.7.3); never expose port 10082 outside the cluster and restrict it with a NetworkPolicy.
+  reference:
+    - https://jfrog.com/blog/chaotic-deputy-critical-vulnerabilities-in-chaos-mesh-lead-to-kubernetes-cluster-takeover/
+    - https://nvd.nist.gov/vuln/detail/CVE-2025-59358
+    - https://github.com/chaos-mesh/chaos-mesh/blob/v2.7.2/cmd/chaos-controller-manager/main.go
+    - https://github.com/chaos-mesh/chaos-mesh/blob/v2.7.2/pkg/ctrl/server/schema.graphqls
+  classification:
+    cve-id: CVE-2025-59358
+    cpe: cpe:2.3:a:chaos-mesh:chaos_mesh:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: chaos-mesh
+    product: chaos_mesh
+  tags: misconfig,unauth,exposure,chaos-mesh,chaos_mesh,graphql,kubernetes,k8s,cve2025
+
+http:
+  - raw:
+      - |
+        POST /query HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"query":"{namespace{ns}}"}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"data":\{"namespace":\[\{"ns":"[a-z0-9-]+"\}'
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: namespaces
+        group: 1
+        regex:
+          - '\{"ns":"([a-z0-9-]+)"\}'

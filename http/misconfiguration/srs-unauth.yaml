@@ -1,0 +1,63 @@
+id: srs-unauth
+
+info:
+  name: SRS (Simple Realtime Server) - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    SRS (Simple Realtime Server) HTTP API is reachable without authentication. The API has no authentication by default, so anyone who can reach it can read server and host statistics (process arguments, working directory, memory, network counters), list active streams and connected clients, and kick clients. The template reads /api/v1/summaries, a read-only request.
+  remediation: |
+    Enable HTTP API authentication (http_api.auth, or SRS_HTTP_API_AUTH_ENABLED with a strong username and password, available since SRS 5), or bind the HTTP API (TCP 1985) to localhost or a management network only.
+  reference:
+    - https://ossrs.io/lts/en-us/docs/v6/doc/http-api
+    - https://github.com/ossrs/srs/blob/develop/trunk/src/app/srs_app_http_api.cpp
+    - https://github.com/ossrs/srs/blob/develop/trunk/conf/full.conf
+  classification:
+    cpe: cpe:2.3:a:ossrs:simple_realtime_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ossrs
+    product: simple_realtime_server
+    shodan-query:
+      - '"Server: SRS/"'
+      - http.favicon.hash:1386054408
+    fofa-query: icon_hash=1386054408
+  tags: srs,ossrs,simple_realtime_server,streaming,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/summaries"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"self":\{"version":"[0-9.]+","pid":[0-9]+'
+
+      - type: word
+        part: body
+        words:
+          - '"argv":"'
+          - '"srs_uptime":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"self":\{"version":"([0-9.]+)"'
+
+      - type: regex
+        name: argv
+        part: body
+        group: 1
+        regex:
+          - '"argv":"([^"]+)"'

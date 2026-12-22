@@ -1,0 +1,58 @@
+id: java-build-metadata-exposure
+
+info:
+  name: Java Web App Build Metadata (META-INF/MANIFEST.MF, pom.xml) - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    Java build metadata is served as a static file: the WAR manifest META-INF/MANIFEST.MF (served when nginx or Apache httpd points at an exploded WAR) or the Maven pom.xml of a project checkout in the web root. Servlet containers never serve META-INF, so a readable manifest also means WEB-INF is probably readable.
+  impact: |
+    The files disclose build tooling and JDK versions, project coordinates and the exact dependency versions, which helps target known vulnerabilities, and point to a web root that serves application internals.
+  remediation: |
+    Do not serve exploded WAR directories or source checkouts from a plain web server; deny /META-INF, /WEB-INF and build files (pom.xml, build.gradle) at the front end.
+  reference:
+    - https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#jar-manifest
+    - https://maven.apache.org/pom.html
+    - https://jakarta.ee/specifications/servlet/6.0/jakarta-servlet-spec-6.0#web-application-archive-file
+  metadata:
+    max-request: 2
+    vendor: generic
+    product: java
+  tags: exposure,files,java,maven,config
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/META-INF/MANIFEST.MF"
+      - "{{BaseURL}}/pom.xml"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: manifest
+        dsl:
+          - 'status_code == 200'
+          - 'regex("(?m)^Manifest-Version:[ \\t]*[0-9][0-9.]*[ \\t]*\\r?$", body)'
+          - 'regex("(?m)^(Created-By|Built-By|Build-Jdk|Build-Jdk-Spec|Implementation-Title|Implementation-Version|Main-Class|Bundle-SymbolicName):", body)'
+          - '!contains(tolower(body), "<html")'
+        condition: and
+
+      - type: dsl
+        name: pom
+        dsl:
+          - 'status_code == 200'
+          - 'contains(body, "<project")'
+          - 'contains(body, "<modelVersion>4.0.0</modelVersion>")'
+          - 'contains(body, "<artifactId>")'
+          - '!contains(tolower(body), "<html")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: created_by
+        part: body
+        group: 1
+        regex:
+          - '(?m)^Created-By:[ \t]*([^\r\n]+)'

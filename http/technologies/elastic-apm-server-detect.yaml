@@ -1,0 +1,63 @@
+id: elastic-apm-server-detect
+
+info:
+  name: Elastic APM Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Elastic APM Server was detected through its server information endpoint (build_sha, publish_ready and version, shown when no secret token or API key is required) or, when authentication is on, through the error the intake endpoint returns for a GET request. The default port is 8200.
+  reference:
+    - https://www.elastic.co/guide/en/observability/current/apm-secret-token.html
+    - https://github.com/elastic/apm-server/blob/main/internal/beater/api/root/handler.go
+    - https://github.com/elastic/apm-server/blob/main/internal/beater/api/intake/handler.go
+    - https://github.com/elastic/apm-server/blob/main/internal/beater/auth/authenticator.go
+  classification:
+    cpe: cpe:2.3:a:elastic:apm_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: elastic
+    product: apm_server
+    shodan-query: port:8200 "build_sha" "publish_ready"
+    fofa-query: body="build_sha" && body="publish_ready"
+  tags: tech,elastic,apm-server,apm,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/intake/v2/events"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: server-info
+        part: body
+        words:
+          - '"build_sha"'
+          - '"publish_ready"'
+          - '"version"'
+        condition: and
+
+      - type: word
+        name: intake-open
+        part: body
+        words:
+          - 'only POST requests are supported'
+          - '"error'
+        condition: and
+
+      - type: word
+        name: intake-auth
+        part: body
+        words:
+          - "expected 'Authorization: Bearer secret_token' or 'Authorization: ApiKey base64(API key ID:API key)'"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":\s*"([0-9][^"]*)"'

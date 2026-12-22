@@ -1,0 +1,48 @@
+id: apache-devlake-unauth
+
+info:
+  name: Apache DevLake Config UI - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache DevLake config-ui was reachable without basic authentication and its /api proxy returned the DevLake project list from the backend.
+    The config-ui only enables nginx basic auth when ADMIN_USER and ADMIN_PASS are set; otherwise anyone can read and change data connections to GitHub, GitLab, Jira and other tools (with stored tokens), projects and blueprints, and trigger pipelines.
+  remediation: |
+    Set ADMIN_USER and ADMIN_PASS on the config-ui container (or put it behind an authenticating proxy / SSO), and do not expose ports 4000 and 8080 to the internet.
+  reference:
+    - https://github.com/apache/devlake/blob/main/config-ui/nginx.sh
+    - https://devlake.apache.org/docs/GettingStarted/Authentication
+    - https://github.com/apache/devlake/blob/main/backend/server/api/router.go
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: devlake
+    shodan-query: http.title:"DevLake"
+    fofa-query: title="DevLake"
+  tags: misconfig,unauth,apache,devlake,devops
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/projects"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "CONFIGURATION-UI")'
+          - 'regex("https://github\\.com/apache/(incubator-)?devlake", body_1)'
+          - 'status_code_2 == 200'
+          - 'contains(header_2, "application/json")'
+          - 'regex("^\\s*\\{\"projects\":\\[", body_2)'
+          - 'contains(body_2, "\"count\":")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: projects
+        part: body_2
+        group: 1
+        regex:
+          - '\{"name":"([^"]+)","description":'

@@ -1,0 +1,60 @@
+id: vagrant-private-key-exposure
+
+info:
+  name: Vagrant Machine SSH Private Key (.vagrant/machines) - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The SSH private key that Vagrant generates for a machine (.vagrant/machines/default/<provider>/private_key) is served from the web root. Vagrant replaces the insecure default key with this per-machine key on first boot, so the file gives SSH access to the box as the vagrant user (usually with password-less sudo) wherever its SSH port is reachable.
+  remediation: |
+    Remove the .vagrant directory from the web root and deny access to dot-folders in the web server configuration, then destroy and recreate the machine (or replace the key in ~vagrant/.ssh/authorized_keys) so the exposed key is no longer accepted.
+  reference:
+    - https://developer.hashicorp.com/vagrant/docs/vagrantfile/ssh_settings
+    - https://github.com/hashicorp/vagrant/blob/main/plugins/communicators/ssh/communicator.rb
+    - https://github.com/hashicorp/vagrant/blob/main/lib/vagrant/util/keypair.rb
+  metadata:
+    max-request: 5
+    vendor: hashicorp
+    product: vagrant
+  tags: exposure,config,vagrant,ssh,private-key,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.vagrant/machines/default/virtualbox/private_key"
+      - "{{BaseURL}}/.vagrant/machines/default/vmware_desktop/private_key"
+      - "{{BaseURL}}/.vagrant/machines/default/libvirt/private_key"
+      - "{{BaseURL}}/.vagrant/machines/default/hyperv/private_key"
+      - "{{BaseURL}}/.vagrant/machines/default/parallels/private_key"
+
+    stop-at-first-match: true
+    max-size: 16384
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\A\s*-----BEGIN (?:(?:OPENSSH|RSA|EC|DSA) )?PRIVATE KEY-----\r?\n'
+          - '-----END (?:(?:OPENSSH|RSA|EC|DSA) )?PRIVATE KEY-----'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: key_type
+        group: 1
+        regex:
+          - '\A\s*-----BEGIN ((?:(?:OPENSSH|RSA|EC|DSA) )?PRIVATE KEY)-----'

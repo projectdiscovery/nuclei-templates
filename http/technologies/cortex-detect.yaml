@@ -1,0 +1,72 @@
+id: cortex-detect
+
+info:
+  name: Cortex - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Cortex, the CNCF horizontally scalable Prometheus-compatible metrics backend, was detected through its admin index page, service status page or Prometheus metrics.
+    The HTTP server listens on port 80 by default; the single-process example configuration uses 9009.
+  reference:
+    - https://cortexmetrics.io/docs/api/
+    - https://github.com/cortexproject/cortex/blob/master/pkg/api/handlers.go
+    - https://github.com/cortexproject/cortex/blob/master/pkg/cortex/status.go
+  metadata:
+    max-request: 3
+    vendor: cortexproject
+    product: cortex
+    shodan-query: http.title:"Cortex" "Admin Endpoints:"
+    fofa-query: title="Cortex" && body="Admin Endpoints:"
+  tags: tech,cortexproject,cortex,prometheus,metrics,observability,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/services"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: admin-index
+        part: body
+        words:
+          - "<h1>Cortex</h1>"
+          - "<p>Admin Endpoints:</p>"
+        condition: and
+
+      - type: word
+        name: services-status
+        part: body
+        words:
+          - "<title>Cortex Services Status</title>"
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        name: build-info-metric
+        part: body
+        words:
+          - "# TYPE cortex_build_info gauge"
+          - "cortex_build_info{"
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "mimir_build_info"
+        negative: true
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - 'cortex_build_info\{[^}]*version="([^"]+)"'

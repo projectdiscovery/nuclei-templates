@@ -1,0 +1,65 @@
+id: apache-geode-pulse-panel
+
+info:
+  name: Apache Geode Pulse Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Geode (VMware GemFire) Pulse monitoring console or locator HTTP service was detected; the version is read from the unauthenticated /pulse/pulseVersion endpoint, which stays open when a security manager is configured.
+    The locator HTTP service (Pulse, management REST) listens on TCP 7070 by default.
+  reference:
+    - https://geode.apache.org/docs/guide/115/tools_modules/pulse/pulse-overview.html
+    - https://github.com/apache/geode/blob/develop/geode-pulse/src/main/webapp/login.html
+    - https://github.com/apache/geode/blob/develop/geode-pulse/src/main/java/org/apache/geode/tools/pulse/internal/controllers/PulseController.java
+  classification:
+    cpe: cpe:2.3:a:apache:geode:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: apache
+    product: geode
+    shodan-query: http.title:"Pulse" port:7070
+    fofa-query: body="pulsescript/PulseCallbacks.js"
+  tags: panel,apache,geode,gemfire,pulse,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/pulse/pulseVersion"
+      - "{{BaseURL}}/pulse/login.html"
+      - "{{BaseURL}}/geode-mgmt/v1/version"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: pulse-version
+        part: body
+        words:
+          - '"pulseVersion":"'
+          - '"sourceRevision":"'
+          - '"sourceRepository":"'
+        condition: and
+
+      - type: word
+        name: pulse-login
+        part: body
+        words:
+          - '<title>Pulse</title>'
+          - 'scripts/pulsescript/PulseCallbacks.js'
+        condition: and
+
+      - type: regex
+        name: management-version
+        part: body
+        regex:
+          - '^Apache Geode/[0-9]'
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"pulseVersion":"([^"]+)"'
+          - '^Apache Geode/([0-9][^\s]*)'

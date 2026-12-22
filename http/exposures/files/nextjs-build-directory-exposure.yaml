@@ -1,0 +1,64 @@
+id: nextjs-build-directory-exposure
+
+info:
+  name: Next.js Build Directory (.next) - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Next.js build output directory (.next/) is served as static files, usually because the project root rather than public/ is the web root. prerender-manifest.json holds the build's previewModeId, previewModeSigningKey and previewModeEncryptionKey (a __prerender_bypass cookie equal to previewModeId turns on Draft Mode), required-server-files.json dumps the resolved next.config (including its env block and the server's build path), and the same directory serves the compiled server code under .next/server/.
+  remediation: |
+    Serve only the public/ directory and .next/static/ (as /_next/static/) or run the app with next start / a standalone server; deny access to the .next directory in the web server, and rebuild so new preview keys are generated.
+  reference:
+    - https://nextjs.org/docs/app/api-reference/config/next-config-js/output
+    - https://nextjs.org/docs/app/guides/draft-mode
+    - https://github.com/vercel/next.js/blob/canary/packages/next/src/build/preview-key-utils.ts
+    - https://github.com/vercel/next.js/blob/canary/packages/next/src/server/async-storage/draft-mode-provider.ts
+  classification:
+    cpe: cpe:2.3:a:vercel:next.js:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: vercel
+    product: next.js
+  tags: exposure,files,config,nextjs,vercel,misconfig
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.next/prerender-manifest.json"
+      - "{{BaseURL}}/.next/required-server-files.json"
+      - "{{BaseURL}}/.next/routes-manifest.json"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # prerender-manifest.json: routes, dynamicRoutes, then the preview keys
+          - '(?s)\A\s*\{.*"dynamicRoutes"\s*:\s*\{.*"preview"\s*:\s*\{[^}]*"previewModeId"\s*:\s*"[^"]+"'
+          # required-server-files.json: resolved config, then appDir and the traced file list
+          - '(?s)\A\s*\{.*"config"\s*:\s*\{.*"distDir"\s*:\s*".*"appDir"\s*:\s*"[^"]*".*"files"\s*:\s*\['
+          # routes-manifest.json
+          - '(?s)\A\s*\{.*"pages404"\s*:\s*(?:true|false).*"basePath"\s*:\s*"[^"]*".*"dynamicRoutes"\s*:\s*\['
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: app_dir
+        group: 1
+        regex:
+          - '"appDir"\s*:\s*"([^"]+)"'

@@ -1,0 +1,54 @@
+id: grunt-ftppass-exposure
+
+info:
+  name: .ftppass Deploy Credentials File - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A .ftppass file is served from the web root. grunt-ftp-deploy, grunt-sftp-deploy and similar Grunt/Gulp deploy tasks read FTP/SFTP user names and passwords from this JSON file in the project folder, keyed by the task's authKey.
+  remediation: |
+    Remove .ftppass from the web root and the deployed files, deny access to dotfiles in the web server configuration, and change every password the file contains.
+  reference:
+    - https://github.com/zonak/grunt-ftp-deploy#authentication-parameters
+    - https://github.com/thrashr888/grunt-sftp-deploy
+  metadata:
+    max-request: 1
+    vendor: zonak
+    product: grunt-ftp-deploy
+    github-query: filename:.ftppass
+  tags: exposure,config,grunt,ftp,sftp,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.ftppass"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '\A\s*\{\s*"[^"\r\n]+"\s*:\s*\{'
+          - '"username"\s*:\s*"[^"]*"'
+          - '"(?:password|passphrase)"\s*:\s*"[^"]+"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: username
+        group: 1
+        regex:
+          - '"username"\s*:\s*"([^"]+)"'

@@ -1,0 +1,41 @@
+id: laravel-web-tinker-unauth
+
+info:
+  name: Laravel Web Tinker - Unauthenticated PHP Console
+  author: pdneo
+  severity: critical
+  description: |
+    The spatie/laravel-web-tinker console was reachable without authentication at /tinker. It runs arbitrary PHP (Artisan Tinker / PsySH) inside the Laravel application, so anyone can execute code, read the configuration and query the database.
+    The package enables itself and lets every visitor in when APP_ENV is local, so a production server deployed with APP_ENV=local exposes it.
+  remediation: |
+    Remove spatie/laravel-web-tinker from production installs (require it with --dev and deploy with composer install --no-dev), set APP_ENV=production, and if it must stay, define a restrictive viewWebTinker gate and keep web-tinker.enabled false outside local development.
+  reference:
+    - https://github.com/spatie/laravel-web-tinker
+    - https://github.com/spatie/laravel-web-tinker/blob/main/config/web-tinker.php
+    - https://github.com/spatie/laravel-web-tinker/blob/main/resources/views/web-tinker.blade.php
+  metadata:
+    max-request: 1
+    vendor: spatie
+    product: laravel-web-tinker
+    shodan-query: http.title:"Web Tinker"
+    fofa-query: title="Web Tinker" && body="id=\"web-tinker\""
+  tags: misconfig,unauth,debug,laravel,php,spatie,web-tinker,console,rce,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/tinker"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<title>Web Tinker</title>"
+          - '<div id="web-tinker"'
+          - "<tinker"
+        condition: and
+
+      - type: status
+        status:
+          - 200

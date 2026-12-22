@@ -1,0 +1,53 @@
+id: vitess-vtadmin-unauth
+
+info:
+  name: Vitess VTAdmin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The Vitess VTAdmin API was reachable without authentication and /api/clusters listed the configured Vitess clusters.
+    VTAdmin has no built-in authentication; with --no-rbac every caller may read keyspaces, schemas, tablets and workflows and run reparents, schema migrations, backups and keyspace or shard changes.
+  impact: |
+    Unauthenticated users can read the database topology and schemas and perform administrative operations on the Vitess clusters, including failovers and destructive keyspace changes.
+  remediation: |
+    Run VTAdmin with an authenticator and an RBAC config (--rbac --rbac-config) that grants actions only to authenticated actors, and do not expose the VTAdmin API (14200) or web UI without an authenticating proxy.
+  reference:
+    - https://vitess.io/docs/reference/vtadmin/role-based-access-control/
+    - https://github.com/vitessio/vitess/blob/main/go/vt/vtadmin/api.go
+    - https://github.com/vitessio/vitess/blob/main/go/vt/vtadmin/http/response.go
+    - https://vitess.io/files/VIT-03-report-security-audit.pdf
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:vitess:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: linuxfoundation
+    product: vitess
+    shodan-query: http.title:"VTAdmin"
+    fofa-query: title="VTAdmin"
+  tags: misconfig,unauth,exposure,vitess,vtadmin,linuxfoundation,mysql,kubernetes
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/clusters"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"result":\{"clusters":\[\{"id":"[^"]+","name":"[^"]*"'
+          - '"ok":true\}$'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: clusters
+        group: 1
+        regex:
+          - '\{"id":"([^"]+)","name":"'

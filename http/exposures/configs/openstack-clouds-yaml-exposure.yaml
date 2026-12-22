@@ -1,0 +1,48 @@
+id: openstack-clouds-yaml-exposure
+
+info:
+  name: OpenStack clouds.yaml - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    An OpenStack client configuration file (clouds.yaml, read by openstacksdk and python-openstackclient) is served from the web root or an exposed home directory, with cloud credentials (password, application credential secret or token) in its auth sections.
+  remediation: |
+    Remove clouds.yaml from the web root, keep secrets in secure.yaml outside any served path, and change the passwords or revoke the application credentials it contains.
+  reference:
+    - https://docs.openstack.org/openstacksdk/latest/user/config/configuration.html
+    - https://docs.openstack.org/python-openstackclient/latest/configuration/index.html
+  metadata:
+    max-request: 2
+    vendor: openstack
+    product: openstacksdk
+  tags: exposure,config,openstack,cloud,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/clouds.yaml"
+      - "{{BaseURL}}/.config/openstack/clouds.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^clouds:\s*$'
+          - '(?m)^\s+auth:\s*$'
+          - '(?m)^\s+(?:password|application_credential_secret|token):\s*\S+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200

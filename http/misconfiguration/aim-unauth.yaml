@@ -1,0 +1,43 @@
+id: aim-unauth
+
+info:
+  name: Aim - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Aim experiment tracker UI/API (aim up) is reachable without authentication. Aim has no built-in authentication, so its REST API answers anyone. The template confirms the Aim UI page and reads the project info endpoint, which returns the repository name and filesystem path.
+  impact: |
+    Remote attackers can list experiments and runs, read hyperparameters, metrics, logged texts, images and artifacts, and archive or delete runs through the same API.
+  remediation: |
+    Do not expose aim up to untrusted networks; bind it to localhost or put it behind an authenticating reverse proxy.
+  reference:
+    - https://aimstack.readthedocs.io/en/latest/using/run_aim_ui.html
+    - https://github.com/aimhubio/aim/blob/main/aim/web/api/projects/pydantic_models.py
+  metadata:
+    max-request: 2
+    vendor: aimhubio
+    product: aim
+    shodan-query: 'html:"Open-source, self-hosted AI experiment tracking tool"'
+  tags: misconfig,unauth,exposure,aimhubio,aim,ml,ai,mlops
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/api/projects/"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>Aim</title>") && contains(body_1, "/static-files/")'
+          - 'status_code_2 == 200 && contains(content_type_2, "application/json")'
+          - 'regex("^\\s*\\{\"name\":\"[^\"]*\",\"path\":\"[^\"]*\",\"description\":\"[^\"]*\",\"telemetry_enabled\":[0-9]", body_2)'
+        condition: and
+
+    extractors:
+      - type: json
+        name: repo_path
+        part: body_2
+        json:
+          - '.path'

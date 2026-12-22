@@ -1,0 +1,55 @@
+id: hazelcast-unauth
+
+info:
+  name: Hazelcast - Unauthenticated Client Access
+  author: pdneo
+  severity: high
+  description: |
+    A Hazelcast member accepted a client connection with the default cluster name "dev" and no credentials (ClientAuthentication status AUTHENTICATED), so anyone can read and write every map, queue and topic of the cluster.
+    Hazelcast open source has no client authentication (security is an Enterprise feature) and the cluster name defaults to "dev"; members listen on 5701. The check authenticates only and sends no data-structure operation.
+  impact: |
+    An attacker can read, modify or delete all cluster data and submit Jet jobs or tasks to the cluster.
+  remediation: |
+    Do not expose port 5701 outside the application network. Use Hazelcast Enterprise security (client authentication, permissions, TLS), or at least a non-default cluster name plus network-level restrictions.
+  reference:
+    - https://docs.hazelcast.com/hazelcast/latest/secure-cluster/security-defaults
+    - https://docs.hazelcast.com/hazelcast/latest/getting-started/authenticate-clients
+    - https://github.com/hazelcast/hazelcast-client-protocol/blob/master/protocol-definitions/Client.yaml
+    - https://github.com/hazelcast/hazelcast/blob/master/hazelcast/src/main/java/com/hazelcast/client/impl/protocol/codec/ClientAuthenticationCodec.java
+  classification:
+    cpe: cpe:2.3:a:hazelcast:hazelcast:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: hazelcast
+    product: hazelcast
+    shodan-query: port:5701 hazelcast
+    fofa-query: port="5701"
+  tags: network,hazelcast,imdg,cache,tcp,unauth,misconfig
+
+tcp:
+  - inputs:
+      # "CP2" protocol header, then a ClientAuthentication request (message type 0x000100, correlation id 1)
+      # as the Java client 5.7.0 sends it: cluster name "dev", null user name and password, client type JVM
+      - data: "4350322a00000000c0000100000100000000000000ffffffff006e75636c65692d68617a656c636173740100000900000000006465760600000000040600000000040900000000004a564d0b0000000000352e372e30110000000000687a2e636c69656e745f31060000000010060000000028"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 5701
+    read-size: 2048
+
+    matchers:
+      # ClientAuthentication response (0x000101) for correlation id 1, status 0 (AUTHENTICATED);
+      # a non-default cluster name gives status 1 (CREDENTIALS_FAILED)
+      - type: dsl
+        dsl:
+          - 'regex("^[0-9a-f]{8}00c0010100000100000000000000[0-9a-f]{2}00", hex_encode(data))'
+
+    extractors:
+      # serverHazelcastVersion: the string frame after the member address data structure (IS_FINAL on 5.0)
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - '(?s)\x06\x00\x00\x00\x00\x08.\x00\x00\x00\x00[\x00\x20]([0-9]+\.[0-9]+[0-9A-Za-z.-]*)'

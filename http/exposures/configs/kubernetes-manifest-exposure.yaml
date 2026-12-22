@@ -1,0 +1,60 @@
+id: kubernetes-manifest-exposure
+
+info:
+  name: Kubernetes Workload Manifest - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Kubernetes manifest (Deployment, StatefulSet, DaemonSet, ConfigMap, CronJob, Job, Ingress, Service or Pod) is served from the web root. It reveals container images and registries, environment values, internal service names, ingress hosts and mounted secret names of the deployment.
+  remediation: |
+    Remove Kubernetes manifest folders (k8s/, kubernetes/, deploy/, manifests/) from the web root, or deny access to them in the web server configuration.
+  reference:
+    - https://kubernetes.io/docs/concepts/overview/working-with-objects/
+    - https://github.com/kubernetes/website/tree/main/content/en/examples
+    - https://www.tenable.com/plugins/was/115127
+  metadata:
+    max-request: 6
+    vendor: kubernetes
+    product: kubernetes
+  tags: exposure,config,kubernetes,k8s,iac,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/k8s/deployment.yaml"
+      - "{{BaseURL}}/kubernetes/deployment.yaml"
+      - "{{BaseURL}}/deploy/k8s/deployment.yaml"
+      - "{{BaseURL}}/manifests/deployment.yaml"
+      - "{{BaseURL}}/deployment.yaml"
+      - "{{BaseURL}}/k8s/configmap.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^apiVersion:[ \t]*["'']?(v1|apps/v1|batch/v1|batch/v1beta1|networking\.k8s\.io/v1|extensions/v1beta1|apps/v1beta[12])["'']?[ \t]*$'
+          - '(?m)^kind:[ \t]*["'']?(Deployment|StatefulSet|DaemonSet|ConfigMap|CronJob|Job|Ingress|Service|Pod|ReplicaSet)["'']?[ \t]*$'
+          - '(?m)^metadata:[ \t]*$'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: kind
+        group: 1
+        regex:
+          - '(?m)^kind:[ \t]*["'']?([A-Za-z]+)'

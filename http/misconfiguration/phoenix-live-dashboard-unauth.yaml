@@ -1,0 +1,55 @@
+id: phoenix-live-dashboard-unauth
+
+info:
+  name: Phoenix LiveDashboard - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Phoenix LiveDashboard was reachable without authentication and rendered its home page with the node's system information.
+    The dashboard has no authentication of its own and exposes runtime internals: Erlang/OTP, Elixir and Phoenix versions, processes, ports, sockets, ETS tables, OS metrics, Ecto statistics and a live request logger.
+  remediation: |
+    Mount live_dashboard only under the dev_routes scope in development, or pipe it through authentication (for example Plug.BasicAuth or the application's admin pipeline) in production.
+  reference:
+    - https://github.com/phoenixframework/phoenix_live_dashboard
+    - https://hexdocs.pm/phoenix_live_dashboard/Phoenix.LiveDashboard.html#module-extra-add-dashboard-access-on-all-environments-including-production
+  metadata:
+    max-request: 2
+    vendor: phoenixframework
+    product: phoenix_live_dashboard
+    shodan-query: http.title:"Phoenix LiveDashboard"
+    fofa-query: title="Phoenix LiveDashboard"
+  tags: misconfig,unauth,phoenixframework,phoenix_live_dashboard,phoenix,elixir,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dashboard"
+      - "{{BaseURL}}/dev/dashboard"
+
+    redirects: true
+    max-redirects: 2
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Phoenix LiveDashboard"
+
+      - type: regex
+        part: body
+        regex:
+          - '(?s)<div id="system-info-card"[^>]*>.*?Erlang/OTP [0-9]+'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: system
+        part: body
+        group: 1
+        regex:
+          - '(Erlang/OTP [0-9]+ \[erts-[0-9.]+\])'

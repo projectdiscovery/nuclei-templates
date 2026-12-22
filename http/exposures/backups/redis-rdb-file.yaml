@@ -1,0 +1,49 @@
+id: redis-rdb-file
+
+info:
+  name: Redis RDB Snapshot - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    A Redis RDB snapshot (dump.rdb, the default dbfilename that redis-server writes to its working directory) is served from the web root. Only the first 64 bytes are read to confirm the REDIS magic; the whole keyspace, including sessions, cached data and queued jobs, can be downloaded and loaded into any Redis.
+  remediation: |
+    Run redis-server with a working directory (dir) outside any web-served path, remove dump.rdb from the document root, and rotate any session tokens or secrets stored in Redis.
+  reference:
+    - https://rdb.fnordig.de/file_format.html
+    - https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
+  classification:
+    cpe: cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: redis
+    product: redis
+  tags: redis,backup,database,exposure,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dump.rdb"
+
+    headers:
+      Range: bytes=0-63
+    max-size: 1024
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^REDIS\d{4}'
+
+      - type: status
+        status:
+          - 200
+          - 206
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '(?s)redis-ver.(\d+\.\d+\.\d+)'

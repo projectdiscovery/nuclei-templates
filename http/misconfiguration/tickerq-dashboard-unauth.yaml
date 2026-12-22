@@ -1,0 +1,70 @@
+id: tickerq-dashboard-unauth
+
+info:
+  name: TickerQ Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The TickerQ dashboard was configured with AllowAnonymousDashboard(): its runtime configuration reports authentication mode "none", and its options API answered an anonymous request. Anyone who can reach it can inspect, run, retry and cancel the application's scheduled jobs.
+  impact: |
+    Unauthenticated users can trigger, retry or cancel jobs and read job payloads, execution logs, exception messages and scheduler host details.
+  remediation: |
+    Remove AllowAnonymousDashboard() and configure WithBasicAuth, WithApiKey or WithHostAuthentication on the dashboard, or keep the dashboard path off public networks.
+  reference:
+    - https://github.com/Arcenox-co/TickerQ/blob/main/docs/security.md
+    - https://github.com/Arcenox-co/TickerQ/blob/main/src/TickerQ.Dashboard/DashboardOptionsBuilder.cs
+  metadata:
+    max-request: 2
+    vendor: arcenox
+    product: tickerq
+    shodan-query: http.title:"TickerQ Dashboard"
+  tags: misconfig,unauth,exposure,arcenox,tickerq,scheduler,dotnet,dashboard
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/tickerq/dashboard/__tickerq-config.js"
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - 'window\.TickerQConfig='
+          - '"auth":\{[^}]*"mode":"none"'
+          - '"auth":\{[^}]*"enabled":false'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        part: body
+        name: tqversion
+        group: 1
+        internal: true
+        regex:
+          - '"version":"([0-9]+\.[0-9]+(?:\.[0-9]+)?)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/tickerq/dashboard/api/options"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"maxConcurrency":'
+          - '"schedulerTimeZone":'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: version
+        dsl:
+          - tqversion

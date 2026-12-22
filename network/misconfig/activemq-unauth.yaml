@@ -1,0 +1,98 @@
+id: activemq-unauth
+
+info:
+  name: Apache ActiveMQ - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache ActiveMQ accepted a client connection without a user name or password: an OpenWire ConnectionInfo with no credentials got a ConnectionControl/Response instead of a java.lang.SecurityException, or a STOMP CONNECT without login got CONNECTED. Anyone can then read and write every queue and topic.
+    The stock activemq.xml has no authentication plugin; OpenWire listens on 61616 and STOMP on 61613. The check opens a connection only and creates no session, consumer or producer.
+  impact: |
+    An attacker can consume, inject or purge messages on every destination of the broker.
+  remediation: |
+    Enable an authentication plugin (simpleAuthenticationPlugin with anonymousAccessAllowed="false", jaasAuthenticationPlugin or jaasCertificateAuthenticationPlugin) and an authorizationPlugin in activemq.xml, use SSL transports, and restrict ports 61616, 61613, 5672 and 1883 to trusted networks.
+  reference:
+    - https://activemq.apache.org/components/classic/documentation/security
+    - https://activemq.apache.org/components/classic/documentation/openwire
+    - https://activemq.apache.org/components/classic/documentation/stomp
+    - https://github.com/apache/activemq/blob/main/assembly/src/release/conf/activemq.xml
+  classification:
+    cpe: cpe:2.3:a:apache:activemq:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: activemq
+    shodan-query: product:"ActiveMQ OpenWire transport"
+    fofa-query: protocol="activemq"
+  tags: network,apache,activemq,openwire,stomp,messaging,tcp,unauth,misconfig
+
+flow: tcp(1) || tcp(2)
+
+tcp:
+  # OpenWire: the broker sends its WireFormatInfo first; the client answers with its own
+  # WireFormatInfo (version 12, loose encoding, no cache) and a ConnectionInfo with no
+  # userName/password (responseRequired, commandId 1)
+  - inputs:
+      - data: ""
+        read: 1024
+        name: wireformat
+      - data: "00000163014163746976654d510000000c01000001510000000e0011537461636b5472616365456e61626c65640101000f506c6174666f726d44657461696c730900044a617661000c4361636865456e61626c656401000004486f73740900093132372e302e302e3100115463704e6f44656c6179456e61626c65640101001253697a6550726566697844697361626c656401000009436163686553697a650500000400000c50726f76696465724e616d650900084163746976654d5100145469676874456e636f64696e67456e61626c65640100000c4d61784672616d6553697a65067fffffffffffffff00154d6178496e61637469766974794475726174696f6e06000000000000753000204d6178496e61637469766974794475726174696f6e496e6974616c44656c617906000000000000271000134d61784672616d6553697a65456e61626c65640101000f50726f766964657256657273696f6e090005362e322e30"
+        type: hex
+        read: 1024
+      - data: "00000031030000000101017801000d49443a6e75636c65692d313a3101000d49443a6e75636c65692d303a31000000000101000000"
+        type: hex
+
+    host:
+      - "{{Hostname}}"
+    port: 61616
+    read-size: 2048
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: wireformat
+        regex:
+          - '(?s)^\x00\x00..\x01ActiveMQ'
+
+      # accepted: ConnectionControl (0x12) or Response (0x1e); refused: ExceptionResponse (0x1f)
+      - type: dsl
+        dsl:
+          - 'regex("^[0-9a-f]{8}(12|1e)", hex_encode(data))'
+
+    extractors:
+      - type: regex
+        name: version
+        part: wireformat
+        group: 1
+        regex:
+          - '(?s)ProviderVersion\x09\x00.([0-9][0-9A-Za-z.-]*)'
+
+  # STOMP CONNECT without login/passcode; ActiveMQ answers CONNECTED (open) or ERROR
+  # "User name [null] or password is invalid." (authentication plugin on)
+  - inputs:
+      - data: "CONNECT\naccept-version:1.0,1.1,1.2\nhost:localhost\n\n\u0000"
+
+    host:
+      - "{{Hostname}}"
+    port: 61613
+    read-size: 1024
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: data
+        regex:
+          - '^CONNECTED\r?\n'
+
+      - type: regex
+        part: data
+        regex:
+          - '(?m)^server:ActiveMQ'
+
+    extractors:
+      - type: regex
+        name: version
+        part: data
+        group: 1
+        regex:
+          - '(?m)^server:ActiveMQ[A-Za-z-]*/([0-9][0-9A-Za-z.-]*)'

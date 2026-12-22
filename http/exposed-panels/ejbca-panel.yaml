@@ -1,0 +1,63 @@
+id: ejbca-panel
+
+info:
+  name: EJBCA Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Keyfactor (PrimeKey) EJBCA certificate authority was detected through its RA web interface or its administration web interface.
+    The container image serves HTTP on 8080 and HTTPS on 8443; appliances and older installs use 8442/8443 or 443.
+  reference:
+    - https://github.com/Keyfactor/ejbca-ce
+    - https://github.com/Keyfactor/ejbca-ce/blob/main/modules/ra-gui/resources/WEB-INF/include/template.xhtml
+    - https://hub.docker.com/r/keyfactor/ejbca-ce
+  classification:
+    cpe: cpe:2.3:a:primekey:ejbca:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: primekey
+    product: ejbca
+    shodan-query:
+      - http.title:"EJBCA's RA GUI"
+      - http.title:"EJBCA Administration"
+    fofa-query: title="EJBCA's RA GUI" || title="EJBCA Administration"
+  tags: panel,primekey,ejbca,keyfactor,pki,ca,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/ejbca/ra/"
+      - "{{BaseURL}}/ejbca/adminweb/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: ra-web
+        part: body
+        regex:
+          - "(?i)<title[^>]*>\\s*EJBCA's RA GUI\\s*</title>"
+
+      - type: regex
+        name: admin-web
+        part: body
+        regex:
+          - '(?i)<title[^>]*>\s*EJBCA Administration\s*</title>'
+
+      - type: word
+        name: admin-web-denied
+        part: body
+        words:
+          - "Authorization Denied"
+          - "contextPath:'/ejbca/adminweb'"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '/ejbca/ra/css/ra\.css\?v=([0-9]+\.[0-9]+(?:\.[0-9]+)*)'
+          - '/ejbca/adminweb/themes/[a-z_]+\.css\?v=([0-9]+\.[0-9]+(?:\.[0-9]+)*)'

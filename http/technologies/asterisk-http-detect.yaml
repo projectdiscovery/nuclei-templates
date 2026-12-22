@@ -1,0 +1,50 @@
+id: asterisk-http-detect
+
+info:
+  name: Asterisk Built-in HTTP Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Asterisk PBX built-in HTTP server (ARI, AMI over HTTP, WebSocket transport) was detected through its Server header or error page.
+    The HTTP server listens on 8088 (8089 for TLS) when enabled in http.conf; FreePBX enables it.
+  reference:
+    - https://github.com/asterisk/asterisk/blob/master/main/http.c
+    - https://github.com/asterisk/asterisk/blob/master/configs/samples/http.conf.sample
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+  classification:
+    cpe: cpe:2.3:a:digium:asterisk:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: digium
+    product: asterisk
+    shodan-query: "\"Server: Asterisk\""
+  tags: tech,digium,asterisk,voip,pbx,ari,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server: Asterisk(?:/\S*)?(?: \([^\r\n]*)?\s*$'
+
+      - type: regex
+        name: error-page
+        part: body
+        regex:
+          - '<address>Asterisk(?:/[^<\s]+)?</address>'
+          - '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2\.0//EN">'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server: Asterisk/(?:certified/)?([0-9]+\.[0-9]+[\w.~+-]*)'

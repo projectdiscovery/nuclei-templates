@@ -1,0 +1,93 @@
+id: wcf-include-exception-detail
+
+info:
+  name: WCF Service - Exception Details in SOAP Faults
+  author: pdneo
+  severity: low
+  description: |
+    A WCF (or CoreWCF) SOAP service runs with serviceDebug includeExceptionDetailInFaults="true" and returns .NET exception details (ExceptionDetail with the exception type, message, inner exceptions and stack trace) in its SOAP faults.
+    The check reads the service WSDL, takes the first SOAP 1.1 operation and its endpoint, and POSTs a SOAP envelope whose body element does not match that operation. WCF rejects the message while deserializing it, so the operation is never invoked; the resulting fault carries ExceptionDetail only when exception details are enabled.
+  impact: |
+    Stack traces reveal internal namespaces, class and method names, assembly versions and sometimes file paths and data-access details that help attackers target the service.
+  remediation: |
+    Set includeExceptionDetailInFaults="false" in the serviceDebug behavior (or ServiceBehavior(IncludeExceptionDetailInFaults = false)) outside development, and turn off httpGetEnabled metadata publishing where clients do not need the WSDL.
+  reference:
+    - https://learn.microsoft.com/en-us/dotnet/api/system.servicemodel.description.servicedebugbehavior.includeexceptiondetailinfaults
+    - https://learn.microsoft.com/en-us/dotnet/framework/configure-apps/file-schema/wcf/servicedebug
+    - https://github.com/CoreWCF/CoreWCF/blob/main/src/CoreWCF.Primitives/src/CoreWCF/Dispatcher/ErrorBehavior.cs
+  metadata:
+    max-request: 4
+    vendor: microsoft
+    product: windows_communication_foundation
+    shodan-query: http.html:"You have created a service"
+    fofa-query: body="You have created a service"
+  tags: misconfig,exposure,wcf,corewcf,soap,dotnet,microsoft,debug
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}?wsdl"
+      - "{{BaseURL}}/Service.svc?wsdl"
+      - "{{BaseURL}}/Service1.svc?wsdl"
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<wsdl:definitions"
+          - "http://schemas.xmlsoap.org/wsdl/soap/"
+          - '<soap:operation soapAction="'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: action
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(?s)^.*?<soap:operation\s+soapAction="([^"]+)"'
+
+      - type: regex
+        name: svcpath
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '(?s)^.*?<soap:address\s+location="https?://[^/"]+(/[^"]*)"'
+
+  - disable-path-automerge: true
+    raw:
+      - |
+        POST {{svcpath}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: text/xml; charset=utf-8
+        SOAPAction: "{{action}}"
+
+        <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><x/></s:Body></s:Envelope>
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<ExceptionDetail xmlns="http://schemas.datacontract.org/2004/07/System.ServiceModel"'
+          - "<StackTrace>"
+        condition: and
+
+      - type: status
+        status:
+          - 500
+
+    extractors:
+      - type: regex
+        name: exception_type
+        part: body
+        group: 1
+        regex:
+          - '<Type>([A-Za-z0-9_.`]+)</Type>'

@@ -1,0 +1,62 @@
+id: filestash-detect
+
+info:
+  name: Filestash - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Filestash web file manager was detected through its /about build page or its X-Powered-By header, on configured and unconfigured instances.
+    The Docker image listens on 8334 by default.
+  reference:
+    - https://github.com/mickael-kerjean/filestash
+    - https://github.com/mickael-kerjean/filestash/blob/master/server/pkg/frontend/about.go
+    - https://github.com/mickael-kerjean/filestash/blob/master/server/pkg/middleware/http.go
+  classification:
+    cpe: cpe:2.3:a:filestash:filestash:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: filestash
+    product: filestash
+    shodan-query: http.html:"Filestash"
+    fofa-query: body="Filestash"
+  tags: tech,filestash,file-manager,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/about"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: about-page
+        part: body
+        regex:
+          - '<h1>\s*Filestash v?[0-9]'
+          - 'Commit hash'
+          - 'github\.com/mickael-kerjean/filestash/tree/'
+        condition: and
+
+      - type: regex
+        name: powered-by-header
+        part: header
+        regex:
+          - '(?mi)^X-Powered-By: Filestash/'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<h1>\s*Filestash v?([0-9][0-9.]+)'
+
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^X-Powered-By: Filestash/v?([0-9][0-9.]+)'

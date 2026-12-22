@@ -1,0 +1,72 @@
+id: solace-pubsub-detect
+
+info:
+  name: Solace PubSub+ Event Broker - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Solace PubSub+ Event Broker was detected through its SEMP management API (the OpenAPI document served without authentication, or the SEMP 401 error body) or its REST messaging service error response.
+    SEMP and Broker Manager listen on 8080/1943 on software brokers and 80/443 on appliances; REST messaging listens on 9000/9443.
+  reference:
+    - https://docs.solace.com/Admin/SEMP/Using-SEMP.htm
+    - https://docs.solace.com/Admin/Broker-Manager/PubSub-Manager-Overview.htm
+    - https://hub.docker.com/r/solace/solace-pubsub-standard
+  classification:
+    cpe: cpe:2.3:a:solace:pubsub\+:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: solace
+    product: pubsub\+
+    shodan-query: 'http.html:"solace-error-response"'
+  tags: tech,solace,pubsub,semp,broker,messaging,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/SEMP/v2/action/spec"
+      - "{{BaseURL}}/SEMP/v2/monitor/about/api"
+      - "{{BaseURL}}/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: semp-spec
+        part: body
+        words:
+          - '"title": "SEMP (Solace Element Management Protocol)"'
+          - 'support@solace.com'
+        condition: and
+
+      - type: word
+        name: semp-unauthorized
+        part: body
+        words:
+          - '"description":"No Authorization header or Session cookie","status":"UNAUTHORIZED"'
+          - '"responseCode":401'
+        condition: and
+
+      - type: word
+        name: rest-messaging
+        part: body
+        words:
+          - '<solace-error-response>'
+          - '<internal-use>'
+        condition: and
+
+    extractors:
+      # newer brokers (e.g. 10.26) put the broker build in info.version
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"title": "SEMP \(Solace Element Management Protocol\)",\s*"version": "([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)"'
+
+      # older brokers (e.g. 10.4) put the SEMP API version (2.x) there instead
+      - type: regex
+        part: body
+        name: semp_version
+        group: 1
+        regex:
+          - '"title": "SEMP \(Solace Element Management Protocol\)",\s*"version": "(2\.[0-9]+)"'

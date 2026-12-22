@@ -1,0 +1,63 @@
+id: spring-cloud-dataflow-detect
+
+info:
+  name: Spring Cloud Data Flow Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Spring Cloud Data Flow server was detected through its about endpoint, management info endpoint or web dashboard.
+    The server listens on port 9393 by default.
+  reference:
+    - https://github.com/spring-cloud/spring-cloud-dataflow
+    - https://github.com/spring-cloud/spring-cloud-dataflow/blob/main/spring-cloud-dataflow-server-core/src/main/java/org/springframework/cloud/dataflow/server/controller/AboutController.java
+    - https://dataflow.spring.io/docs/
+  classification:
+    cpe: cpe:2.3:a:vmware:spring_cloud_data_flow:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: vmware
+    product: spring_cloud_data_flow
+    shodan-query: http.title:"Spring Cloud Data Flow"
+    fofa-query: title="Spring Cloud Data Flow"
+  tags: tech,vmware,spring,spring-cloud-dataflow,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/about"
+      - "{{BaseURL}}/management/info"
+      - "{{BaseURL}}/dashboard/index.html"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: about
+        dsl:
+          - 'contains_all(body, "\"featureInfo\":{", "\"versionInfo\":{", "\"securityInfo\":{")'
+          - 'contains(body, "\"tasksEnabled\":")'
+        condition: and
+
+      - type: regex
+        name: management-info
+        part: body
+        regex:
+          - '"artifact":"spring-cloud-dataflow-server[a-z-]*"'
+
+      - type: word
+        name: dashboard
+        part: body
+        words:
+          - "<title>Spring Cloud Data Flow</title>"
+          - "<app-root>"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"implementation":\{"name":"spring-cloud-dataflow-server[a-z-]*","version":"([0-9][^"]*)"'
+          - '"build":\{[^}]*"version":"([0-9][^"]*)"'

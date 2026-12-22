@@ -1,0 +1,49 @@
+id: speaches-unauth
+
+info:
+  name: Speaches - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Speaches runs without an API key (API_KEY is unset by default). Its public OpenAPI document identifies the server, and the protected model list /v1/models answers anonymously instead of 403 Not authenticated.
+  impact: |
+    Anyone can transcribe, translate and synthesize speech on the server's hardware, list, download, load and delete models, and use the realtime and voice-chat endpoints, which forward to the configured chat-completion backend.
+  remediation: |
+    Set the API_KEY environment variable, bind Speaches to 127.0.0.1, or put it behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/speaches-ai/speaches
+    - https://github.com/speaches-ai/speaches/blob/master/src/speaches/main.py
+    - https://github.com/speaches-ai/speaches/blob/master/src/speaches/routers/models.py
+  metadata:
+    max-request: 2
+    vendor: speaches-ai
+    product: speaches
+    shodan-query: http.title:"Speaches Playground"
+    fofa-query: title="Speaches Playground"
+  tags: misconfig,unauth,speaches-ai,speaches,whisper,tts,stt,ai,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+      - "{{BaseURL}}/v1/models"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains(body_1, "\"info\":{\"title\":\"Speaches\"")'
+          - 'contains(body_1, "\"/v1/registry\"")'
+          - 'status_code_2 == 200'
+          - 'contains(body_2, "\"object\":\"list\"")'
+          - 'contains(body_2, "\"data\":[")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body_2
+        name: model
+        group: 1
+        regex:
+          - '"id":"([^"]+)"'

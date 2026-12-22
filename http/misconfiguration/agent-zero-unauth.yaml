@@ -1,0 +1,45 @@
+id: agent-zero-unauth
+
+info:
+  name: Agent Zero - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    An Agent Zero instance runs without a UI login (AUTH_LOGIN unset, the default). The template requests the CSRF token endpoint without Origin or Referer headers; Agent Zero 0.9.7 and later then answer with an error stating that login is disabled. Without an Origin header the endpoint does not change the instance's ALLOWED_ORIGINS, so the check is read-only.
+  impact: |
+    Remote attackers can use the whole Agent Zero UI and API (the origin allow-list only stops browsers, any client can send an allowed Origin header): read chats, memory, settings and stored API keys, and have the agent run shell commands and code in its container.
+  remediation: |
+    Set AUTH_LOGIN and AUTH_PASSWORD (Settings > Authentication), keep the web UI bound to localhost or behind an authenticating reverse proxy or VPN.
+  reference:
+    - https://github.com/agent0ai/agent-zero
+    - https://github.com/agent0ai/agent-zero/blob/v2.16/api/csrf_token.py
+  metadata:
+    max-request: 2
+    vendor: agent0ai
+    product: agent-zero
+    shodan-query: http.title:"Agent Zero"
+  tags: misconfig,unauth,exposure,agent-zero,agent0ai,agent,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/csrf_token"
+      - "{{BaseURL}}/csrf_token"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"ok":\s*false,\s*"error":\s*"Origin None not allowed when login is disabled'
+
+      - type: word
+        part: body
+        words:
+          - 'ALLOWED_ORIGINS'
+
+      - type: status
+        status:
+          - 200

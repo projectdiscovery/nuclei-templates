@@ -1,0 +1,47 @@
+id: seldon-mlserver-detect
+
+info:
+  name: Seldon MLServer - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Seldon MLServer inference server was detected through its Open Inference Protocol server metadata (GET /v2), which reports the server name "mlserver" and its version, or through its "MLServer API Docs" Swagger page. The REST API listens on port 8080 by default.
+  reference:
+    - https://mlserver.readthedocs.io/en/latest/
+    - https://github.com/SeldonIO/MLServer/blob/master/mlserver/rest/app.py
+    - https://github.com/SeldonIO/MLServer/blob/master/mlserver/settings.py
+  metadata:
+    max-request: 2
+    vendor: seldon
+    product: mlserver
+    shodan-query: 'http.title:"MLServer API Docs"'
+  tags: tech,seldon,mlserver,ai,ml,inference,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v2"
+      - "{{BaseURL}}/v2/docs"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-metadata
+        part: body
+        regex:
+          - '^\s*\{\s*"name"\s*:\s*"mlserver"\s*,\s*"version"\s*:\s*"[^"]+"\s*,\s*"extensions"\s*:'
+
+      - type: word
+        name: api-docs
+        part: body
+        words:
+          - "<title>MLServer API Docs</title>"
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"name"\s*:\s*"mlserver"\s*,\s*"version"\s*:\s*"([0-9][^"]*)"'

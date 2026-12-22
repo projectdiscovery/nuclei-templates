@@ -1,0 +1,63 @@
+id: questdb-pgwire-default-login
+
+info:
+  name: QuestDB PostgreSQL Wire - Default Login
+  author: pdneo
+  severity: high
+  description: |
+    The QuestDB PostgreSQL wire protocol endpoint (port 8812) accepted the default credentials admin / quest. QuestDB binds this listener to 0.0.0.0:8812 and keeps admin / quest until pg.user / pg.password are changed. The account can read, write and drop every table over SQL.
+  reference:
+    - https://questdb.com/docs/configuration/
+    - https://questdb.com/docs/reference/api/postgres/
+    - https://github.com/questdb/questdb/blob/master/core/src/main/java/io/questdb/PropServerConfiguration.java
+    - https://questdb.com/docs/reference/function/meta/
+  metadata:
+    max-request: 2
+    vendor: questdb
+    product: questdb
+    shodan-query: port:8812
+  tags: js,network,questdb,postgresql,default-login
+
+javascript:
+  - pre-condition: |
+      var m = require("nuclei/postgres");
+      var c = m.PGClient();
+      c.IsPostgres(Host, Port);
+
+    code: |
+      var m = require("nuclei/postgres");
+      var c = m.PGClient();
+      var out = "";
+      try {
+        // login and one read-only query: build() is a QuestDB function that returns its build string
+        var res = c.ExecuteQuery(Host, Port, User, Pass, "qdb", "SELECT build()");
+        // the column is "build()" on current releases and "build" on 6.x
+        if (res && res.Rows && res.Rows.length > 0 && res.Columns && res.Columns.length > 0) {
+          out = String(res.Rows[0][res.Columns[0]]);
+        }
+      } catch (e) {
+        out = "";
+      }
+      out;
+
+    args:
+      Host: "{{Host}}"
+      Port: "8812"
+      User: "admin"
+      Pass: "quest"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'success == true'
+          - 'contains(response, "QuestDB")'
+          - 'regex("(?i)build information", response)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: response
+        group: 1
+        regex:
+          - 'QuestDB ([0-9]+\.[0-9]+\.[0-9]+)'

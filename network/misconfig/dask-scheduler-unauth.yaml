@@ -1,0 +1,35 @@
+id: dask-scheduler-unauth
+
+info:
+  name: Dask Distributed Scheduler - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A Dask distributed comm port (scheduler on 8786 by default) accepts plain TCP connections without TLS. On connect it sends its comm handshake before any authentication: one length-prefixed frame holding a msgpack map whose keys are compression, python and pickle-protocol.
+    Dask has no other authentication layer, so any client can connect and run arbitrary Python code on the cluster (Client.submit, Client.run).
+  impact: |
+    An unauthenticated attacker can execute arbitrary code on the Dask scheduler's workers and read or tamper with all cluster data.
+  remediation: |
+    Do not expose Dask scheduler or worker ports to untrusted networks. Enable TLS with client certificate verification (tls:// addresses with distributed.comm.require-encryption and tls-ca-file), and firewall the comm ports.
+  reference:
+    - https://distributed.dask.org/en/stable/tls.html
+    - https://github.com/dask/distributed/blob/main/distributed/comm/core.py
+  metadata:
+    max-request: 1
+    vendor: dask
+    product: distributed
+  tags: network,dask,distributed,unauth,misconfig,rce,tcp,python
+
+tcp:
+  - host:
+      - "{{Hostname}}"
+    port: 8786
+
+    read-size: 256
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("^[0-9a-f]{16}0100000000000000[0-9a-f]{16}8[34]ab636f6d7072657373696f6e", hex_encode(data))'
+          - 'contains(hex_encode(data), "a6707974686f6e")'
+          - 'contains(hex_encode(data), "af7069636b6c652d70726f746f636f6c")'
+        condition: and

@@ -1,0 +1,47 @@
+id: mailcatcher-unauth
+
+info:
+  name: MailCatcher - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    MailCatcher web UI and message API are reachable without authentication. MailCatcher has no authentication of its own, so anyone can read every captured e-mail (password reset links, one-time codes, invitations) and clear the mailbox.
+    The template confirms the UI and then reads the message list (GET /messages).
+  impact: |
+    An unauthenticated attacker can read all mail the application sends, including password reset and sign-in links, and use them to take over accounts on the environment that sends through MailCatcher.
+  remediation: |
+    Bind MailCatcher to localhost (--ip 127.0.0.1) or a private network, or put the web UI behind an authenticating reverse proxy. Never expose port 1080 to the internet.
+  reference:
+    - https://mailcatcher.me/
+    - https://github.com/sj26/mailcatcher/blob/main/lib/mail_catcher/web/application.rb
+  metadata:
+    max-request: 2
+    vendor: mailcatcher
+    product: mailcatcher
+    shodan-query: http.title:"MailCatcher"
+    fofa-query: title="MailCatcher"
+  tags: misconfig,unauth,mailcatcher,mail,smtp,devtools,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/messages"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body_1, "<title>MailCatcher</title>")'
+          - 'status_code_2 == 200'
+          - 'contains(tolower(header_2), "application/json")'
+          - 'regex("^\\s*\\[\\s*(\\]|\\{)", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: subject
+        part: body_2
+        group: 1
+        regex:
+          - '"subject":"([^"]+)"'

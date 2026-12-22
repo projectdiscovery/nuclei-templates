@@ -1,0 +1,48 @@
+id: cherrypy-debug-traceback
+
+info:
+  name: CherryPy Debug Traceback - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    A CherryPy application does not run in the production environment (request.show_tracebacks is on, the CherryPy default), so its error pages, including the 404 page for a random path, contain a Python traceback in <pre id="traceback">.
+  impact: |
+    Tracebacks reveal file system paths, the Python and CherryPy versions and, for application errors, source lines, which help attackers plan further attacks.
+  remediation: |
+    Set environment: 'production' (or request.show_tracebacks = False) in the CherryPy configuration of internet-facing applications.
+  reference:
+    - https://docs.cherrypy.dev/en/latest/config.html#environments
+    - https://github.com/cherrypy/cherrypy/blob/main/cherrypy/_cperror.py
+  metadata:
+    max-request: 1
+    vendor: cherrypy
+    product: cherrypy
+    shodan-query: http.html:"cherrypy._cperror.NotFound"
+  tags: misconfig,debug,cherrypy,python,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<pre id="traceback">Traceback (most recent call last):'
+          - "cherrypy._cperror.NotFound"
+          - '<div id="powered_by">'
+        condition: and
+
+      - type: status
+        status:
+          - 404
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '>CherryPy ([0-9][0-9.]*)</a>'

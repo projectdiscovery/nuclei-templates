@@ -1,0 +1,53 @@
+id: weaviate-unauth
+
+info:
+  name: Weaviate - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Weaviate vector database allows anonymous access. Without AUTHENTICATION_* settings Weaviate serves every REST and GraphQL call to anonymous users, so an unauthenticated GET /v1/schema returns the full schema (collection names and properties).
+    The same access reads, creates and deletes objects and collections, which exposes the stored documents and embeddings of RAG applications.
+  remediation: |
+    Set AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=false and enable API-key or OIDC authentication (AUTHENTICATION_APIKEY_ENABLED / AUTHENTICATION_OIDC_ENABLED) with authorization, and keep the REST and gRPC ports off the internet.
+  reference:
+    - https://weaviate.io/developers/weaviate/configuration/authentication
+    - https://www.trendmicro.com/en_us/research/24/k/agentic-ai.html
+    - https://github.com/weaviate/weaviate/blob/main/usecases/auth/authentication/anonymous/middleware.go
+  classification:
+    cpe: cpe:2.3:a:weaviate:weaviate:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: weaviate
+    product: weaviate
+    shodan-query: http.html:"api v1" http.html:"documentationHref"
+    fofa-query: body="\"name\":\"api v1\"" && body="documentationHref"
+  tags: misconfig,unauth,weaviate,vectordb,database,ai,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/schema"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"classes"\s*:\s*\['
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: collections
+        group: 1
+        regex:
+          - '"class"\s*:\s*"([^"]+)"'

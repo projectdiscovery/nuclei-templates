@@ -1,0 +1,56 @@
+id: angular-dev-server-exposure
+
+info:
+  name: Angular CLI Development Server - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    An Angular application is served by the Angular CLI development server (ng serve, Vite-based @angular/build dev server) instead of a production build. The dev bundle /main.js carries the Vite HMR client and imports from the project's .angular/cache directory, or the dev server's host check answered with its "Blocked request" page.
+    The dev server listens on port 4200 by default and serves unminified application code with full source maps (/main.js.map includes the TypeScript sources).
+  impact: |
+    Disclosure of the application's TypeScript source code, internal file system paths and configuration embedded in the development bundle.
+  remediation: |
+    Deploy the output of ng build behind a regular web server and do not expose ng serve (--host 0.0.0.0) to untrusted networks.
+  reference:
+    - https://angular.dev/tools/cli/serve
+    - https://angular.dev/cli/serve
+    - https://github.com/angular/angular-cli/tree/main/packages/angular/build/src/builders/dev-server
+  classification:
+    cpe: cpe:2.3:a:angular:angular:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: angular
+    product: angular
+  tags: misconfig,exposure,debug,devserver,angular,typescript,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/main.js"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: dev-bundle
+        part: body
+        regex:
+          - 'import\.meta\.hot = __vite__createHotContext\("/main\.js"\)'
+          - '"/@fs/[^"]*/\.angular/cache/[0-9]+\.[0-9]+\.[0-9]+/'
+        condition: and
+
+      - type: word
+        name: host-check
+        part: body
+        words:
+          - "<title>Blocked request</title>"
+          - "Blocked request. This host ("
+          - "under the <code>serve</code> target in <code>angular.json</code>"
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"/@fs/[^"]*/\.angular/cache/([0-9]+\.[0-9]+\.[0-9]+)/'

@@ -1,0 +1,82 @@
+id: nextchat-unauth
+
+info:
+  name: NextChat - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    NextChat (ChatGPT Next Web) runs without an access code (CODE unset) and injects its server-side provider API key into anonymous requests. The template confirms the NextChat page, reads /api/config ("needCode":false) and then lists models through the built-in OpenAI proxy without credentials; a model list proves the server's own key is used.
+  impact: |
+    Anyone can use the owner's OpenAI-compatible API key through the proxy routes, running up usage costs and reaching every model the key allows.
+  remediation: |
+    Set the CODE environment variable to one or more access codes (and HIDE_USER_API_KEY if users must not bring their own keys), or put NextChat behind an authenticating reverse proxy.
+  reference:
+    - https://github.com/ChatGPTNextWeb/NextChat#environment-variables
+    - https://github.com/ChatGPTNextWeb/NextChat/blob/main/app/api/config/route.ts
+    - https://github.com/ChatGPTNextWeb/NextChat/blob/main/app/api/auth.ts
+  classification:
+    cpe: cpe:2.3:a:nextchat:nextchat:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: nextchat
+    product: nextchat
+    shodan-query:
+      - title:"NextChat"
+      - title:"ChatGPT Next Web"
+    fofa-query:
+      - title="NextChat"
+      - title="ChatGPT Next Web"
+  tags: misconfig,unauth,exposure,nextchat,chatgpt,llm,ai
+
+flow: http(1) && http(2) && http(3)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: regex
+        part: body
+        internal: true
+        regex:
+          - '<title>(?:NextChat|ChatGPT Next Web)'
+          - '<meta name="(?:apple-mobile-web-app-)?title" content="(?:NextChat|ChatGPT Next Web)"'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/config"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"needCode":false'
+          - '"hideUserApiKey":'
+          - '"disableGPT4":'
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/openai/v1/models"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"object":"list"'
+          - '"object":"model"'
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - '.data[].id'

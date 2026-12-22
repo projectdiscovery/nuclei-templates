@@ -1,0 +1,47 @@
+id: buildkite-pipeline-exposure
+
+info:
+  name: Buildkite Pipeline Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Buildkite pipeline definition (.buildkite/pipeline.yml or buildkite.yml) is served from the web root. It lists the build steps, agent queues, plugins with their configuration (for example AWS role ARNs and registries) and deploy commands.
+  remediation: |
+    Remove the .buildkite folder and the other repository files from the web root, or deny access to them in the web server configuration.
+  reference:
+    - https://buildkite.com/docs/pipelines/configure/defining-steps
+    - https://github.com/buildkite/agent/blob/main/.buildkite/pipeline.yml
+  metadata:
+    max-request: 3
+    vendor: buildkite
+    product: buildkite
+  tags: exposure,config,cicd,buildkite,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.buildkite/pipeline.yml"
+      - "{{BaseURL}}/.buildkite/pipeline.yaml"
+      - "{{BaseURL}}/buildkite.yml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^steps:[ \t]*$'
+          - '(?m)^[ \t]+-?[ \t]*(command|commands|plugins|trigger):'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

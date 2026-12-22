@@ -1,0 +1,52 @@
+id: open-webui-pipelines-unauth
+
+info:
+  name: Open WebUI Pipelines - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Open WebUI Pipelines accepts its publicly documented default API key `0p3n-w3bu!`. Anyone who knows the key can upload or add a pipeline, which is arbitrary Python code that the server loads and runs, and can read pipeline valves that often hold provider API keys. The template lists the installed pipelines with the default key, a read-only request.
+  remediation: |
+    Set the PIPELINES_API_KEY environment variable to a strong random value (and use it in Open WebUI), and do not expose port 9099 to untrusted networks.
+  reference:
+    - https://github.com/open-webui/pipelines
+    - https://github.com/open-webui/pipelines/blob/main/config.py
+    - https://github.com/open-webui/pipelines/blob/main/utils/pipelines/auth.py
+  metadata:
+    max-request: 1
+    vendor: open-webui
+    product: pipelines
+    fofa-query: body="{\"status\":true}" && header="X-Process-Time" && port="9099"
+  tags: open-webui,pipelines,ai,llm,default-key,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        GET /v1/models HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: Bearer 0p3n-w3bu!
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"pipelines"\s*:\s*true'
+
+      - type: word
+        part: body
+        words:
+          - '"object":"list"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: pipeline
+        group: 1
+        regex:
+          - '"id"\s*:\s*"([^"]+)"'

@@ -1,0 +1,49 @@
+id: botpress-unauth
+
+info:
+  name: Botpress Admin Setup - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A self-hosted Botpress v12 server has no admin account yet, so the first visitor can register and becomes the super admin. The template reads the public auth configuration endpoint that the admin login page loads and matches "isFirstUser":true.
+  impact: |
+    Remote attackers can register the super admin account without credentials, then read and change all bots, conversations and configuration and run arbitrary Node.js code on the server through the actions and hooks code editor.
+  remediation: |
+    Register the first (super admin) account immediately after installation, keep Botpress off untrusted networks until then, and put the admin UI behind an authenticating proxy or VPN.
+  reference:
+    - https://github.com/botpress/v12
+    - https://v12.botpress.com/
+  classification:
+    cpe: cpe:2.3:a:botpress:botpress:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: botpress
+    product: botpress
+    shodan-query: 'http.html:"@botpress/ui-admin"'
+  tags: misconfig,unauth,exposure,botpress,chatbot,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2/admin/auth/config"
+      - "{{BaseURL}}/api/v1/auth/config"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"message":"Auth Config"'
+          - '"strategyType":'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '"isFirstUser":\s*true'
+
+      - type: status
+        status:
+          - 200

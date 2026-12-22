@@ -1,0 +1,57 @@
+id: apache-traffic-server-detect
+
+info:
+  name: Apache Traffic Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Apache Traffic Server (ATS) caching proxy was detected through its Server or Via header, or its built-in "Not Found on Accelerator" error page.
+  reference:
+    - https://trafficserver.apache.org/
+    - https://github.com/apache/trafficserver/blob/master/src/records/RecordsConfig.cc
+    - https://docs.trafficserver.apache.org/en/latest/admin-guide/files/records.yaml.en.html
+  classification:
+    cpe: cpe:2.3:a:apache:traffic_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: traffic_server
+    shodan-query: "\"Server: ATS/\""
+    fofa-query: server="ATS/"
+  tags: tech,apache,traffic-server,ats,proxy,cache,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: server-header
+        part: header
+        regex:
+          - '(?mi)^Server:\s*ATS/\d[\w.-]*\s*$'
+
+      - type: regex
+        name: via-header
+        part: header
+        regex:
+          - '(?mi)^Via:.*\(ApacheTrafficServer'
+
+      - type: word
+        name: error-page
+        part: body
+        words:
+          - "<TITLE>Not Found on Accelerator</TITLE>"
+          - "Description: Your request on the specified host was not found."
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?mi)^Server:\s*ATS/(\d[\w.-]*)'
+          - '(?mi)^Via:.*\(ApacheTrafficServer/(\d[\w.-]*)'

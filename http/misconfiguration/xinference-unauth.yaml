@@ -1,0 +1,53 @@
+id: xinference-unauth
+
+info:
+  name: Xinference - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    An Xorbits Inference (Xinference) cluster answers its API without authentication. GET /v1/models lists the running models with their worker addresses and launch settings; this happens when built-in authentication is turned off (XINFERENCE_AUTH_ADVANCED=false in current releases, where it is on by default) or, on older releases, when no --auth-config was given, and then anyone can also launch, terminate and use models.
+  impact: |
+    Anyone can enumerate and use the running models, learn internal worker addresses, and launch or terminate models on the cluster's GPUs.
+  remediation: |
+    Keep the built-in authentication on (do not set XINFERENCE_AUTH_ADVANCED=false; on older releases start with an --auth-config file), bind the API to an internal interface, and restrict network access.
+  reference:
+    - https://inference.readthedocs.io/en/latest/user_guide/auth_system.html
+    - https://github.com/xorbitsai/inference/blob/v4.3.0/xinference/api/restful_api.py
+  classification:
+    cpe: cpe:2.3:a:xinference:xinference:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: xinference
+    product: xinference
+    shodan-query: 'http.title:"Xinference"'
+  tags: misconfig,unauth,exposure,xinference,xorbitsai,llm,ai,api
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/models"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"object":"list"'
+          - '"owned_by":"xinference"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - ".data[].id"

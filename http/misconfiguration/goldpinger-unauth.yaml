@@ -1,0 +1,60 @@
+id: goldpinger-unauth
+
+info:
+  name: Goldpinger - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Bloomberg Goldpinger is reachable without authentication (it has no built-in authentication). The template reads the /check endpoint, which returns the cached ping results of the local Goldpinger pod, with a read-only GET request.
+    The API and web UI listen on port 8080 by default.
+  impact: |
+    Anyone can read the names, pod IPs and node (host) IPs of every Goldpinger pod, one per node, together with latency and reachability data, which maps the cluster's internal network.
+  remediation: |
+    Do not expose the Goldpinger Service through an ingress or LoadBalancer without an authenticating proxy; access it with kubectl port-forward instead.
+  reference:
+    - https://github.com/bloomberg/goldpinger
+    - https://github.com/bloomberg/goldpinger/blob/master/swagger.yml
+  metadata:
+    max-request: 1
+    vendor: bloomberg
+    product: goldpinger
+    shodan-query: http.title:"Goldpinger"
+    fofa-query: title="Goldpinger"
+  tags: misconfig,unauth,exposure,bloomberg,goldpinger,kubernetes,k8s
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/check"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"podResults"\s*:\s*\{\s*"[^"]+"\s*:\s*\{'
+
+      - type: word
+        part: body
+        words:
+          - '"HostIP":'
+          - '"PodIP":'
+          - '"PingTime":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: host_ip
+        part: body
+        group: 1
+        regex:
+          - '"HostIP"\s*:\s*"([^"]+)"'

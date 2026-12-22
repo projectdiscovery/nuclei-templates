@@ -1,0 +1,42 @@
+id: pm2-web-unauth
+
+info:
+  name: PM2 Web Interface - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The PM2 web interface ("pm2 web" in PM2 3.x and earlier, or lib/HttpInterface.js started directly) answered without authentication. It has no authentication option, listens on 0.0.0.0:9615 by default, and returns the host name, network interfaces and every PM2-managed process with its pm2_env, which includes the process environment variables (database URLs, API keys) unless PM2_WEB_STRIP_ENV_VARS is set.
+    The template matches JSON key names only and extracts nothing.
+  impact: |
+    Unauthenticated users can read the environment variables of every managed Node.js process (credentials, tokens, connection strings), script paths, and host network details.
+  remediation: |
+    Stop the PM2 web interface ("pm2 web" / HttpInterface.js), or firewall port 9615 to trusted hosts and set PM2_WEB_STRIP_ENV_VARS=true. Rotate any secrets present in process environments that were exposed.
+  reference:
+    - https://github.com/Unitech/pm2/blob/master/lib/HttpInterface.js
+    - https://github.com/Unitech/pm2/blob/master/constants.js
+    - https://github.com/Unitech/pm2/pull/459
+  metadata:
+    max-request: 1
+    vendor: pm2
+    product: pm2
+  tags: misconfig,unauth,exposure,pm2,nodejs,process-manager
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"system_info":{"hostname":'
+          - '"monit":{"loadavg":'
+          - '"processes":[{'
+          - '"pm2_env":{'
+        condition: and
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,44 @@
+id: openfga-detect
+
+info:
+  name: OpenFGA - Detect
+  author: pdneo
+  severity: info
+  description: |
+    OpenFGA authorization server HTTP API was detected through its store list endpoint, which answers with a store list when authentication is off and with a bearer_token_missing error when it is on.
+    The HTTP API listens on port 8080 by default.
+  reference:
+    - https://github.com/openfga/openfga
+    - https://github.com/openfga/openfga/blob/v1.23.0/internal/authn/authn.go
+    - https://openfga.dev/api/service
+  classification:
+    cpe: cpe:2.3:a:openfga:openfga:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: openfga
+    product: openfga
+    shodan-query: '"bearer_token_missing"'
+    fofa-query: body="continuation_token" && body="stores"
+  tags: tech,openfga,authorization,fga,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/stores?page_size=1&name=nuclei-{{randstr}}"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: authn-none
+        dsl:
+          - 'status_code == 200'
+          - 'regex("^\\s*\\{\"stores\":\\[", body)'
+          - 'contains(body, "\"continuation_token\":\"")'
+        condition: and
+
+      - type: dsl
+        name: authn-required
+        dsl:
+          - 'status_code == 401'
+          - 'contains(body, "{\"code\":\"bearer_token_missing\",\"message\":\"missing bearer token\"}")'
+        condition: and

@@ -1,0 +1,44 @@
+id: cloudflared-tunnel-token-exposure
+
+info:
+  name: Cloudflare Tunnel (cloudflared) Tunnel Token - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    Cloudflare Tunnel connector (cloudflared) metrics server publishes the process command line, which contains the tunnel token passed with --token. Builds before the 2026 fixes served os.Args on /debug/vars ("cmdline") and on /debug/pprof/cmdline.
+    The template matches the presence of --token in the command line only and extracts nothing. Container builds bind the metrics server to 0.0.0.0 on ports 20241-20245 by default.
+  impact: |
+    Whoever holds the tunnel token can run their own connector for the tunnel. Cloudflare then sends part of the traffic for every public hostname of the tunnel to that connector, so the attacker can intercept or answer requests for the company's hostnames.
+  remediation: |
+    Upgrade cloudflared, which no longer serves the command line on the metrics server. Bind the metrics server to localhost, pass the token through TUNNEL_TOKEN or --token-file instead of the command line, and rotate the tunnel token.
+  reference:
+    - https://github.com/cloudflare/cloudflared/blob/master/metrics/metrics.go
+    - https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/monitor-tunnels/metrics/
+    - https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/configure-tunnels/remote-tunnel-permissions/
+  metadata:
+    max-request: 2
+    vendor: cloudflare
+    product: cloudflared
+    shodan-query: '"cloudflared_tunnel"'
+  tags: misconfig,exposure,token,cloudflare,cloudflared,tunnel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/debug/vars"
+      - "{{BaseURL}}/debug/pprof/cmdline"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"cmdline":\s*\["[^"]*cloudflared[^"]*"(?:,\s*"[^"]*")*?,\s*"tunnel"(?:,\s*"[^"]*")*?,\s*"--token(?:"|=)'
+          - '^[^\x00]*cloudflared[^\x00]*\x00(?:[^\x00]*\x00)*?tunnel\x00(?:[^\x00]*\x00)*?--token(?:\x00|=)'
+        condition: or
+
+      - type: status
+        status:
+          - 200

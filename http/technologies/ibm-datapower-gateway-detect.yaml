@@ -1,0 +1,55 @@
+id: ibm-datapower-gateway-detect
+
+info:
+  name: IBM DataPower Gateway - Detect
+  author: pdneo
+  severity: info
+  description: |
+    IBM DataPower Gateway was detected through its REST management interface, its XML management interface or the headers it adds to gateway (data-plane) traffic. REST management listens on TCP 5554 and XML management on TCP 5550 by default.
+  reference:
+    - https://www.ibm.com/support/pages/enable-datapower-webgui-cp4i-and-ocp
+    - https://community.ibm.com/community/user/integration/discussion/explanation-of-the-x-backside-transport-header
+    - https://github.com/ibm-datapower/datapower-tutorials/blob/master/getting-started/experience-cli-webgui.md
+    - https://github.com/urbanadventurer/WhatWeb/blob/master/plugins/ibm-websphere-datapower.rb
+  classification:
+    cpe: cpe:2.3:a:ibm:datapower_gateway:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: ibm
+    product: datapower_gateway
+    shodan-query:
+      - cpe:"cpe:2.3:a:ibm:datapower_gateway"
+      - "X-Backside-Transport"
+    fofa-query: header="X-Backside-Transport"
+  tags: tech,ibm,datapower,datapower-gateway,api-gateway,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/mgmt/"
+
+    matchers-condition: or
+    matchers:
+      # REST management index, served without authentication
+      - type: word
+        name: rest-management
+        part: body
+        words:
+          - '"actionqueue":{"href":"/mgmt/actionqueue/"}'
+          - '"filestore":{"href":"/mgmt/filestore/"}'
+        condition: and
+
+      - type: regex
+        name: xml-management
+        part: header
+        regex:
+          - '(?mi)^Via: 1\.1 xml-mgmt'
+
+      # added by DataPower gateway services (MPGW, WS-Proxy, XML firewall)
+      - type: regex
+        name: gateway
+        part: header
+        regex:
+          - '(?mi)^X-Backside-Transport:\s*(?:OK|FAIL)\s+(?:OK|FAIL)'
+          - '(?mi)^X-Global-Transaction-ID:\s*[0-9a-f]{16,}'
+        condition: or

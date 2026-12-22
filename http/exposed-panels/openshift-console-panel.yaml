@@ -1,0 +1,49 @@
+id: openshift-console-panel
+
+info:
+  name: Red Hat OpenShift Web Console Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Red Hat OpenShift (or OKD) web console was detected. The unauthenticated index page embeds window.SERVER_FLAGS, from which the cluster release version is extracted.
+  reference:
+    - https://github.com/openshift/console
+    - https://github.com/openshift/console/blob/main/frontend/public/index.html
+    - https://github.com/openshift/console/blob/main/pkg/server/server.go
+  classification:
+    cpe: cpe:2.3:a:redhat:openshift_container_platform:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: redhat
+    product: openshift_container_platform
+    shodan-query: http.html:"SERVER_FLAGS" http.title:"Red Hat OpenShift"
+    fofa-query: title="Red Hat OpenShift" && body="SERVER_FLAGS"
+  tags: panel,redhat,openshift,okd,kubernetes,console,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "window.SERVER_FLAGS = {"
+
+      - type: word
+        part: body
+        words:
+          - '"consoleVersion":'
+          - '"kubeAPIServerURL":'
+          - '"branding":'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"releaseVersion":"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'

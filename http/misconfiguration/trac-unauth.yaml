@@ -1,0 +1,55 @@
+id: trac-unauth
+
+info:
+  name: Trac - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Edgewall Trac served its ticket report to an anonymous user. Trac grants the anonymous group TICKET_VIEW, REPORT_VIEW, WIKI_VIEW, TIMELINE_VIEW and the repository browser permissions by default, so an internal tracker exposed to the internet discloses its tickets, wiki and source code. Open-source projects often run public Trac sites on purpose; confirm whether this instance is meant to be public.
+  impact: |
+    An attacker can read tickets, wiki pages, the change timeline and, where a repository is connected, the source code tracked by the project.
+  remediation: |
+    Revoke the default anonymous permissions (trac-admin <env> permission remove anonymous '*'), grant view permissions only to authenticated users, and restrict network access to internal trackers.
+  reference:
+    - https://trac.edgewall.org/wiki/TracPermissions
+    - https://github.com/edgewall/trac/blob/trunk/trac/templates/theme.html
+  classification:
+    cpe: cpe:2.3:a:edgewall_software:trac:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: edgewall_software
+    product: trac
+    shodan-query:
+      - http.html:"tracpowered"
+      - "Server: tracd"
+    fofa-query:
+      - body="id=\"tracpowered\""
+      - header="tracd/"
+  tags: misconfig,unauth,exposure,edgewall,trac
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/report/1"
+      - "{{BaseURL}}/trac/report/1"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - 'id="tracpowered"'
+          - '<table class="listing tickets">'
+        condition: and
+
+      # at least one ticket link rendered in the report table
+      - type: regex
+        part: body
+        regex:
+          - 'href="[^"]*/ticket/[0-9]+"[^>]*>#[0-9]+</a>'
+
+      - type: status
+        status:
+          - 200

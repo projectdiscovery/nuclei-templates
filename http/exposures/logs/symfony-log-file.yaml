@@ -1,0 +1,55 @@
+id: symfony-log-file
+
+info:
+  name: Symfony Log File - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Symfony Monolog log file (var/log/prod.log, var/log/dev.log, or app/logs/ on Symfony 2/3) is served because the project root is the web root. These logs hold request URIs, matched routes, security events and uncaught exception traces.
+  remediation: |
+    Point the web server document root at the Symfony public/ (or web/) directory, or deny requests to /var/ and /app/logs/, and review the exposed logs for tokens or credentials.
+  reference:
+    - https://symfony.com/doc/current/logging.html
+    - https://github.com/Seldaek/monolog/blob/main/src/Monolog/Formatter/LineFormatter.php
+  classification:
+    cpe: cpe:2.3:a:sensiolabs:symfony:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 4
+    vendor: sensiolabs
+    product: symfony
+  tags: symfony,logs,exposure,misconfig,php,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/var/log/prod.log"
+      - "{{BaseURL}}/var/log/dev.log"
+      - "{{BaseURL}}/app/logs/prod.log"
+      - "{{BaseURL}}/app/logs/dev.log"
+
+    headers:
+      Range: bytes=0-4095
+    max-size: 8192
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}[^\]\r\n]{0,20}\] [a-z0-9_.-]+\.(?:DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY): '
+          - '(?m)^\{"message":[^\n]*?"level_name":"(?:DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)","channel":"[a-z0-9_.-]+","datetime":"\d{4}-\d{2}-\d{2}T'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+          - 206

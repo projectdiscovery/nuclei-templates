@@ -1,0 +1,60 @@
+id: promptfoo-unauth
+
+info:
+  name: Promptfoo Server - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    A self-hosted Promptfoo server (promptfoo view or the official Docker image) answers its API without authentication. Promptfoo has no built-in access control, so anyone can list stored evals, prompts and test datasets. The template reads /api/version and /api/results only.
+  impact: |
+    Remote attackers can read every stored eval with its prompts, test cases and model outputs, run evals and red-team jobs with the server's provider API keys, and execute JavaScript on the server through the provider transform test endpoints, which evaluate user-supplied code by design.
+  remediation: |
+    Bind Promptfoo to localhost or put it behind an authenticating reverse proxy, and never expose the web viewer or the self-hosted image to untrusted networks.
+  reference:
+    - https://github.com/promptfoo/promptfoo
+    - https://www.promptfoo.dev/docs/usage/self-hosting/
+    - https://www.promptfoo.dev/docs/usage/web-ui/
+  metadata:
+    max-request: 2
+    vendor: promptfoo
+    product: promptfoo
+    shodan-query: http.title:"promptfoo"
+  tags: misconfig,unauth,exposure,promptfoo,llm,ai,rce
+
+http:
+  - raw:
+      - |
+        GET /api/version HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+      - |
+        GET /api/results HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        name: api-open
+        dsl:
+          - 'status_code_1 == 200 && contains_all(body_1, "\"currentVersion\":", "\"updateCommands\":", "\"selfHosted\":") && status_code_2 == 200 && regex("^\\s*\\{\\s*\"data\"\\s*:\\s*\\[", body_2)'
+
+      - type: dsl
+        name: stored-evals
+        dsl:
+          - 'status_code_2 == 200 && regex("^\\s*\\{\\s*\"data\"\\s*:\\s*\\[\\s*\\{\\s*\"evalId\"\\s*:\\s*\"eval-", body_2) && contains(body_2, "\"numTests\":")'
+
+    extractors:
+      - type: json
+        name: version
+        part: body_1
+        json:
+          - '.currentVersion'
+
+      - type: regex
+        name: evals
+        part: body_2
+        group: 1
+        regex:
+          - '"evalId":"(eval-[^"]+)"'

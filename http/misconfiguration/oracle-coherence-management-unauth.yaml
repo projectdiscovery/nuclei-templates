@@ -1,0 +1,65 @@
+id: oracle-coherence-management-unauth
+
+info:
+  name: Oracle Coherence Management over REST - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Oracle Coherence Management over REST API is reachable without authentication. Authentication is disabled by default, so anyone who can reach the port reads cluster name, version and member addresses and can call operations such as cluster or service shutdown, service suspend and heap dumps.
+    The template reads the cluster resource only (GET /management/coherence/cluster).
+  impact: |
+    An unauthenticated attacker can map the data grid (members, hosts, services, caches) and shut down, suspend or stop cluster members and services, causing loss of availability for applications that depend on the grid.
+  remediation: |
+    Enable authentication for the management HTTP acceptor (coherence.management.http.auth=basic or cert with SSL), bind it to a management network only, or disable Management over REST (coherence.management.http=none) where it is not needed.
+  reference:
+    - https://docs.oracle.com/en/middleware/standalone/coherence/15.1.1/secure/securing-oracle-oracle-http-management-over-rest-server.html
+    - https://github.com/oracle/coherence/blob/main/prj/coherence-core/src/main/resources/management-swagger.json
+    - https://github.com/oracle/coherence/blob/main/prj/coherence-docker/README.adoc
+  classification:
+    cpe: cpe:2.3:a:oracle:coherence:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: oracle
+    product: coherence
+    shodan-query: '"clusterName" "licenseMode"'
+  tags: misconfig,unauth,oracle,coherence,management,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/management/coherence/cluster"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '"clusterName":'
+          - '"memberIds":'
+          - '"licenseMode":'
+          - '"type":"Cluster"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: cluster
+        part: body
+        group: 1
+        regex:
+          - '"clusterName":"([^"]+)"'
+
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9]+(?:\.[0-9]+)+)"'

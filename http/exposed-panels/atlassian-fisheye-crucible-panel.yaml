@@ -1,0 +1,61 @@
+id: atlassian-fisheye-crucible-panel
+
+info:
+  name: Atlassian Fisheye and Crucible Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Atlassian Fisheye / Crucible (FeCru) was detected through its login page or its server-info REST resource.
+    The standalone server listens on 8060 by default (8080 in the official Docker image).
+  reference:
+    - https://www.atlassian.com/software/fisheye
+    - https://docs.atlassian.com/fisheye-crucible/4.8.9/wadl/fecru.html
+    - https://developer.atlassian.com/server/fisheye-crucible/rest-api-guide/
+  classification:
+    cpe: cpe:2.3:a:atlassian:fisheye:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: atlassian
+    product: fisheye
+    shodan-query: http.title:"Fisheye and Crucible"
+    fofa-query: title="FishEye and Crucible"
+  tags: panel,atlassian,fisheye,crucible,fecru,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login"
+      - "{{BaseURL}}/rest-service-fecru/server-v1"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - '<meta name="application-name" content="fecru"'
+
+      - type: regex
+        name: login-title
+        part: body
+        regex:
+          - '(?i)<title>\s*Log in to (?:FishEye|Crucible)'
+
+      - type: regex
+        name: server-info
+        part: body
+        regex:
+          - '(?s)<serverInfo>.*<isFishEye>(?:true|false)</isFishEye>'
+          - '"isFishEye"\s*:\s*(?:true|false)'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<title>\s*Log in to [^<]*?([0-9]+\.[0-9]+\.[0-9]+)'
+          - '<releaseNumber>([0-9]+\.[0-9]+\.[0-9]+)</releaseNumber>'
+          - '"releaseNumber"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"'

@@ -1,0 +1,49 @@
+id: sonata-admin-unauth
+
+info:
+  name: Sonata Admin Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Symfony SonataAdminBundle back office was served without authentication at /admin/dashboard. SonataAdminBundle has no authentication of its own, so when the app's security access_control does not cover the admin prefix, anonymous users get the dashboard and the list, create and edit pages of every registered admin.
+  remediation: |
+    Protect the admin prefix in config/packages/security.yaml access_control (for example `- { path: ^/admin, roles: ROLE_ADMIN }`), typically with SonataUserBundle or another authenticator in front of it.
+  reference:
+    - https://docs.sonata-project.org/projects/SonataAdminBundle/en/4.x/reference/security/
+    - https://github.com/sonata-project/SonataAdminBundle/blob/4.x/src/Resources/views/standard_layout.html.twig
+  metadata:
+    max-request: 1
+    vendor: sonata-project
+    product: sonataadminbundle
+    fofa-query: body="bundles/sonataadmin/"
+  tags: misconfig,unauth,exposure,symfony,php,sonata-project,sonata-admin,panel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/dashboard"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "/bundles/sonataadmin/"
+          - '<aside class="main-sidebar">'
+        condition: and
+
+      - type: regex
+        part: body
+        regex:
+          - '<body[^>]*\sclass="sonata-bc '
+
+      # SonataUserBundle login page extends the same layout without the sidebar
+      - type: word
+        part: body
+        words:
+          - "login-page"
+        negative: true
+
+      - type: status
+        status:
+          - 200

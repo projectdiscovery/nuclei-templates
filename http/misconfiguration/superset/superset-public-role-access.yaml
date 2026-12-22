@@ -1,0 +1,78 @@
+id: superset-public-role-access
+
+info:
+  name: Apache Superset - Public Role Grants Anonymous Access
+  author: pdneo
+  severity: medium
+  description: |
+    Apache Superset gives anonymous visitors the permissions of its Public role. When the Public role is given Gamma-like permissions (PUBLIC_ROLE_LIKE = "Gamma") and access to datasets, the REST API lists dashboards and database connections without a session. The template asks the dashboard and database list endpoints for the id column only, one row per page, and reports the count and ids.
+  impact: |
+    Anyone on the internet can open the listed dashboards and charts, read the data behind them, and see which databases are connected; with SQL Lab or broader dataset permissions on the Public role they can query those databases.
+  remediation: |
+    Leave the Public role without permissions (remove PUBLIC_ROLE_LIKE from superset_config.py and strip the permissions already copied to the Public role), and publish individual dashboards through embedded dashboards with guest tokens instead.
+  reference:
+    - https://superset.apache.org/admin-docs/security/
+    - https://github.com/apache/superset/blob/master/SECURITY.md
+    - https://github.com/apache/superset/discussions/33674
+  classification:
+    cpe: cpe:2.3:a:apache:superset:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: superset
+    shodan-query:
+      - http.favicon.hash:1582430156
+      - http.html:"apache superset"
+    fofa-query:
+      - body="apache superset"
+      - icon_hash=1582430156
+  tags: misconfig,unauth,exposure,apache,superset,public-role
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/dashboard/?q=(columns:!(id),page_size:1)"
+      - "{{BaseURL}}/api/v1/database/?q=(columns:!(id),page_size:1)"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"list_title":\s*"List (Dashboard|Database)"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"count":\s*[1-9][0-9]*'
+
+      - type: word
+        part: body
+        words:
+          - '"ids":'
+          - '"list_columns":'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - 'application/json'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: list
+        group: 1
+        regex:
+          - '"list_title":\s*"List (Dashboard|Database)"'
+
+      - type: regex
+        part: body
+        name: count
+        group: 1
+        regex:
+          - '"count":\s*([0-9]+)'

@@ -1,0 +1,61 @@
+id: chatbot-ui-unauth
+
+info:
+  name: Chatbot UI - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    Chatbot UI (legacy 1.x, the ghcr.io/mckaywrigley/chatbot-ui image) has a server-side OPENAI_API_KEY and no authentication, so its API routes use the owner's key for any visitor who sends an empty key. The template confirms the Chatbot UI page and calls POST /api/models with an empty key; this route only lists models (it is POST-only by design) and a model list proves the server key is used.
+  impact: |
+    Anyone can chat through the owner's OpenAI (or Azure OpenAI) key via /api/chat, running up usage costs.
+  remediation: |
+    Remove OPENAI_API_KEY from the deployment so users bring their own keys, put Chatbot UI behind an authenticating reverse proxy, or move to the current Supabase-based release, which requires a login.
+  reference:
+    - https://github.com/mckaywrigley/chatbot-ui/tree/legacy
+    - https://github.com/mckaywrigley/chatbot-ui/blob/legacy/pages/api/models.ts
+  metadata:
+    max-request: 2
+    vendor: mckaywrigley
+    product: chatbot-ui
+    shodan-query: 'http.title:"Chatbot UI"'
+  tags: misconfig,unauth,exposure,chatbot-ui,mckaywrigley,llm,ai
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - "<title>Chatbot UI</title>"
+
+  - raw:
+      - |
+        POST /api/models HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"key":""}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\[\{"id":"[^"]+","name":"[^"]+"\}'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: json
+        name: models
+        part: body
+        json:
+          - '.[].id'

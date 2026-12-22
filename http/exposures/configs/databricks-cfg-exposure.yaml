@@ -1,0 +1,53 @@
+id: databricks-cfg-exposure
+
+info:
+  name: Databricks CLI .databrickscfg - Exposure
+  author: pdneo
+  severity: high
+  description: |
+    The Databricks CLI/SDK configuration profile file (.databrickscfg) from a served home directory is exposed. Each profile holds a workspace host with a personal access token, an OAuth client secret or a password, which give access to the workspace, its clusters, jobs, notebooks and data.
+  remediation: |
+    Stop serving the home directory, remove the file from the web root, and revoke the personal access tokens and service principal secrets it contains.
+  reference:
+    - https://docs.databricks.com/aws/en/dev-tools/auth/config-profiles
+    - https://github.com/databricks/databricks-sdk-go/blob/main/config/config_file.go
+  metadata:
+    max-request: 1
+    vendor: databricks
+    product: databricks_cli
+  tags: exposure,config,databricks,token,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.databrickscfg"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^\[[A-Za-z0-9_. -]+\]\s*$'
+          - '(?m)^\s*host\s*=\s*https?://'
+          - '(?m)^\s*(?:token|client_secret|password)\s*=\s*\S+'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+        case-insensitive: true
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: host
+        group: 1
+        regex:
+          - '(?m)^\s*host\s*=\s*(https?://[^\s]+)'

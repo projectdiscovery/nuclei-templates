@@ -1,0 +1,47 @@
+id: xhgui-unauth
+
+info:
+  name: XHGui - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The XHGui profiling UI was reachable without authentication. XHGui has no authentication of its own; it lists every profiled request with its URL, and each run shows the request's GET data and $_SERVER values (which often include environment secrets and cookies) next to the call graph, with options to delete runs.
+  remediation: |
+    Keep XHGui off the public internet: bind it to an internal interface or put it behind web-server authentication or an IP allow list.
+  reference:
+    - https://github.com/perftools/xhgui
+    - https://github.com/perftools/xhgui/blob/master/templates/layout/base.twig
+    - https://github.com/perftools/xhgui/blob/master/templates/runs/view.twig
+  metadata:
+    max-request: 2
+    vendor: perftools
+    product: xhgui
+    shodan-query: http.title:"XHGui"
+    fofa-query: title="XHGui - Run list"
+  tags: misconfig,unauth,exposure,xhgui,perftools,xhprof,php,profiler,debug
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/xhgui/"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)<title>\s*xhgui\b'
+
+      - type: word
+        part: body
+        words:
+          - 'css/xhgui.css"'
+          - '<a class="brand"'
+        condition: and
+
+      - type: status
+        status:
+          - 200

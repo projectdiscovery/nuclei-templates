@@ -1,0 +1,210 @@
+id: ai-agent-instructions-exposure
+
+info:
+  name: AI Coding Agent Instruction Files - Exposure
+  author: pdneo
+  severity: low
+  description: |
+    An AI coding-agent instruction file (CLAUDE.md, AGENTS.md, GEMINI.md, .github/copilot-instructions.md or .cursorrules) was served from the web root.
+    These files are committed for Claude Code, Codex, Gemini CLI, GitHub Copilot and Cursor and describe the codebase for the agent; exposed, they leak internal architecture, service names, build and deploy commands and sometimes credentials or internal URLs.
+    The check matches the structure these tools generate or document (the Claude Code /init header, the Codex "Repository Guidelines" outline, the Gemini CLI /init outline, the VS Code Copilot scaffold comment, Cursor rule openings), not generic Markdown.
+  remediation: |
+    Remove agent instruction files (CLAUDE.md, AGENTS.md, GEMINI.md, .cursorrules, .github/) from the deployed web root, or deny access to them in the web server configuration.
+  reference:
+    - https://docs.anthropic.com/en/docs/claude-code/memory
+    - https://github.com/openai/codex/blob/main/codex-rs/tui/assets/prompt_for_init_command.md
+    - https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/commands/init.ts
+    - https://docs.github.com/en/copilot/customizing-copilot/adding-repository-custom-instructions-for-github-copilot
+    - https://agents.md/
+    - https://github.com/projectdiscovery/nuclei-templates/pull/16767
+  metadata:
+    max-request: 6
+  tags: exposure,config,ai,claude,claude-code,codex,gemini,copilot,cursor,agents
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/CLAUDE.md"
+      - "{{BaseURL}}/.claude/CLAUDE.md"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: claude-md
+        part: body
+        regex:
+          - '^\s*#\s+[^\n]*(?:CLAUDE\.md|Claude(?: Code)? (?:[Ii]nstructions|[Gg]uidelines|[Gg]uide|[Cc]ontext|[Mm]emory))'
+          - 'This file provides guidance to Claude(?: Code)? \(claude\.(?:ai|com)/code\) when working with code in this repository'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)^\s*<(?:!doctype|html|head|body|\?xml)'
+        negative: true
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-type:\s*text/html'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: title
+        part: body
+        group: 1
+        regex:
+          - '^\s*#\s+([^\n]+)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/AGENTS.md"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: agents-md
+        part: body
+        regex:
+          - '^\s*#\s+[^\n]*(?:\bAGENTS\b|\bAgents? (?:[Ii]nstructions|[Gg]uidelines|[Gg]uide)\b)'
+          - '^\s*#\s+Repository Guidelines\s*\n(?s:.*)\n##\s+(?:Project Structure & Module Organization|Build, Test, and Development Commands|Coding Style & Naming Conventions)'
+          - 'This file provides guidance to [^\n]{2,60} when working with code in this repository'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)^\s*<(?:!doctype|html|head|body|\?xml)'
+        negative: true
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-type:\s*text/html'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: title
+        part: body
+        group: 1
+        regex:
+          - '^\s*#\s+([^\n]+)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/GEMINI.md"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: gemini-md
+        part: body
+        regex:
+          - '^\s*#\s+[^\n]*(?:GEMINI\.md|Gemini (?:CLI )?(?:[Ii]nstructions|[Gg]uidelines|[Cc]ontext))'
+          - '^\s*#\s+[^\n]+\n(?s:.*)\n##\s+Building and Running\s*\n(?s:.*)\n##\s+Development Conventions'
+          - '^\s*#\s+[^\n]+\n(?s:.*)\n##\s+Development Conventions\s*\n(?s:.*)\n##\s+Building and Running'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)^\s*<(?:!doctype|html|head|body|\?xml)'
+        negative: true
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-type:\s*text/html'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: title
+        part: body
+        group: 1
+        regex:
+          - '^\s*#\s+([^\n]+)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/.github/copilot-instructions.md"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: copilot-instructions
+        part: body
+        regex:
+          - '^\s*<!-- Use this file to provide workspace-specific custom instructions to Copilot\.'
+          - '^\s*#\s+[^\n]*Copilot [Ii]nstructions'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)^\s*<(?:!doctype|html|head|body|\?xml)'
+        negative: true
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-type:\s*text/html'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: title
+        part: body
+        group: 1
+        regex:
+          - '(?m)^#\s+([^\n]+)'
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursorrules"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: cursorrules
+        part: body
+        regex:
+          - '^\s*(?:#[^\n]*\n\s*)?(?i:you are an? (?:expert|senior|experienced|world-class))'
+          - '^\s*#\s+[^\n]*[Cc]ursor (?:AI )?[Rr]ules'
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '(?i)^\s*<(?:!doctype|html|head|body|\?xml)'
+        negative: true
+
+      - type: regex
+        part: header
+        regex:
+          - '(?im)^content-type:\s*text/html'
+        negative: true
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,60 @@
+id: nextjs-dev-server-exposure
+
+info:
+  name: Next.js Development Server - Exposed
+  author: pdneo
+  severity: medium
+  description: |
+    A Next.js application is served by the development server (next dev) instead of a production build. The dev-only manifests /_next/static/development/_devPagesManifest.json and _devMiddlewareManifest.json answered, listing the Pages Router routes and middleware matchers.
+    The dev server compiles on demand, serves unminified client and server bundles with source maps, and exposes dev endpoints such as /__nextjs_original-stack-frame and /__nextjs_source-map that return application source.
+  impact: |
+    Disclosure of application source code, routes and internal file paths, and an unauthenticated, resource-hungry compiler reachable from the network.
+  remediation: |
+    Run Next.js in production with next build and next start (or a standalone build) and never expose next dev outside localhost.
+  reference:
+    - https://nextjs.org/docs/app/api-reference/cli/next#next-dev-options
+    - https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+    - https://github.com/vercel/next.js/blob/canary/packages/next/src/server/lib/router-utils/setup-dev-bundler.ts
+  classification:
+    cpe: cpe:2.3:a:vercel:next.js:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vercel
+    product: next.js
+    shodan-query: http.component:"Next.js"
+  tags: misconfig,exposure,debug,devserver,vercel,next.js,nextjs,nodejs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_next/static/development/_devPagesManifest.json"
+      - "{{BaseURL}}/_next/static/development/_devMiddlewareManifest.json"
+
+    req-condition: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        name: dev-pages-manifest
+        part: body_1
+        regex:
+          - '^\s*\{"pages":\[(?:"[^"]*"(?:,"[^"]*")*)?\]\}\s*$'
+
+      - type: regex
+        name: dev-middleware-manifest
+        part: body_2
+        regex:
+          - '(?s)^\s*\[.*\]\s*$'
+
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200 && status_code_2 == 200'
+          - 'contains(tolower(header_1), "application/json")'
+
+    extractors:
+      - type: regex
+        name: pages
+        part: body_1
+        group: 1
+        regex:
+          - '\{"pages":\[([^\]]+)\]\}'

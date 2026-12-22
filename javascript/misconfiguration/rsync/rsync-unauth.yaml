@@ -1,0 +1,120 @@
+id: rsync-unauth
+
+info:
+  name: Rsync Module - Unauthenticated Access
+  author: pdneo
+  severity: medium
+  description: |
+    An rsync daemon module accepted an anonymous session: the daemon answered "@RSYNCD: OK" to the module name without asking for credentials (no "auth users"/"secrets file") and without a host restriction, so anyone can list and download its files.
+    The template asks for the module list, then opens one connection per listed module, sends only the module name and closes after the daemon's reply; it never requests a file list. Modules hidden with "list = false" are not tried.
+  impact: |
+    Anyone who can reach the port can copy the module's contents, which are often backups, web roots or home directories.
+  remediation: |
+    Protect each module with "auth users" and a "secrets file", restrict it with "hosts allow", or stop exposing TCP 873 to untrusted networks. Intentionally public mirrors can ignore this finding.
+  reference:
+    - https://download.samba.org/pub/rsync/rsyncd.conf.5
+    - https://www.upguard.com/blog/secure-rsync
+    - https://nmap.org/nsedoc/scripts/rsync-list-modules.html
+  classification:
+    cpe: cpe:2.3:a:samba:rsync:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: samba
+    product: rsync
+    shodan-query: port:873 "@RSYNCD"
+    fofa-query: protocol="rsync"
+  tags: js,network,rsync,unauth,misconfig,exposure
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+      const addr = Host + ':' + Port;
+
+      // Read until done(buffer) is true, the peer closes, or a read times out.
+      function readUntil(conn, done) {
+        let buf = '';
+        for (let i = 0; i < 32; i++) {
+          let chunk = '';
+          try {
+            chunk = conn.RecvString(4096);
+          } catch (e) {
+            break;
+          }
+          if (!chunk) {
+            break;
+          }
+          buf += chunk;
+          if (done(buf)) {
+            break;
+          }
+        }
+        return buf;
+      }
+      function gotLine(b) { return b.indexOf('\n') !== -1; }
+
+      // 1. Module list: client version, then an empty module name.
+      const conn = net.Open('tcp', addr);
+      conn.SetTimeout(5);
+      const greeting = readUntil(conn, gotLine);
+      if (greeting.indexOf('@RSYNCD: ') !== 0) {
+        exit();
+      }
+      conn.Send('@RSYNCD: 31.0\n\n');
+      const listing = readUntil(conn, function (b) { return /^(@RSYNCD: EXIT|@ERROR)/m.test(b); });
+      conn.Close();
+
+      const modules = [];
+      const lines = listing.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].replace(/\r$/, '').match(/^([^@\t][^\t]*?)\s*\t/);
+        if (m && modules.indexOf(m[1]) === -1) {
+          modules.push(m[1]);
+        }
+      }
+
+      // 2. One connection per module: send the module name only and read the verdict.
+      //    "@RSYNCD: OK" = open; "@RSYNCD: AUTHREQD <challenge>" = password; "@ERROR: ..." = refused.
+      //    The connection is closed right after, before any file-list arguments.
+      const open = [];
+      for (let i = 0; i < modules.length && i < 20; i++) {
+        let c = null;
+        try {
+          c = net.Open('tcp', addr);
+          c.SetTimeout(5);
+          if (readUntil(c, gotLine).indexOf('@RSYNCD: ') !== 0) {
+            continue;
+          }
+          c.Send('@RSYNCD: 31.0\n' + modules[i] + '\n');
+          const r = readUntil(c, function (b) { return /^(@RSYNCD: (OK|AUTHREQD|EXIT)|@ERROR)/m.test(b); });
+          if (/^@RSYNCD: OK\r?$/m.test(r)) {
+            open.push(modules[i]);
+          }
+        } catch (e) {
+          // connection refused or reset: treat the module as not open
+        } finally {
+          if (c) {
+            try { c.Close(); } catch (e) {}
+          }
+        }
+      }
+      if (open.length === 0) {
+        exit();
+      }
+      Export(open.join(', '));
+
+    args:
+      Host: "{{Host}}"
+      Port: 873
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: dsl
+        name: anonymous-modules
+        dsl:
+          - response

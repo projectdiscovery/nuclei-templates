@@ -1,0 +1,61 @@
+id: tplink-wr-router-panel
+
+info:
+  name: TP-Link TL-WR Wireless Router Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    TP-Link TL-WR series (and sibling TL-WA/TL-MR/Archer) wireless router web management login was detected, either the legacy HTTP Basic-auth UI or the cookie-auth userRpm login page.
+  reference:
+    - https://github.com/nmap/nmap/blob/master/nmap-service-probes
+    - https://github.com/KostasEreksonas/tp-link-tl-wr841n-security-analysis
+    - https://github.com/LearningHack/INSE-6120_Winter-2024_Router_Firmware_Analysis/blob/main/TP-Link/WR810N/WR810N.nmap
+  classification:
+    cpe: cpe:2.3:o:tp-link:tl-wr840n_firmware:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: tp-link
+    product: tl-wr840n_firmware
+    shodan-query:
+      - http.title:"tl-wr840n"
+      - '"Basic realm=TP-LINK"'
+  tags: panel,tp-link,tplink,tl-wr840n_firmware,router,iot,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        name: basic-auth-realm
+        part: header
+        regex:
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="TP-LINK (?:Portable |AC[0-9]+ )?(?:Wireless|WiFi)[^"]*(?:Router|AP|Access Point|Range Extender)[^"]*"'
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="TP-LINK Router [^"]+"'
+          - '(?mi)^WWW-Authenticate:\s*Basic realm="[0-9]+Mbps Wireless [A-Za-z]+ Router TL-[A-Z0-9]+"'
+
+      - type: dsl
+        name: cookie-auth-login
+        dsl:
+          - 'contains(body, "httpAutErrorArray")'
+          - 'contains(body, "Authorization=")'
+          - 'contains(body, "TP-LINK Technologies") || regex("(?i)<title>TL-[A-Z]{1,4}[0-9]{2,5}", body)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: model
+        part: body
+        group: 1
+        regex:
+          - '(?i)<title>(TL-[A-Z]{1,4}[0-9]{2,5}[A-Z]*)</title>'
+
+      - type: regex
+        name: model
+        part: header
+        group: 1
+        regex:
+          - 'realm="TP-LINK [^"]*? ((?:TL-)?[A-Z]{1,4}[0-9]{2,5}[A-Z]*(?: v[0-9]+)?)"'
+          - 'realm="[0-9]+Mbps Wireless [A-Za-z]+ Router (TL-[A-Z0-9]+)"'

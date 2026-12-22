@@ -1,0 +1,55 @@
+id: slim-error-details
+
+info:
+  name: Slim Framework displayErrorDetails Enabled
+  author: pdneo
+  severity: low
+  description: |
+    A Slim Framework 4 application runs its ErrorMiddleware with displayErrorDetails enabled, so error responses (including the 404 for an unknown route) include the exception type, code, message, file, line and stack trace, in HTML or JSON depending on the Accept header.
+  impact: |
+    Error responses disclose file system paths, class names and stack traces; application exceptions on the same deployment disclose their full messages.
+  remediation: |
+    Pass false as the displayErrorDetails argument of $app->addErrorMiddleware() (or the 'displayErrorDetails' setting) in production.
+  reference:
+    - https://www.slimframework.com/docs/v4/middleware/error-handling.html
+    - https://github.com/slimphp/Slim/blob/4.x/Slim/Error/Renderers/HtmlErrorRenderer.php
+    - https://github.com/slimphp/Slim/blob/4.x/Slim/Error/Renderers/JsonErrorRenderer.php
+  metadata:
+    max-request: 2
+    vendor: slimframework
+    product: slim
+    shodan-query: html:"The application could not run because of the following error"
+  tags: misconfig,debug,slim,php,exposure
+
+http:
+  - raw:
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: text/html,application/xhtml+xml,*/*;q=0.8
+
+      - |
+        GET /{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: html
+        part: body
+        words:
+          - "<p>The application could not run because of the following error:</p><h2>Details</h2>"
+          - "<div><strong>Type:</strong> "
+          - "<div><strong>File:</strong> "
+        condition: and
+
+      - type: regex
+        name: json
+        part: body
+        regex:
+          - '"exception":\s*\[\s*\{\s*"type":\s*"Slim\\\\Exception\\\\Http[A-Za-z]+Exception"'
+          - '"file":\s*"[^"]+",\s*"line":\s*[0-9]+'
+        condition: and

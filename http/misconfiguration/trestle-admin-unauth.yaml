@@ -1,0 +1,65 @@
+id: trestle-admin-unauth
+
+info:
+  name: Trestle Admin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    A Trestle admin panel was served without authentication at /admin and listed its admin resources.
+    Trestle has no authentication of its own (it is added by the separate trestle-auth gem or an app-level constraint), so anonymous users get the CRUD pages for every resource.
+    The template stays quiet on the trestle-auth login page.
+  impact: |
+    Anyone can list, view, edit and delete the records of every model the panel exposes.
+  remediation: |
+    Install and configure trestle-auth, or protect the Trestle mount with the app's own authentication (for example a routes constraint or a before_action set through Trestle's config.before_action).
+  reference:
+    - https://github.com/TrestleAdmin/trestle
+    - https://github.com/TrestleAdmin/trestle-auth
+    - https://github.com/TrestleAdmin/trestle/blob/main/app/views/layouts/trestle/admin.html.erb
+    - https://github.com/TrestleAdmin/trestle/blob/main/app/views/trestle/shared/_sidebar.html.erb
+  metadata:
+    max-request: 1
+    vendor: trestleadmin
+    product: trestle
+  tags: misconfig,unauth,exposure,trestle,trestleadmin,rails,ruby,panel
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin"
+
+    # /admin redirects to the first admin resource (or to /admin/login with trestle-auth)
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "trestle/admin"
+
+      - type: word
+        part: body
+        words:
+          - 'id="app-sidebar"'
+          - '<nav class="app-nav"'
+        condition: and
+
+      - type: word
+        part: body
+        words:
+          - 'class="login-form"'
+        negative: true
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: resources
+        part: body
+        group: 1
+        regex:
+          - '<span class="nav-label"[^>]*>([^<]+)</span>'

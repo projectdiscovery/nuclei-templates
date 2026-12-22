@@ -1,0 +1,58 @@
+id: tekton-dashboard-unauth
+
+info:
+  name: Tekton Dashboard - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    Tekton Dashboard is reachable without authentication and runs in read-write mode. The dashboard has no authentication of its own and proxies /api and /apis to the Kubernetes API as its service account, so in read-write mode anyone who reaches it can create, rerun and delete PipelineRuns and TaskRuns, which run arbitrary container steps in the cluster. The template reads the dashboard properties, a read-only request.
+  impact: |
+    An unauthenticated attacker can run arbitrary containers in the cluster through Tekton PipelineRuns and TaskRuns, and read pipeline logs and resources through the Kubernetes API proxy.
+  remediation: |
+    Install the read-only release (`--read-only=true`, the default since the install docs changed), put the dashboard behind an authenticating proxy such as oauth2-proxy, and do not expose it through an unauthenticated Ingress or Service.
+  reference:
+    - https://tekton.dev/docs/dashboard/install/
+    - https://github.com/tektoncd/dashboard/blob/main/pkg/endpoints/cluster.go
+    - https://github.com/tektoncd/dashboard/blob/main/pkg/router/router.go
+    - https://blog.flomb.net/posts/tekton/
+  classification:
+    cpe: cpe:2.3:a:linuxfoundation:tekton_pipelines:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: linuxfoundation
+    product: tekton_pipelines
+    shodan-query: http.title:"Tekton Dashboard"
+    fofa-query: title="Tekton Dashboard"
+  tags: tekton,linuxfoundation,kubernetes,cicd,devops,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/properties"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?i)"dashboardNamespace":"'
+          - '(?i)"pipelines?Namespace":"'
+          - '(?i)"(?:is)?ReadOnly":false'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '(?i)"dashboardVersion":"(v?[0-9][^"]*)"'

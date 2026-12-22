@@ -1,0 +1,52 @@
+id: rails-mailer-previews-exposure
+
+info:
+  name: Rails Action Mailer Previews - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    The Rails Action Mailer preview index /rails/mailers is reachable. Previews render the application's emails with records from its database; the preview that the Rails 8 authentication generator adds, for example, renders a valid password reset link for an existing user.
+    Previews are on by default in development and are exposed elsewhere when config.action_mailer.show_previews is set to true.
+  remediation: |
+    Do not run the Rails development environment on reachable hosts, and leave config.action_mailer.show_previews disabled outside development.
+  reference:
+    - https://guides.rubyonrails.org/action_mailer_basics.html#previewing-emails
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/mailers_controller.rb
+    - https://github.com/rails/rails/blob/main/railties/lib/rails/generators/test_unit/authentication/templates/test/mailers/previews/passwords_mailer_preview.rb.tt
+  classification:
+    cpe: cpe:2.3:a:rubyonrails:rails:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: rubyonrails
+    product: rails
+    shodan-query: http.title:"Action Mailer Previews"
+  tags: misconfig,debug,rails,ruby,exposure,rubyonrails,actionmailer
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/rails/mailers"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '<title>(?:Action )?Mailer Previews</title>'
+
+      - type: word
+        part: body
+        words:
+          - "font-family: helvetica, verdana, arial, sans-serif;"
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: previews
+        part: body
+        group: 1
+        regex:
+          - '<h3><a href="[^"]*/rails/mailers/([a-z0-9_/]+)">'

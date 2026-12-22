@@ -1,0 +1,75 @@
+id: ipmi-detect
+
+info:
+  name: IPMI BMC - Detect
+  author: pdneo
+  severity: info
+  description: |
+    An IPMI baseboard management controller (BMC) answered a session-less Get Channel Authentication Capabilities request on UDP 623 (RMCP). The extracted values are the IPMI version and the user types the channel accepts (anonymous, null user, named users).
+  reference:
+    - https://www.intel.com/content/www/us/en/products/docs/servers/ipmi/ipmi-second-gen-interface-spec-v2-rev1-1.html
+    - https://www.rapid7.com/blog/post/2013/07/02/a-penetration-testers-guide-to-ipmi/
+    - https://github.com/rapid7/metasploit-framework/blob/master/modules/auxiliary/scanner/ipmi/ipmi_version.rb
+  metadata:
+    max-request: 1
+    vendor: intel
+    product: ipmi
+    shodan-query: port:623
+    fofa-query: protocol="ipmi"
+  tags: js,udp,network,ipmi,bmc,detect,detection,discovery
+
+javascript:
+  - pre-condition: |
+      isUDPPortOpen(Host,Port);
+    code: |
+      const net = require('nuclei/net');
+      let r = null;
+      try {
+        const conn = net.Open('udp', Host + ':' + Port);
+        conn.SetTimeout(5);
+        // RMCP v1.0, class IPMI; IPMI 1.5 session header (auth type none, session 0);
+        // Get Channel Authentication Capabilities (netFn App, cmd 0x38), channel 0x0e + IPMI v2.0 data, admin.
+        conn.SendHex('0600ff07000000000000000000092018c88100388e04b5');
+        r = conn.Recv(512);
+        conn.Close();
+      } catch (e) {
+        exit();
+      }
+      // Reply: RMCP header, auth type 0, msg length, rsAddr, netFn 0x07 (App response) << 2, cmd 0x38, completion code 0
+      if (!r || r.length < 30 || r[0] !== 0x06 || r[2] !== 0xff || r[3] !== 0x07 || r[4] !== 0x00 ||
+          (r[15] >> 2) !== 0x07 || r[19] !== 0x38 || r[20] !== 0x00) {
+        exit();
+      }
+      const v2 = (r[22] & 0x80) !== 0 && (r[24] & 0x02) !== 0;
+      const users = [];
+      if (r[23] & 0x01) {
+        users.push('anonymous');
+      }
+      if (r[23] & 0x02) {
+        users.push('null-user');
+      }
+      if (r[23] & 0x04) {
+        users.push('non-null-user');
+      }
+      Export('IPMI-' + (v2 ? '2.0' : '1.5') + (users.length ? ' users=' + users.join('+') : ''));
+
+    args:
+      Host: "{{Host}}"
+      Port: 623
+
+    matchers:
+      - type: dsl
+        dsl:
+          - success == true
+
+    extractors:
+      - type: regex
+        name: version
+        group: 1
+        regex:
+          - 'IPMI-([0-9.]+)'
+      - type: regex
+        name: auth-users
+        group: 1
+        regex:
+          - 'users=([a-z+-]+)'

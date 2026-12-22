@@ -1,0 +1,47 @@
+id: monit-unauth
+
+info:
+  name: Monit - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Monit web interface is reachable without authentication. Monit's httpd can be opened with host-based "allow" rules alone (no user credentials), and then anyone who reaches port 2812 can read the full status of the host and every monitored service and can start, stop, restart or unmonitor those services. The template reads the XML status document, a read-only request.
+  remediation: |
+    Require credentials in the "set httpd" block (allow user:password, preferably with a strong password or PAM group), bind it to localhost, enable TLS, and restrict the allowed client networks.
+  reference:
+    - https://mmonit.com/monit/documentation/monit.html#MONIT-HTTPD
+    - https://mmonit.com/monit/documentation/monit.html#Authentication
+  metadata:
+    max-request: 1
+    vendor: tildeslash
+    product: monit
+    shodan-query: '"Server: monit"'
+    fofa-query: server="monit"
+  tags: tildeslash,monit,unauth,misconfig,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/_status?format=xml"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "<monit><server>"
+          - "<localhostname>"
+          - "<controlfile>"
+        condition: and
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        part: body
+        name: hostname
+        group: 1
+        regex:
+          - '<localhostname>([^<]+)</localhostname>'

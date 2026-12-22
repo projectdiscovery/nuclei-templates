@@ -1,0 +1,66 @@
+id: bokeh-server-detect
+
+info:
+  name: Bokeh / Panel Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    A Bokeh server (bokeh serve) or HoloViz Panel server (panel serve, which runs on Bokeh) was detected.
+    The server listens on port 5006 by default and redirects / to the app when it serves a single one.
+  reference:
+    - https://docs.bokeh.org/en/latest/docs/user_guide/server/server_introduction.html
+    - https://github.com/bokeh/bokeh/blob/branch-3.10/src/bokeh/server/urls.py
+    - https://panel.holoviz.org/how_to/server/commandline.html
+  metadata:
+    max-request: 1
+    vendor: bokeh
+    product: bokeh
+    shodan-query: http.title:"Running Bokeh Applications"
+  tags: tech,bokeh,panel,holoviz,python,dashboard,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    redirects: true
+    max-redirects: 2
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: app-page
+        part: body
+        words:
+          - 'Bokeh.embed.embed_items(docs_json, render_items)'
+          - '"token":"eyJzZXNzaW9uX2lkIjog'
+        condition: and
+
+      - type: word
+        name: bokeh-index
+        part: body
+        words:
+          - '<title>Running Bokeh Applications</title>'
+
+      - type: word
+        name: panel-index
+        part: body
+        words:
+          - '<title>Panel Applications</title>'
+          - 'cdn.holoviz.org/panel/'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: panel_version
+        part: body
+        group: 1
+        regex:
+          - 'cdn\.holoviz\.org/panel/([0-9][0-9a-z.]+)/dist/'
+
+      - type: regex
+        name: framework
+        part: body
+        group: 1
+        regex:
+          - 'static/extensions/(panel)/panel\.min\.js'

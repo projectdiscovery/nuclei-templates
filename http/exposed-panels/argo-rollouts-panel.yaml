@@ -1,0 +1,52 @@
+id: argo-rollouts-panel
+
+info:
+  name: Argo Rollouts Dashboard Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Argo Rollouts Dashboard, the web UI and API server started by `kubectl argo rollouts dashboard`, was detected. It listens on port 3100 by default.
+  reference:
+    - https://argo-rollouts.readthedocs.io/en/stable/dashboard/
+    - https://github.com/argoproj/argo-rollouts/blob/master/server/server.go
+    - https://github.com/argoproj/argo-rollouts/blob/master/pkg/apiclient/rollout/rollout.proto
+  metadata:
+    max-request: 3
+    vendor: argoproj
+    product: argo-rollouts
+    shodan-query: http.title:"Argo Rollouts"
+    fofa-query: title="Argo Rollouts"
+  tags: panel,argoproj,argo-rollouts,argo,kubernetes,devops,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v1/version"
+      - "{{BaseURL}}/rollouts/api/v1/version"
+      - "{{BaseURL}}/rollouts/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: version-api
+        part: body
+        words:
+          - '"rolloutsVersion"'
+
+      - type: word
+        name: web-ui
+        part: body
+        words:
+          - "<title>Argo Rollouts</title>"
+          - '<div id="root">'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"rolloutsVersion"\s*:\s*"v?([0-9][0-9.]*)'

@@ -1,0 +1,48 @@
+id: hadoop-webhdfs-unauth
+
+info:
+  name: Apache Hadoop HDFS WebHDFS - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The HDFS WebHDFS REST API answers anonymous requests, which is the default when Hadoop runs with "simple" HTTP authentication and hadoop.http.authentication.simple.anonymous.allowed is left at true. The template sends one read-only LISTSTATUS on the filesystem root and extracts the top-level directory names. WebHDFS is served by the NameNode on 9870 (50070 on Hadoop 2.x) and by HttpFS on 14000.
+  impact: |
+    Anyone who can reach the port can browse and download the data lake, and because simple authentication trusts the user.name parameter, can also create, overwrite and delete files as any HDFS user, including the superuser.
+  remediation: |
+    Enable Kerberos (hadoop.security.authentication=kerberos with SPNEGO for HTTP), or at minimum set hadoop.http.authentication.simple.anonymous.allowed=false and restrict the NameNode, DataNode and HttpFS HTTP ports to trusted networks. Disable WebHDFS (dfs.webhdfs.enabled=false) where it is not needed.
+  reference:
+    - https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/WebHDFS.html
+    - https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/HttpAuthentication.html
+    - https://www.shadowserver.org/what-we-do/network-reporting/accessible-hadoop-report/
+  classification:
+    cpe: cpe:2.3:a:apache:hadoop:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: apache
+    product: hadoop
+    shodan-query: http.title:"Namenode information"
+  tags: misconfig,unauth,exposure,apache,hadoop,hdfs,webhdfs
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/webhdfs/v1/?op=LISTSTATUS"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"FileStatuses"\s*:\s*\{\s*"FileStatus"\s*:\s*\['
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: directories
+        part: body
+        group: 1
+        regex:
+          - '"pathSuffix"\s*:\s*"([^"]+)"[^{}]*"type"\s*:\s*"DIRECTORY"'

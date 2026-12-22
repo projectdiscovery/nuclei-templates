@@ -1,0 +1,55 @@
+id: azure-functions-admin-unauth
+
+info:
+  name: Azure Functions Host Admin API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Azure Functions host answers its admin API without a master key: GET /admin/host/status returns the host id, state and runtime version. The host runs with authorization turned off, as Azure Functions Core Tools ("func start") does unless --enableAuth is given.
+    Core Tools listens on port 7071 by default; it binds 127.0.0.1 in current releases unless --address 0.0.0.0 is set.
+  impact: |
+    With authorization off, /admin/functions lists every function with its invoke URL and bindings, every function (including authLevel function and admin) can be called without a key, and the admin API can invoke non-HTTP functions and restart the host.
+  remediation: |
+    Do not expose Core Tools or a development Functions host to untrusted networks: bind it to localhost and start it with --enableAuth when it must be reachable. Production hosts must keep key-based authorization enabled.
+  reference:
+    - https://github.com/Azure/azure-functions-host/wiki/Admin-API
+    - https://github.com/Azure/azure-functions-host/blob/dev/test/WebJobs.Script.Tests.Integration/Controllers/Keys/AuthDisabledScenario.cs
+    - https://github.com/Azure/azure-functions-core-tools/blob/main/src/Cli/func/Actions/HostActions/Startup.cs
+    - https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local
+  classification:
+    cpe: cpe:2.3:a:microsoft:azure_functions:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: microsoft
+    product: azure_functions
+    shodan-query: html:"Your Azure Function App is up and running"
+  tags: misconfig,unauth,exposure,microsoft,azure,azure-functions,azure_functions
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/host/status"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\{"id":"[^"]*","state":"(?:Default|Starting|Initialized|Running|Error|Offline|Stopping|Stopped)","version":"[0-9]+\.[0-9.]+"'
+
+      - type: word
+        part: body
+        words:
+          - '"versionDetails":"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"version":"([0-9]+\.[0-9.]+)"'

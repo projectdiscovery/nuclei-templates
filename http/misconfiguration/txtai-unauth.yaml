@@ -1,0 +1,61 @@
+id: txtai-unauth
+
+info:
+  name: txtai API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The txtai API is reachable without authentication. txtai checks a bearer token only when the TOKEN environment variable is set, and it is not set by default.
+    The template reads the read-only /count route, which returns the number of documents in the embeddings index.
+  impact: |
+    An unauthenticated attacker can search and read the indexed documents. On writable indexes they can also add, delete or reindex documents and run the configured pipelines and workflows.
+  remediation: |
+    Set the TOKEN environment variable (SHA-256 hash of a secret bearer token) for the txtai API, and keep the API behind a reverse proxy or firewall.
+  reference:
+    - https://neuml.github.io/txtai/api/security/
+    - https://github.com/neuml/txtai/blob/master/src/python/txtai/api/authorization.py
+  metadata:
+    max-request: 2
+    vendor: neuml
+    product: txtai
+  tags: txtai,neuml,unauth,misconfig,exposure,ai,embeddings
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+
+    matchers:
+      - type: word
+        part: body
+        internal: true
+        words:
+          - '"/batchsearch":'
+          - '"/addobject":'
+          - '"/count":'
+          - "This method will run either an index search\\nor an index + database search"
+        condition: and
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/count"
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^[0-9]+$'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: documents
+        part: body
+        regex:
+          - '^[0-9]+$'

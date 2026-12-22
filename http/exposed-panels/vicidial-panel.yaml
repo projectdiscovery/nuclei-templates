@@ -1,0 +1,54 @@
+id: vicidial-panel
+
+info:
+  name: VICIdial Login Panel - Detect
+  author: pdneo
+  severity: info
+  description: |
+    VICIdial contact center agent web client or welcome page was detected.
+  reference:
+    - https://www.vicidial.org/
+    - https://github.com/ccabrerar/vicidial/blob/master/www/agc/vicidial.php
+    - https://github.com/ccabrerar/vicidial/blob/master/www/vicidial/welcome.php
+  classification:
+    cpe: cpe:2.3:a:vicidial:vicidial:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: vicidial
+    product: vicidial
+    shodan-query: http.favicon.hash:"1375401192"
+    fofa-query: icon_hash="1375401192"
+  tags: panel,vicidial,call-center,voip,login,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/agc/vicidial.php"
+      - "{{BaseURL}}/vicidial/welcome.php"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: agent-client
+        dsl:
+          - 'contains(body, "name=\"vicidial_form\"")'
+          - 'regex("<!-- VERSION: [0-9]+\\.[0-9]+", body)'
+        condition: and
+
+      - type: word
+        name: welcome-page
+        part: body
+        words:
+          - "vicidial_admin_web_logo"
+          - 'href="../agc/'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '<!-- VERSION: ([0-9]+\.[0-9]+-[0-9a-z]+)'

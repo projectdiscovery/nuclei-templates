@@ -1,0 +1,84 @@
+id: vector-unauth
+
+info:
+  name: Vector Observability API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Vector (vector.dev) API is reachable without authentication. The API has no authentication option, so anyone who reaches the API port (8686, bound to 127.0.0.1 unless api.address is changed) can list the pipeline components and tap the live events flowing through them. The template sends one read-only POST query that lists components: the GraphQL components query (Vector up to 0.54) or the gRPC GetComponents call (0.55 and later).
+  impact: |
+    An unauthenticated attacker can map the pipeline topology (source, transform and sink ids and types) and use vector tap or the output events stream to read every log, metric and trace event passing through the pipeline, which often carries credentials, tokens and personal data.
+  remediation: |
+    Keep api.address on 127.0.0.1 or disable the API (api.enabled: false), and do not expose port 8686 outside the host or cluster; put a network policy or an authenticating proxy in front of it if remote access is needed.
+  reference:
+    - https://vector.dev/docs/reference/api/
+    - https://vector.dev/docs/reference/configuration/api/
+    - https://github.com/vectordotdev/vector/blob/v0.54.0/src/api/schema/components/mod.rs
+    - https://github.com/vectordotdev/vector/blob/v0.63.0/proto/vector/observability.proto
+  metadata:
+    max-request: 2
+    vendor: datadog
+    product: vector
+  tags: misconfig,unauth,exposure,datadog,vector,observability,graphql,grpc
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+        Accept: application/json
+
+        {"query":"{meta{versionString} components{edges{node{__typename componentId componentType}}}}"}
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"meta":\{"versionString":"v?[0-9]+\.[0-9]+\.[0-9]+[^" ]* \([^"()]*(?:linux|darwin|windows)[^"()]*\)"'
+
+      - type: regex
+        part: body
+        regex:
+          - '"components":\{"edges":\[\{"node":\{"__typename":"(?:Source|Transform|Sink)","componentId":"'
+
+    extractors:
+      - type: regex
+        part: body
+        name: components
+        group: 1
+        regex:
+          - '"componentId":"([^"]+)"'
+
+  - raw:
+      - |
+        POST /vector.observability.v1.ObservabilityService/GetComponents HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/grpc
+        TE: trailers
+
+        {{hex_decode("0000000000")}}
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "application/grpc"
+
+      - type: regex
+        part: body
+        regex:
+          - '^\x00[\s\S]{4}\x0a'
+          - '\x0a[\s\S][A-Za-z0-9_.-]+\x10[\x01-\x03]\x1a[\s\S][a-z0-9_]+'
+          - '\x0a\x08_default'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: components
+        group: 1
+        regex:
+          - '\x0a[\s\S]([A-Za-z0-9_.-]+)\x10[\x01-\x03]\x1a'

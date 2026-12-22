@@ -1,0 +1,57 @@
+id: tracy-debug-mode
+
+info:
+  name: Tracy Debugger (Nette) - Development Mode Enabled
+  author: pdneo
+  severity: high
+  description: |
+    Tracy, the Nette debugger, is running in development mode, so pages carry the Tracy Debug Bar and unhandled exceptions (an unknown route in a Nette application) render the BlueScreen, disclosing stack traces with source code and arguments, $_SERVER and environment variables, session data, request headers, DI container parameters and SQL queries.
+  remediation: |
+    Run Tracy in production mode: do not force Configurator::setDebugMode(true) or Debugger::enable(Debugger::Development) on public hosts, restrict debug mode to named developer IPs with a secret cookie, and make sure a local reverse proxy forwards X-Forwarded-For so the automatic localhost detection does not turn debug mode on.
+  reference:
+    - https://tracy.nette.org/en/guide
+    - https://doc.nette.org/en/application/bootstrapping
+    - https://github.com/nette/tracy/blob/v2.12.2/src/Tracy/Bar/dist/loader.phtml
+    - https://github.com/nette/tracy/blob/v2.12.2/src/Tracy/BlueScreen/dist/content.phtml
+  metadata:
+    max-request: 2
+    vendor: nette
+    product: tracy
+    shodan-query: http.html:"Tracy Debug Bar"
+    fofa-query: body="Tracy.Debug.init"
+  tags: misconfig,debug,tracy,nette,php,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+      - "{{BaseURL}}/{{randstr}}"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        name: debug-bar
+        part: body
+        words:
+          - "<!-- Tracy Debug Bar -->"
+          - "Tracy.Debug.init("
+        condition: and
+
+      - type: regex
+        name: bluescreen
+        part: body
+        regex:
+          - '<(?:tracy-div|div) id="tracy-bs"[\s>]'
+          - 'id="tracy-bs-toggle"'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '_tracy_bar=js&(?:amp;)?v=([0-9]+\.[0-9]+\.[0-9]+)'
+          - '<li>Tracy ([0-9]+\.[0-9]+\.[0-9]+)</li>'

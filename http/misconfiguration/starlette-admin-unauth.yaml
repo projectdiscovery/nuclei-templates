@@ -1,0 +1,43 @@
+id: starlette-admin-unauth
+
+info:
+  name: Starlette Admin - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    The starlette-admin interface at /admin was served without authentication and lists the application's model views. Its auth_provider defaults to None, so an Admin(...).mount_to(app) without one gives anyone list, create, edit, delete and export access to every registered view.
+    The template reads the admin index page only.
+  impact: |
+    Unauthenticated users can read, modify, export and delete the records of every model registered in the admin.
+  remediation: |
+    Configure an AuthProvider (Admin(..., auth_provider=...)), or do not mount starlette-admin on publicly reachable servers.
+  reference:
+    - https://jowilf.github.io/starlette-admin/user-guide/authentication/
+    - https://github.com/jowilf/starlette-admin/blob/main/starlette_admin/templates/base.html
+  metadata:
+    max-request: 1
+    vendor: jowilf
+    product: starlette-admin
+  tags: misconfig,unauth,exposure,jowilf,starlette-admin,starlette,fastapi,python,admin
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - '(contains(body, "/js/sa-dom.js") && contains(body, "window.StarletteAdmin")) || (contains(body, "/js/vendor/js.cookie.min.js") && contains(body, "language-switcher-item"))'
+          - 'regex("href=\"[^\"]*/admin/[A-Za-z0-9_.-]+/list\"", body)'
+          - '!contains(body, "name=\"password\"")'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: views
+        part: body
+        group: 1
+        regex:
+          - 'class="nav-link[^"]*"\s+href="[^"]*/admin/([A-Za-z0-9_.-]+)/list"'

@@ -1,0 +1,77 @@
+id: trac-detect
+
+info:
+  name: Trac - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Edgewall Trac wiki and issue tracker was detected.
+  reference:
+    - https://trac.edgewall.org/
+    - https://github.com/edgewall/trac/blob/trunk/trac/templates/theme.html
+    - https://github.com/edgewall/trac/blob/trunk/trac/templates/index.html
+    - https://trac.edgewall.org/wiki/TracStandalone
+  classification:
+    cpe: cpe:2.3:a:edgewall_software:trac:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: edgewall_software
+    product: trac
+    shodan-query:
+      - http.html:"tracpowered"
+      - "Server: tracd"
+    fofa-query:
+      - body="id=\"tracpowered\""
+      - header="tracd/"
+  tags: tech,edgewall,trac,wiki,issue-tracker,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/trac/"
+
+    stop-at-first-match: true
+
+    matchers-condition: or
+    matchers:
+      # theme.html footer / chrome links rendered on every page, including 403 error pages
+      - type: word
+        name: trac-page
+        part: body
+        words:
+          - 'id="tracpowered"'
+          - '/chrome/common/js/trac.js'
+          - '/chrome/common/css/trac.css'
+        condition: or
+
+      # tracd standalone server (trac/web/standalone.py: server_version = 'tracd/' + VERSION)
+      - type: regex
+        name: tracd
+        part: header
+        regex:
+          - '(?mi)^Server: tracd/[0-9]'
+
+      # TRAC_ENV_PARENT_DIR project index (trac/templates/index.html)
+      - type: word
+        name: project-index
+        part: body
+        words:
+          - '<title>Available Projects</title>'
+          - '<h1>Available Projects</h1>'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<strong>Trac ([0-9][0-9a-z.\-]*)</strong>'
+
+      - type: regex
+        name: version
+        part: header
+        group: 1
+        regex:
+          - '(?i)Server: tracd/([0-9][0-9a-z.\-]*)'

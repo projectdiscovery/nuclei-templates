@@ -1,0 +1,56 @@
+id: nodejs-inspector-unauth
+
+info:
+  name: Node.js Inspector - Unauthenticated Access
+  author: pdneo
+  severity: critical
+  description: |
+    The Node.js inspector (Chrome DevTools Protocol debugger, started with --inspect=0.0.0.0) is reachable without authentication. Its /json/version endpoint answered with the node.js runtime banner, and any client that opens the advertised WebSocket can evaluate JavaScript inside the process.
+    The inspector listens on port 9229 by default. The template only reads /json/version; it never opens the WebSocket or sends a protocol command.
+  impact: |
+    Remote code execution as the user running the Node.js process, with access to its memory, environment variables and secrets.
+  remediation: |
+    Do not start Node.js with --inspect, --inspect-brk or NODE_OPTIONS=--inspect bound to a public address in production. Keep the inspector on 127.0.0.1 (the default) and reach it through an SSH tunnel, or block port 9229 at the firewall.
+  reference:
+    - https://nodejs.org/en/learn/getting-started/debugging
+    - https://nodejs.org/api/cli.html#--inspecthostport
+    - https://github.com/nodejs/node/blob/main/src/inspector_socket_server.cc
+  classification:
+    cpe: cpe:2.3:a:nodejs:node.js:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: nodejs
+    product: node.js
+  tags: misconfig,unauth,exposure,debug,nodejs,node,inspector,devtools,rce
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/json/version"
+
+    # The inspector rejects requests whose Host header is not an IP address or localhost
+    # (DNS-rebinding protection), so the header is pinned for scans by hostname.
+    headers:
+      Host: localhost
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"Browser":\s*"node\.js/v[0-9]+\.[0-9]+\.[0-9]+"'
+          - '"Protocol-Version":\s*"[0-9.]+"'
+        condition: and
+
+      - type: word
+        part: header
+        words:
+          - "application/json"
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '"Browser":\s*"node\.js/v([0-9]+\.[0-9]+\.[0-9]+)"'

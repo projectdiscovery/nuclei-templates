@@ -1,0 +1,61 @@
+id: privacyidea-detect
+
+info:
+  name: privacyIDEA - Detect
+  author: pdneo
+  severity: info
+  description: |
+    privacyIDEA multi-factor authentication server was detected through its JSON API (which reports the version unless the hide_version policy is set) or its web UI.
+  reference:
+    - https://github.com/privacyidea/privacyidea
+    - https://github.com/privacyidea/privacyidea/blob/master/privacyidea/api/lib/utils.py
+    - https://github.com/privacyidea/privacyidea/blob/master/privacyidea/static/src/index.html
+    - https://privacyidea.readthedocs.io/
+  classification:
+    cpe: cpe:2.3:a:privacyidea:privacyidea:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 3
+    vendor: privacyidea
+    product: privacyidea
+    shodan-query: http.title:"privacyIDEA Authentication System"
+    fofa-query: title="privacyIDEA"
+  tags: tech,privacyidea,netknights,mfa,otp,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/token/"
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/app/v2/"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: api
+        dsl:
+          - 'contains(body, "\"jsonrpc\": \"2.0\"")'
+          - 'regex("\"version\": ?\"privacyIDEA [0-9]", body)'
+        condition: and
+
+      - type: dsl
+        name: classic-ui
+        dsl:
+          - 'contains(body, "ng-app=\"privacyideaApp\"")'
+          - 'contains(body, "PRIVACYIDEA_VERSION_NUMBER")'
+        condition: and
+
+      - type: dsl
+        name: webui
+        dsl:
+          - 'contains(body, "privacyIDEA Authentication System</title>")'
+          - 'contains(body, "/privacyidea-webui/")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: body
+        name: version
+        group: 1
+        regex:
+          - '"version": ?"privacyIDEA ([0-9][0-9a-z.]*)"'

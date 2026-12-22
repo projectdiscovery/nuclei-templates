@@ -1,0 +1,48 @@
+id: woodpecker-ci-config-exposure
+
+info:
+  name: Woodpecker CI Pipeline Config - Exposure
+  author: pdneo
+  severity: medium
+  description: |
+    A Woodpecker CI workflow file (.woodpecker.yml / .woodpecker.yaml) is served from the web root. It lists the pipeline steps, container images, commands, plugin settings and secret names used to build and deploy the project.
+  remediation: |
+    Remove the Woodpecker workflow files and the other repository files from the web root, or deny access to dotfiles in the web server configuration.
+  reference:
+    - https://woodpecker-ci.org/docs/usage/workflow-syntax
+    - https://github.com/woodpecker-ci/woodpecker/blob/main/.woodpecker/test.yaml
+  metadata:
+    max-request: 2
+    vendor: woodpecker-ci
+    product: woodpecker
+  tags: exposure,config,cicd,woodpecker,files
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.woodpecker.yml"
+      - "{{BaseURL}}/.woodpecker.yaml"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          # steps: (pipeline: before Woodpecker 2.0), a step image and its commands or plugin settings
+          - '(?m)^(steps|pipeline):[ \t]*$'
+          - '(?m)^[ \t]+-?[ \t]*image:[ \t]*\S'
+          - '(?m)^[ \t]+(commands|settings):'
+        condition: and
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - '^\s*<'
+          - '(?i)<(!doctype\s+html|html[\s>])'
+
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,49 @@
+id: apache-kafka-connect-unauth
+
+info:
+  name: Apache Kafka Connect REST API - Unauthenticated Access
+  author: pdneo
+  severity: high
+  description: |
+    Apache Kafka Connect worker REST API listed its connectors without authentication. The REST API has no authentication unless a REST extension such as BasicAuthSecurityRestExtension is configured, so an anonymous user can read connector configurations and create, reconfigure or delete connectors.
+  impact: |
+    An attacker can read connector configurations (often containing database and cloud credentials), stop or delete data pipelines, and create connectors that read local files or reach internal systems; with vulnerable plugin versions this leads to code execution (for example CVE-2023-25194).
+  remediation: |
+    Configure rest.extension.classes with an authentication extension (BasicAuthSecurityRestExtension or a vendor RBAC extension), enable TLS client authentication on the listener, and restrict network access to the Connect REST port.
+  reference:
+    - https://kafka.apache.org/documentation/#connect_rest
+    - https://kafka.apache.org/documentation/#connectconfigs_rest.extension.classes
+    - https://github.com/apache/kafka/blob/trunk/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/rest/resources/ConnectorsResource.java
+  classification:
+    cpe: cpe:2.3:a:apache:kafka_connect:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: apache
+    product: kafka_connect
+    shodan-query: "\"kafka_cluster_id\""
+    fofa-query: body="kafka_cluster_id"
+  tags: misconfig,unauth,exposure,apache,kafka,kafka-connect
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/connectors"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'contains_all(body_1, "\"version\"", "\"commit\"", "\"kafka_cluster_id\"")'
+          - 'status_code_2 == 200'
+          - 'regex("^\\s*\\[\\s*(\"[^\"]*\"\\s*,?\\s*)*\\]\\s*$", body_2)'
+        condition: and
+
+    extractors:
+      - type: regex
+        name: connectors
+        part: body_2
+        group: 1
+        regex:
+          - '^\s*\[(.+)\]\s*$'

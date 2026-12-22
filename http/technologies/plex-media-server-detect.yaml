@@ -1,0 +1,56 @@
+id: plex-media-server-detect
+
+info:
+  name: Plex Media Server - Detect
+  author: pdneo
+  severity: info
+  description: |
+    Plex Media Server was detected through its unauthenticated /identity endpoint.
+    The server listens on 32400 by default and is often exposed directly through Plex remote access.
+  reference:
+    - https://www.plex.tv/media-server-downloads/
+    - https://github.com/pkkid/python-plexapi/blob/master/plexapi/server.py
+    - https://github.com/LukeHagar/plex-api-spec
+  classification:
+    cpe: cpe:2.3:a:plex:media_server:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 1
+    vendor: plex
+    product: media_server
+    shodan-query: '"X-Plex-Protocol"'
+    fofa-query: header="X-Plex-Protocol"
+  tags: tech,plex,media_server,plex-media-server,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/identity"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - '<MediaContainer '
+          - 'machineIdentifier="'
+        condition: and
+
+      - type: regex
+        part: header
+        regex:
+          - '(?mi)^X-Plex-Protocol: [0-9.]+'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        group: 1
+        regex:
+          - '<MediaContainer[^>]+\sversion="([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: regex
+        name: machine-identifier
+        part: body
+        group: 1
+        regex:
+          - 'machineIdentifier="([0-9a-f]+)"'

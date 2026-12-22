@@ -1,0 +1,53 @@
+id: vault-metrics-unauth
+
+info:
+  name: HashiCorp Vault Telemetry - Unauthenticated Access
+  author: pdneo
+  severity: low
+  description: |
+    HashiCorp Vault serves /v1/sys/metrics without a token because the listener sets telemetry unauthenticated_metrics_access = true. The metrics reveal the cluster name, mount table sizes, token, lease and entity counts, and request rates.
+  impact: |
+    The metrics expose internal Vault layout and usage (number of auth and secret mounts, tokens, leases and identity entities) and help an attacker plan further access.
+  remediation: |
+    Remove unauthenticated_metrics_access from listeners that are reachable from untrusted networks, scrape metrics with a token that has read access to sys/metrics, or expose the metrics only on a dedicated listener bound to the monitoring network.
+  reference:
+    - https://developer.hashicorp.com/vault/docs/configuration/listener/tcp#unauthenticated_metrics_access
+    - https://developer.hashicorp.com/vault/api-docs/system/metrics
+  classification:
+    cpe: cpe:2.3:a:hashicorp:vault:*:*:*:*:*:*:*:*
+  metadata:
+    max-request: 2
+    vendor: hashicorp
+    product: vault
+    shodan-query: http.favicon.hash:-919788577
+  tags: misconfig,unauth,exposure,hashicorp,vault,metrics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/v1/sys/metrics?format=prometheus"
+      - "{{BaseURL}}/v1/sys/metrics"
+
+    stop-at-first-match: true
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^# TYPE vault_core_[a-z_]+ (?:gauge|counter|summary)'
+          - '^\{"Timestamp":"[^"]+","Gauges":\[[^\]]*\{"Name":"vault\.core\.'
+        condition: or
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: regex
+        name: cluster
+        part: body
+        group: 1
+        regex:
+          - 'vault_core_mount_table_num_entries\{cluster="([^"]+)"'
+          - '"Name":"vault\.core\.mount_table\.num_entries","Value":[0-9.]+,"Labels":\{"cluster":"([^"]+)"'

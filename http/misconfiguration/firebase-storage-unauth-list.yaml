@@ -1,0 +1,151 @@
+id: firebase-storage-unauth-list
+
+info:
+  name: Firebase Cloud Storage - Unauthenticated Bucket Listing
+  author: pdneo
+  severity: high
+  description: |
+    The Cloud Storage for Firebase bucket named in the site's config (storageBucket in the page, its JavaScript bundle or the Firebase Hosting /__/firebase/init.json) lets an unauthenticated client list its objects, so its Storage Security Rules allow read (list) without a signed-in user. Files that can be listed can usually also be downloaded.
+    The proof is one list call with maxResults=1, which returns at most one object name and no file content.
+  remediation: |
+    Rewrite the Storage Security Rules so list and get require request.auth and are limited to the owner's path (for example match /users/{userId}/{allPaths=**} { allow read: if request.auth.uid == userId; }), remove allow read: if true or test-mode rules, deploy them with firebase deploy --only storage, and review what was exposed.
+  reference:
+    - https://firebase.google.com/docs/storage/security/get-started
+    - https://firebase.google.com/docs/storage/web/list-files
+    - https://github.com/firebase/firebase-js-sdk/blob/main/packages/storage/src/implementation/requests.ts
+    - https://firebase.google.com/docs/hosting/reserved-urls
+  metadata:
+    max-request: 4
+    vendor: google
+    product: firebase
+    shodan-query: http.html:"firebasestorage.app"
+    fofa-query: body="appspot.com" && body="storageBucket"
+  tags: misconfig,unauth,exposure,firebase,google,baas,storage
+
+flow: |
+  http("page");
+  if (!(template["fb_bucket"] && template["fb_apikey"]) && template["fb_bundle"]) {
+    set("bundle_path", iterate(template["fb_bundle"]).sort()[0]);
+    http("bundle");
+  }
+  if (!(template["fb_bucket"] && template["fb_apikey"])) {
+    http("init");
+  }
+  if (template["fb_bucket"] && template["fb_apikey"]) {
+    set("bucket", iterate(template["fb_bucket"]).sort()[0]);
+    http("list");
+  }
+
+http:
+  - id: page
+    method: GET
+    path:
+      - "{{BaseURL}}"
+
+    extractors:
+      - type: regex
+        name: fb_bucket
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'storageBucket["'']?\s*:\s*["''](?:gs://)?([a-z0-9][a-z0-9._-]{1,220}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+      - type: regex
+        name: fb_bundle
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - '<script[^>]*\ssrc=["'']\.?(/(?:[A-Za-z0-9_.-]+/)*assets/index-[A-Za-z0-9_-]{8}\.js)["'']'
+
+  - id: bundle
+    disable-path-automerge: true
+    raw:
+      - |
+        GET {{bundle_path}} HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    extractors:
+      - type: regex
+        name: fb_bucket
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'storageBucket["'']?\s*:\s*["''](?:gs://)?([a-z0-9][a-z0-9._-]{1,220}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+  - id: init
+    disable-path-automerge: true
+    raw:
+      - |
+        GET /__/firebase/init.json HTTP/1.1
+        Host: {{Hostname}}
+        Accept: application/json
+
+    extractors:
+      - type: regex
+        name: fb_bucket
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'storageBucket["'']?\s*:\s*["''](?:gs://)?([a-z0-9][a-z0-9._-]{1,220}[a-z0-9])["'']'
+
+      - type: regex
+        name: fb_apikey
+        part: body
+        group: 1
+        internal: true
+        regex:
+          - 'apiKey["'']?\s*:\s*["''](AIza[0-9A-Za-z_-]{35})["'']'
+
+  - id: list
+    disable-path-automerge: true
+    raw:
+      - |
+        @Host: https://firebasestorage.googleapis.com:443
+        GET /v0/b/{{bucket}}/o?maxResults=1 HTTP/1.1
+        Host: firebasestorage.googleapis.com
+        Accept: application/json
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"items"\s*:\s*\[\s*\{\s*"(?:name|bucket)"\s*:\s*"[^"]+"'
+
+      - type: status
+        status:
+          - 200
+
+    extractors:
+      - type: dsl
+        name: storage_bucket
+        dsl:
+          - 'concat("gs://", bucket)'
+
+      - type: regex
+        name: first_object
+        part: body
+        group: 1
+        regex:
+          - '"items"\s*:\s*\[\s*\{[^}]*?"name"\s*:\s*"([^"]+)"'
