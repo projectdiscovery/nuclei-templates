@@ -1,0 +1,47 @@
+id: langgraph-api-exposure
+
+info:
+  name: LangGraph Server - Unauthenticated API Exposure
+  author: NamhyeonKo
+  severity: high
+  description: |
+    LangGraph server exposes its assistants API without authentication. The same API lists and reads conversation threads and runs the deployed agents. Self-hosted servers do not authenticate callers unless an auth handler is configured.
+  impact: |
+    Unauthenticated attackers can enumerate agents, read stored conversation state and run agents at the owner's model provider cost.
+  remediation: |
+    Configure authentication in langgraph.json or place the server behind an authenticating proxy, and restrict network access to it.
+  reference:
+    - https://docs.langchain.com/langsmith/custom-auth
+    - https://github.com/langchain-ai/langgraph
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: langchain
+    product: langgraph
+  tags: langgraph,langchain,exposure,unauth,misconfig,agent,ai,llm
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/assistants/search"
+
+    headers:
+      Content-Type: application/json
+
+    body: '{"limit":10}'
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"assistant_id\":", "\"graph_id\":", "\"metadata\":")'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - ".[].graph_id"
