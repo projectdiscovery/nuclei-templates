@@ -1,0 +1,63 @@
+id: azure-container-app-insecure-http-enabled
+
+info:
+  name: Azure Container App Insecure HTTP - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Container App ingress explicitly accepts HTTP connections without automatically redirecting them to HTTPS.
+  impact: |
+    Clients can send unencrypted HTTP traffic to the configured ingress, which can expose request or response data to network eavesdropping or modification within the ingress's reachable network scope. This setting does not establish public internet reachability.
+  remediation: |
+    Migrate clients and health checks to HTTPS, then disable insecure connections so that HTTP requests are redirected to HTTPS. Verify the app's internal or external ingress scope and authentication behavior during the change.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/container-apps/policy-reference
+    - https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to
+    - https://learn.microsoft.com/en-us/azure/container-apps/authentication
+    - https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/list-by-subscription?view=rest-resource-manager-containerapps-2025-01-01
+    - https://learn.microsoft.com/en-us/cli/azure/containerapp
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,containerapps,container-apps,http,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let AppData of iterate(template.app_list)) {
+    AppData = JSON.parse(AppData);
+    set("name", AppData.name);
+    set("resourceGroup", AppData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az containerapp list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: app_list
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az containerapp show --name "$name" --resource-group "$resourceGroup" --output json --query '{allowInsecure:properties.configuration.ingress.allowInsecure}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"allowInsecure"\s*:\s*true\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " accepts insecure HTTP connections on its Azure Container App ingress"'
