@@ -1,0 +1,39 @@
+id: iec-104-detect
+
+info:
+  name: IEC 60870-5-104 Service - Detect
+  author: Johnbjoseph-cybersec
+  severity: info
+  description: |
+    Detects IEC 60870-5-104 (IEC 104) telecontrol servers on TCP port 2404. The template sends a single TESTFR act U-frame (68 04 43 00 00 00) and matches the TESTFR con reply (68 04 83 00 00 00). TESTFR is a U-frame, which a server accepts while data transfer is still stopped, so the template never sends STARTDT, an I-frame or any ASDU command.
+  reference:
+    - https://nmap.org/nsedoc/scripts/iec-identify.html
+    - https://github.com/mz-automation/lib60870/blob/master/lib60870-C/src/iec60870/cs104/cs104_slave.c
+    - https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=2404
+  metadata:
+    max-request: 1
+    shodan-query: port:2404
+  tags: ics,ot,scada,iec104,iec-60870-5-104,detect,network,tcp
+
+tcp:
+  - inputs:
+      - data: "680443000000"
+        type: hex
+        read: 64
+
+    host:
+      - "{{Hostname}}"
+    port: 2404
+    read-size: 64
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # TESTFR con: start byte 0x68, APDU length 4, control field 0x83 0x00 0x00 0x00
+          - 'regex("^680483000000", hex_encode(raw))'
+
+      - type: dsl
+        dsl:
+          # a TESTFR con is exactly one 6-byte U-frame (start + length + 4 control octets)
+          - 'len(raw) == 6'
