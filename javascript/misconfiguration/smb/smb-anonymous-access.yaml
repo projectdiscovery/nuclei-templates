@@ -2,27 +2,86 @@ id: smb-anonymous-access
 
 info:
   name: SMB Anonymous Access Detection
-  author: pussycat0x
+  author: pussycat0x,meisterlos
   severity: high
   description: |
-    Detects anonymous access to SMB shares on a remote server.
+    Detects SMB servers where anonymous (null-session style) credentials can enumerate at least one non-administrative data share. Listing only IPC$ is treated as the RPC enumeration path, not exposed file data. Responses identical to an invalid canary account are suppressed to avoid false positives on servers that map unknown users to guest (#17301).
+  impact: |
+    Anonymous or guest-mapped access to readable SMB shares can expose files, backups, and credentials to unauthenticated attackers on the network.
+  remediation: |
+    Enable `Network access: Restrict anonymous access`, disable anonymous SMB where possible, restrict share ACLs, and avoid `map to guest = Bad User` on Samba/NAS unless guest-readable shares are explicitly intended.
   reference:
     - https://wadcoms.github.io/wadcoms/SMBClient-List-Shares-Anonymous/
+    - https://github.com/projectdiscovery/nuclei-templates/issues/17301
+    - https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/network-access-restrict-anonymous-access-to-named-pipes-and-shares
   metadata:
     verified: true
-    max-request: 1
+    max-request: 2
     shodan-query: port:445
     product: dionaea
     vendor: dionaea
   tags: js,network,smb,enum,misconfig,vuln
+
 javascript:
   - pre-condition: |
       isPortOpen(Host,Port);
     code: |
       var m = require("nuclei/smb");
       var c = m.SMBClient();
-      var response = c.ListShares(Host,Port,User,Pass);
-      Export(response);
+
+      // Same constant as smb-default-login - memoized ListShares dial.
+      var CANARY = "nuclei-canary-4f8a2c91b7e6";
+      var ADMINISH = /^(IPC\$|ADMIN\$|print\$|C\$|D\$|E\$|F\$|G\$|H\$|I\$|J\$|K\$|L\$|M\$|N\$|O\$|P\$|Q\$|R\$|S\$|T\$|U\$|V\$|W\$|X\$|Y\$|Z\$)$/i;
+
+      function listShares(user, pass) {
+        try {
+          var shares = c.ListShares(Host, Port, user, pass);
+          if (!shares || shares.length === 0) {
+            return null;
+          }
+          return shares;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function dataShares(shares) {
+        var out = [];
+        for (var i = 0; i < shares.length; i++) {
+          var s = shares[i];
+          if (!ADMINISH.test(s)) {
+            out.push(s);
+          }
+        }
+        return out;
+      }
+
+      function containsAll(hay, needles) {
+        for (var i = 0; i < needles.length; i++) {
+          if (hay.indexOf(needles[i]) < 0) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      var anonShares = listShares(User, Pass);
+      if (!anonShares) {
+        "NO_ANON";
+      } else {
+        var anonData = dataShares(anonShares);
+        if (anonData.length === 0) {
+          "NO_DATA_SHARE";
+        } else {
+          var canaryShares = listShares(CANARY, CANARY);
+          var canaryData = canaryShares ? dataShares(canaryShares) : [];
+          if (canaryData.length > 0 && containsAll(canaryData, anonData)) {
+            "MAP_TO_GUEST_NOISE";
+          } else {
+            "ANON_DATA_SHARES shares=" + anonData.join(",");
+          }
+        }
+      }
 
     args:
       Host: "{{Host}}"
@@ -33,12 +92,17 @@ javascript:
     matchers:
       - type: dsl
         dsl:
-          - success == true
-          - contains(response, "IPC$")
+          - 'success == true'
+          - 'contains(response, "ANON_DATA_SHARES")'
+          - '!contains(response, "NO_DATA_SHARE")'
+          - '!contains(response, "MAP_TO_GUEST_NOISE")'
+          - '!contains(response, "NO_ANON")'
         condition: and
 
     extractors:
-      - type: json
-        json:
-          - '.[]'
-# digest: 490a0046304402200889586efac83c0ef9d940a4a96d0eebe820e0ae74a0efac7f247eff9cc4a31c0220036346b5d0e3d959dcdd644cb821b9764eaf21045caf2347cd809d522defa23d:922c64590222798bb761d5b6d8e72950
+      - type: regex
+        part: response
+        group: 1
+        name: anonymous_shares
+        regex:
+          - 'shares=(.+)$'
