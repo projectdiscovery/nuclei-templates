@@ -1,0 +1,43 @@
+id: ssm-document-public-sharing-block-disabled
+
+info:
+  name: AWS SSM Document Public Sharing Block - Disabled
+  author: ye11oc4t
+  severity: critical
+  description: |
+    Checks whether the selected AWS Region permits new AWS Systems Manager documents to be shared publicly. A service setting value of Enable permits public sharing, while Disable blocks new public shares.
+  impact: |
+    Account-owned SSM documents can be shared publicly, potentially exposing automation workflows, scripts, and operational details to unintended users.
+  remediation: |
+    Review and remove any existing public document permissions separately, then enable Block public sharing for SSM documents in each required AWS Region. The guardrail prevents new public shares but does not revoke existing ones.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/ssm-controls.html#ssm-7
+    - https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html
+    - https://docs.aws.amazon.com/cli/latest/reference/ssm/get-service-setting.html
+    - https://docs.aws.amazon.com/cli/latest/reference/ssm/update-service-setting.html
+  metadata:
+    max-request: 1
+  tags: cloud,devops,aws,amazon,ssm,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws ssm get-service-setting --setting-id /ssm/documents/console/public-sharing-permission --region "$region" --query '{SettingValue:ServiceSetting.SettingValue}' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"SettingValue"\s*:\s*"Enable"\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"SSM document public sharing is not blocked in AWS region " + region'
