@@ -1,0 +1,73 @@
+id: mcpo-unauth-api
+
+info:
+  name: mcpo - Unauthenticated MCP Tool Exposure
+  author: NamhyeonKo
+  severity: high
+  description: |
+    mcpo publishes MCP server tools as an OpenAPI HTTP server. The exposed specification declares no authentication, which means the server was started without --api-key and its tools can be called by anyone.
+  impact: |
+    Unauthenticated attackers can call the MCP tools behind the proxy, which may give access to files, databases or internal services depending on the connected MCP server.
+  remediation: |
+    Start mcpo with --api-key and restrict network access to it.
+  reference:
+    - https://github.com/open-webui/mcpo
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: openwebui
+    product: mcpo
+  tags: mcpo,mcp,exposure,unauth,misconfig,ai,llm
+
+flow: http(1) || http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains(body, "_form_model\"")'
+          - 'regex("\"operationId\":\"tool_[^\"]+_post\"", body)'
+          - '!contains(body, "\"securitySchemes\":")'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - ".paths | keys[]"
+
+      - type: regex
+        name: server
+        part: body
+        group: 1
+        regex:
+          - 'available tools[^\[]*\[[^\]]+\]\((/[^)\s]+)/docs\)'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}{{server}}/openapi.json"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains(body, "_form_model\"")'
+          - 'regex("\"operationId\":\"tool_[^\"]+_post\"", body)'
+          - '!contains(body, "\"securitySchemes\":")'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - ".paths | keys[]"
