@@ -2,7 +2,7 @@ id: dubbo-admin-default-login
 
 info:
   name: Apache Dubbo - Default Admin Discovery
-  author: ritikchaddha
+  author: ritikchaddha,ruzfi
   severity: high
   description: Apache Dubbo default admin credentials were discovered.
   reference:
@@ -12,7 +12,7 @@ info:
     cvss-score: 8.3
     cwe-id: CWE-522
   metadata:
-    max-request: 2
+    max-request: 4
   tags: dubbo,apache,default-login,vuln
 
 http:
@@ -44,4 +44,31 @@ http:
       - type: status
         status:
           - 200
+
+  - raw:
+      - |
+        GET /api/dev/user/login?userName=root&password=root HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/dev/applications HTTP/1.1
+        Host: {{Hostname}}
+        Authorization: {{token}}
+
+    extractors:
+      - type: regex
+        name: token
+        part: body_1
+        internal: true
+        regex:
+          - '^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code_1 == 200'
+          - 'regex("^eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", body_1)'
+          - 'status_code_2 == 200'
+          - 'regex("^\\[", body_2)'
+        condition: and
 # digest: 4b0a00483046022100ff892255714e5d2579b8b62fbe049abfec44581027363a488305ed46c8b19da9022100ed1633f8edf2db21a8bb0699fd8532b4522d5bd4e1764222e73c68bf248859ef:922c64590222798bb761d5b6d8e72950
