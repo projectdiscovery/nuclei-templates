@@ -22,6 +22,12 @@ on:
 
 permissions: {}
 
+# Merges landing together start several runs that all push to main. Run them
+# one at a time so they do not reject each other's push.
+concurrency:
+  group: template-sign-${{ github.ref }}
+  cancel-in-progress: false
+
 # nuclei release that signs the templates. It is installed from the official
 # release and checked against the SHA-256 below before it runs. To update it,
 # set the new version and copy the hashes of the two zip files from
@@ -85,8 +91,12 @@ jobs:
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
-          git pull origin "$GITHUB_REF" --rebase
-          git push origin "$GITHUB_REF"
+          for i in 1 2 3 4 5; do
+            git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF" && exit 0
+            echo "push attempt $i failed, retrying"
+            sleep $((i * 5))
+          done
+          exit 1
 
   windows-sign:
     name: Sign Windows Templates
@@ -109,7 +119,9 @@ jobs:
           mkdir -p "$dir"
           curl -sSfL --retry 3 -o "$zip" "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_windows_amd64.zip"
           echo "${NUCLEI_WINDOWS_AMD64_SHA256}  ${zip}" | sha256sum -c
-          unzip -o -q "$zip" nuclei.exe -d "$dir"
+          # windows-latest has no unzip; the tar.exe bundled with Windows reads zip files.
+          /c/Windows/System32/tar.exe -xf "$zip" -C "$dir" nuclei.exe
+          test -x "$dir/nuclei.exe"
 
       # Only this step gets the signing key.
       - name: Sign Windows Templates
@@ -138,7 +150,10 @@ jobs:
         run: |
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
-          git remote update
-          git pull origin "$GITHUB_REF" --rebase || exit 1
-          git push origin "$GITHUB_REF" || (git remote update && git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF")
+          for i in 1 2 3 4 5; do
+            git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF" && exit 0
+            echo "push attempt $i failed, retrying"
+            sleep $((i * 5))
+          done
+          exit 1
         shell: bash

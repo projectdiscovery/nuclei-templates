@@ -1,0 +1,69 @@
+id: smtp-open-relay-detect
+
+info:
+  name: SMTP Open Relay - Detect
+  author: meisterlos
+  severity: high
+  description: |
+    Detects SMTP servers configured as open relays that accept and forward email from unauthenticated external senders to arbitrary external recipients. An open relay allows anyone to send email through the server without authentication, which can be abused for spam, phishing, and email spoofing.
+  impact: |
+    An open relay can be exploited to send unsolicited bulk email, phishing messages, and spoofed communications. This often leads to the server's IP being blacklisted, damaging the organization's email deliverability and reputation.
+  remediation: |
+    Configure the SMTP server to reject mail relay for unauthenticated users. Set smtpd_recipient_restrictions to reject_unauth_destination in Postfix, or equivalent settings in other mail servers. Restrict relay to authenticated users and trusted networks only.
+  reference:
+    - https://www.postfix.org/SMTPD_ACCESS_README.html
+    - https://www.mailhardener.com/kb/open-relay
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: postfix
+    product: postfix
+    shodan-query: product:"postfix" port:25
+    fofa-query: protocol="smtp"
+  tags: js,network,smtp,mail,misconfig,relay,intrusive,vuln
+
+javascript:
+  - code: |
+      (function() {
+        var smtp = require('nuclei/smtp');
+        var ports = ['25', '587'];
+        for (var i = 0; i < ports.length; i++) {
+          var p = ports[i];
+          if (!isPortOpen(Host, p)) {
+            continue;
+          }
+          try {
+            var client = new smtp.Client(Host, p);
+            var msg = new smtp.SMTPMessage();
+            msg.From('relay-probe@example.com');
+            msg.To('relay-target@example.com');
+            msg.Subject('relay-test');
+            msg.Body('open relay detection probe');
+            var relayResult = client.IsOpenRelay(msg);
+            if (relayResult === true) {
+              Export({ open_relay: 'true', port: p });
+              return 'OPEN_RELAY port=' + p;
+            }
+          } catch (e) {
+            continue;
+          }
+        }
+        return '';
+      })()
+
+    args:
+      Host: "{{Host}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(response, "open_relay:")'
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: smtp_open_relay_port
+        regex:
+          - 'port:(\d+)'
+# digest: 4a0a0047304502201e31fd39bf395498195daeb20579b63d038995b9565867a5cfee5b0d1b7c624d022100bacffa509ca9bf888f81534c886d29aa93b62fdd629ddea43e8ffac982b23bf8:922c64590222798bb761d5b6d8e72950
