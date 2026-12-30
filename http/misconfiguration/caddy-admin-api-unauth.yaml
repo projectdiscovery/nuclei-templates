@@ -1,0 +1,37 @@
+id: caddy-admin-api-unauth
+
+info:
+  name: Caddy Admin API - Unauthenticated Access
+  author: hafezsec
+  severity: high
+  description: |
+    The Caddy admin API is reachable over the network without authentication. Caddy binds it to localhost:2019 by default, but it is exposed when the admin address is set to a non-loopback interface, for example with the "admin" global option or the CADDY_ADMIN environment variable.
+  impact: |
+    Attackers can read the running configuration, replace it to serve attacker-chosen content or files readable by the Caddy process, and stop the server.
+  remediation: |
+    Bind the admin endpoint to localhost or a permissioned unix socket, or disable it with "admin off". Do not publish port 2019 to untrusted networks.
+  reference:
+    - https://caddyserver.com/docs/api
+    - https://caddyserver.com/docs/caddyfile/options#admin
+    - https://github.com/caddyserver/caddy/blob/v2.11.9/admin.go
+  classification:
+    cwe-id: CWE-306
+    cpe: cpe:2.3:a:caddyserver:caddy:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    vendor: caddyserver
+    product: caddy
+  tags: misconfig,caddy,caddyserver,unauth,exposure
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/config/admin/listen/{{randstr}}"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 400'
+          - 'contains(content_type, "application/json")'
+          - 'regex("^\\{\"error\":\"invalid traversal path at: config/admin(/listen(/[0-9A-Za-z]+)?)?\"\\}\\s*$", body)'
+        condition: and
