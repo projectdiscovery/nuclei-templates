@@ -1,0 +1,35 @@
+id: nzbhydra2-unauth
+
+info:
+  name: NZBHydra 2 - Unauthenticated Admin Access
+  author: s4e-io
+  severity: high
+  description: |
+    NZBHydra 2 contains an unauthenticated access issue caused by the default authentication type NONE granting admin rights to every visitor, letting remote attackers read the full configuration with the API key, indexer API keys and downloader credentials, and change it.
+  reference:
+    - https://github.com/theotherp/nzbhydra2/blob/v9.3.4/core/src/main/resources/config/baseConfig.yml
+    - https://github.com/theotherp/nzbhydra2/blob/v9.3.4/shared/mapping/src/main/java/org/nzbhydra/config/auth/AuthConfig.java
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: theotherp
+    product: nzbhydra2
+    shodan-query: http.title:"NZBHydra 2"
+    fofa-query: title="NZBHydra 2"
+  tags: nzbhydra,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        GET /internalapi/userinfos HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"maySeeAdmin\"\\s*:\\s*true", body)'
+          - 'regex("\"authType\"\\s*:\\s*\"NONE\"", body)'
+          - 'contains_all(body, "\"authConfigured\"", "\"safeConfig\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
