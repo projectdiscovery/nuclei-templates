@@ -1,0 +1,88 @@
+id: dockge-installer
+
+info:
+  name: Dockge - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Dockge contains an installer exposure caused by the setup socket event accepting the first admin account from any client until a user exists, letting remote attackers create the admin on a fresh instance and manage Docker Compose stacks on the host.
+  reference:
+    - https://github.com/louislam/dockge/blob/1.5.0/backend/dockge-server.ts
+    - https://github.com/louislam/dockge/blob/1.5.0/backend/socket-handlers/main-socket-handler.ts
+  classification:
+    cpe: cpe:2.3:a:dockge.kuma:dockge:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: dockge.kuma
+    product: dockge
+    shodan-query: http.title:"Dockge"
+    fofa-query: title="Dockge" || body="Dockge"
+  tags: misconfig,exposure,install,dockge,docker
+
+flow: http(1) && http(2) && http(3) && http(4)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>Dockge</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /socket.io/?EIO=4&transport=polling HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"sid\"", "\"pingInterval\"")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: regex
+        name: sid
+        group: 1
+        internal: true
+        regex:
+          - '"sid":"([^"]+)"'
+
+  - raw:
+      - |
+        POST /socket.io/?EIO=4&transport=polling&sid={{sid}} HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: text/plain;charset=UTF-8
+
+        40
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "ok")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /socket.io/?EIO=4&transport=polling&sid={{sid}} HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "42[\"setup\"]")'
+          - 'contains(content_type, "text/plain")'
+          - 'status_code == 200'
+        condition: and
