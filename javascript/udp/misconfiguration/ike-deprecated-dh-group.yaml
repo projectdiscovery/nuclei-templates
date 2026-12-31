@@ -1,0 +1,176 @@
+id: ike-deprecated-dh-group
+
+info:
+  name: IKE Deprecated Diffie-Hellman Groups - Detect
+  author: goosvorbook
+  severity: low
+  description: |
+    The IPsec VPN service accepts an IKEv1 (main mode) or IKEv2 proposal with a deprecated Diffie-Hellman group: an RFC 5114 group (22, 23 or 24) or a group smaller than 2048 bits (1, 2 or 5). The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST names IKE groups 22, 23 and 24 among the most vulnerable algorithms, to be mitigated immediately. NIST disallows all of these groups for new key establishment.
+  remediation: |
+    Remove Diffie-Hellman groups 1, 2, 5, 22, 23 and 24 from all IKE proposals. Use IKEv2 with an additional ML-KEM key exchange (RFC 9370) where supported, or a group that remains approved, such as 20 (P-384) or 15 to 18.
+  reference:
+    - https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/
+    - https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography
+    - https://csrc.nist.gov/projects/crypto-transitions/timelines
+    - https://datatracker.ietf.org/doc/html/rfc5114
+    - https://datatracker.ietf.org/doc/html/rfc8247
+    - https://www.iana.org/assignments/ikev2-parameters/ikev2-parameters.xhtml#ikev2-parameters-8
+  classification:
+    cwe-id: CWE-327
+  metadata:
+    verified: true
+    max-request: 19
+    shodan-query: "port:500 product:IKE"
+    fofa-query: 'port="500" && protocol="isakmp"'
+  tags: js,network,udp,ike,ikev2,ipsec,vpn,pqc,misconfig,vuln
+
+javascript:
+  - pre-condition: |
+      isUDPPortOpen(Host, Port);
+    code: |
+      let net = require("nuclei/net");
+
+      // The generator of each group is sent as the public value, because it is always a valid one
+      let GROUPS = [
+        { id: 22, bits: 1024, pub: "a4d1cbd5c3fd34126765a442efb99905f8104dd258ac507fd6406cff14266d31266fea1e5c41564b777e690f5504f213160217b4b01b886a5e91547f9e2749f4d7fbd7d3b9a92ee1909d0d2263f80a76a6a24c087a091f531dbf0a0169b6a28ad662a4d18e73afa32d779d5918d08bc8858f4dcef97c2a24855e6eeb22b3b2e5" },
+        { id: 23, bits: 2048, pub: "ac4032ef4f2d9ae39df30b5c8ffdac506cdebe7b89998caf74866a08cfe4ffe3a6824a4e10b9a6f0dd921f01a70c4afaab739d7700c29f52c57db17c620a8652be5e9001a8d66ad7c17669101999024af4d027275ac1348bb8a762d0521bc98ae247150422ea1ed409939d54da7460cdb5f6c6b250717cbef180eb34118e98d119529a45d6f834566e3025e316a330efbb77a86f0c1ab15b051ae3d428c8f8acb70a8137150b8eeb10e183edd19963ddd9e263e4770589ef6aa21e7f5f2ff381b539cce3409d13cd566afbb48d6c019181e1bcfe94b30269edfe72fe9b6aa4bd7b5a0f1c71cfff4c19c418e1f6ec017981bc087f2a7065b384b890d3191f2bfa" },
+        { id: 24, bits: 2048, pub: "3fb32c9b73134d0b2e77506660edbd484ca7b18f21ef205407f4793a1a0ba12510dbc15077be463fff4fed4aac0bb555be3a6c1b0c6b47b1bc3773bf7e8c6f62901228f8c28cbb18a55ae31341000a650196f931c77a57f2ddf463e5e9ec144b777de62aaab8a8628ac376d282d6ed3864e67982428ebc831d14348f6f2f9193b5045af2767164e1dfc967c1fb3f2e55a4bd1bffe83b9c80d052b985d182ea0adb2a3b7313d3fe14c8484b1e052588b9b7d2bbd2df016199ecd06e1557cd0915b3353bbb64e0ec377fd028370df92b52c7891428cdc67eb6184b523d1db246c32f63078490f00ef8d647d148d47954515e2327cfef98c582664b4c0f6cc41659" },
+        { id: 2, bits: 1024, pub: "02" },
+        { id: 5, bits: 1536, pub: "02" },
+        { id: 1, bits: 768, pub: "02" }
+      ];
+
+      function hx(n, bytes) {
+        return ("00000000" + n.toString(16)).slice(-2 * bytes);
+      }
+      function num(h, i, bytes) {
+        return parseInt(h.substring(i * 2, (i + bytes) * 2), 16);
+      }
+      function random(bytes) {
+        let out = "";
+        for (let i = 0; i < bytes; i++) out += hx(Math.floor(Math.random() * 256), 1);
+        return out;
+      }
+      // Generic payload, proposal or transform: next type, reserved, length, body
+      function payload(next, body) {
+        return hx(next, 1) + "00" + hx(body.length / 2 + 4, 2) + body;
+      }
+      function message(spi, first, version, exchange, flags, body) {
+        return spi + "0000000000000000" + hx(first, 1) + version + exchange + flags + "00000000" +
+          hx(28 + body.length / 2, 4) + body;
+      }
+
+      // Sends a batch of packets at once and then collects the replies. Gateways often drop what
+      // they do not support, and waiting for each probe in turn would exceed the script time limit.
+      function exchange(probes) {
+        for (let p of probes) {
+          p.resp = "";
+          try {
+            p.conn = net.Open("udp", Host + ":" + Port);
+            p.conn.SendHex(p.packet);
+          } catch (e) {}
+        }
+        let start = Date.now();
+        for (let p of probes) {
+          try {
+            p.conn.SetTimeout(Date.now() - start < 2000 ? 2 : 1);
+            let buf = bytes.NewBuffer();
+            buf.Write(p.conn.Recv(4096));
+            let resp = buf.Hex();
+            if (resp.length >= 56 && resp.substring(0, 16) == p.spi) p.resp = resp;
+          } catch (e) {}
+          try { p.conn.Close(); } catch (e) {}
+        }
+      }
+
+      // IKEv2 proposal: list of [transform type, transform id, key length]
+      function proposal(next, number, transforms) {
+        let body = "";
+        for (let i = 0; i < transforms.length; i++) {
+          let t = transforms[i];
+          body += payload(i + 1 < transforms.length ? 3 : 0,
+            hx(t[0], 1) + "00" + hx(t[1], 2) + (t[2] ? "800e" + hx(t[2], 2) : ""));
+        }
+        return payload(next, hx(number, 1) + "0100" + hx(transforms.length, 1) + body);
+      }
+
+      function probeV2(group) {
+        let prf = [[2, 5], [2, 6], [2, 7], [2, 2]];
+        let dh = [[4, group.id]];
+        let cbc = [[1, 12, 256], [1, 12, 192], [1, 12, 128], [1, 3]].concat(prf, [[3, 12], [3, 13], [3, 14], [3, 2]], dh);
+        let gcm = [[1, 20, 256], [1, 20, 128]].concat(prf, dh);
+        let ke = hx(group.id, 2) + "0000" + group.pub.padStart(group.bits / 4, "0");
+        let body = payload(34, proposal(2, 1, cbc) + proposal(0, 2, gcm)) + payload(40, ke) + payload(0, random(32));
+        let spi = random(8);
+        return { version: 2, group: group, spi: spi, body: body, packet: message(spi, 33, "20", "22", "08", body) };
+      }
+
+      function probeV1(group) {
+        let transforms = [];
+        let ciphers = ["80010007800e0100", "80010007800e0080", "80010005"];
+        for (let cipher of ciphers) {
+          for (let hash of ["80020004", "80020002", "80020001"]) {
+            for (let auth of ["80030001", "80030003"]) {
+              transforms.push(cipher + hash + auth + "8004" + hx(group.id, 2) + "800b0001800c7080");
+            }
+          }
+        }
+        let body = "";
+        for (let i = 0; i < transforms.length; i++) {
+          body += payload(i + 1 < transforms.length ? 3 : 0, hx(i + 1, 1) + "010000" + transforms[i]);
+        }
+        let sa = payload(0, "00000001" + "00000001" + payload(0, "010100" + hx(transforms.length, 1) + body));
+        let spi = random(8);
+        return { version: 1, group: group, spi: spi, packet: message(spi, 1, "10", "02", "00", sa) };
+      }
+
+      // The reply must be an SA payload that contains the offered group
+      function accepted(p) {
+        if (!p.resp || num(p.resp, 17, 1) >> 4 != p.version) return false;
+        if (num(p.resp, 16, 1) != (p.version == 2 ? 33 : 1)) return false;
+        let sa = p.resp.substr(56, num(p.resp, 30, 2) * 2);
+        return sa.indexOf((p.version == 2 ? "000000080400" : "8004") + hx(p.group.id, 2)) > 0 ||
+          (p.version == 2 && sa.indexOf("030000080400" + hx(p.group.id, 2)) > 0);
+      }
+
+      let probes = [];
+      for (let group of GROUPS) probes.push(probeV2(group), probeV1(group));
+
+      // Small batches stay below the usual limit of 5 half-open sessions per client
+      let begin = Date.now();
+      for (let i = 0; i < probes.length && Date.now() - begin < 13000; i += 4) {
+        let batch = probes.slice(i, i + 4);
+        exchange(batch);
+        // Repeat the IKEv2 probes for which the responder asks for a cookie
+        let retries = [];
+        for (let p of batch) {
+          if (p.version != 2 || p.resp == "") continue;
+          if (num(p.resp, 16, 1) != 41 || num(p.resp, 34, 2) != 16390) continue;
+          let cookie = payload(33, p.resp.substr(64, (num(p.resp, 30, 2) - 4) * 2));
+          p.packet = message(p.spi, 41, "20", "22", "08", cookie + p.body);
+          retries.push(p);
+        }
+        exchange(retries);
+      }
+
+      let results = [];
+      for (let p of probes) {
+        if (accepted(p)) results.push("IKEv" + p.version + ":DH-group-" + p.group.id + "(" + p.group.bits + "-bit)");
+      }
+      Export(results.join("\n"));
+
+    args:
+      Host: "{{Host}}"
+      Port: "500"
+
+    matchers:
+      - type: word
+        words:
+          - "IKEv1:DH-group-"
+          - "IKEv2:DH-group-"
+        condition: or
+
+    extractors:
+      - type: regex
+        regex:
+          - 'IKEv[12]:DH-group-.+'
