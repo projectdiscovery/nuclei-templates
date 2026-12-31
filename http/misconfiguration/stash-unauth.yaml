@@ -1,0 +1,44 @@
+id: stash-unauth
+
+info:
+  name: Stash - Unauthenticated Access
+  author: s4e-io
+  severity: high
+  description: |
+    Stash contains an unauthenticated access issue caused by the GraphQL API running without credentials unless a username and password are configured, letting remote attackers run the setup or read and change the library, configuration and scan paths.
+  reference:
+    - https://github.com/stashapp/stash/blob/v0.32.0/ui/v2.5/src/docs/en/Manual/Configuration.md
+    - https://github.com/stashapp/stash/blob/v0.32.0/docker/production/README.md
+  classification:
+    cpe: cpe:2.3:a:stashapp:stash:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: stashapp
+    product: stash
+    shodan-query: http.title:"Stash"
+    fofa-query: title="Stash"
+  tags: stash,unauth,misconfig,exposure
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"query":"{ systemStatus { status appSchema } version { version } }"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"status\"\\s*:\\s*\"(OK|SETUP|NEEDS_MIGRATION)\"", body)'
+          - 'contains_all(body, "\"systemStatus\"", "\"appSchema\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.data.version.version'
