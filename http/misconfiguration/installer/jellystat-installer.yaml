@@ -1,0 +1,55 @@
+id: jellystat-installer
+
+info:
+  name: Jellystat - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Jellystat contains an installer exposure caused by the createuser endpoint accepting unauthenticated requests until the Jellyfin connection is configured, letting remote attackers create or overwrite the application login and access the statistics and the stored Jellyfin API key.
+  reference:
+    - https://github.com/CyferShepard/Jellystat/blob/1.1.12/backend/routes/auth.js
+    - https://github.com/CyferShepard/Jellystat/blob/1.1.12/backend/classes/config.js
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: cyfershepard
+    product: jellystat
+    shodan-query: http.title:"JellyStat"
+    fofa-query: title="JellyStat"
+  tags: misconfig,exposure,install,jellystat
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>JellyStat</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /auth/isConfigured HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"state\"\\s*:\\s*[01]\\b", body)'
+          - 'contains(body, "\"version\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.version'
