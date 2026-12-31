@@ -1,0 +1,65 @@
+id: tdarr-installer
+
+info:
+  name: Tdarr - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Tdarr 3 contains an installer exposure caused by the public register endpoint creating the first admin account without authentication while no user exists, letting remote attackers take over the transcoding server, its libraries and the plugins that run commands on the nodes.
+  reference:
+    - https://docs.tdarr.io/docs/installation/docker/run-compose/
+    - https://github.com/HaveAGitGat/Tdarr
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: haveagitgat
+    product: tdarr
+    shodan-query: http.title:"Tdarr"
+    fofa-query: title="Tdarr"
+  tags: misconfig,exposure,install,tdarr
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /api/v2/status HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"isProduction\"", "\"serverEngine\"", "\"buildDate\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: version
+        internal: true
+        json:
+          - '.version'
+
+  - raw:
+      - |
+        POST /api/v2/cruddb HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"data":{"collection":"SettingsGlobalJSONDB","mode":"getById","docID":"globalsettings"}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"setupAdmin\"\\s*:\\s*true", body)'
+          - 'contains(body, "No users")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 401'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - version
