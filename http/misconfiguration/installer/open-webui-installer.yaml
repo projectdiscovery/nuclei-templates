@@ -1,0 +1,42 @@
+id: open-webui-installer
+
+info:
+  name: Open WebUI - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Open WebUI contains an installer exposure caused by the first account registered on an instance without users receiving the admin role, letting remote attackers sign up first and take over the instance, its connected model providers, API keys and chat data.
+  reference:
+    - https://github.com/open-webui/open-webui/blob/v0.13.5/backend/open_webui/main.py
+    - https://github.com/open-webui/open-webui/blob/v0.13.5/backend/open_webui/routers/auths.py
+    - https://docs.openwebui.com/getting-started/quick-start/
+  classification:
+    cpe: cpe:2.3:a:openwebui:open_webui:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: openwebui
+    product: open_webui
+    shodan-query: http.favicon.hash:-286484075
+    fofa-query: icon_hash="-286484075"
+  tags: misconfig,exposure,install,openwebui,ai
+
+http:
+  - raw:
+      - |
+        GET /api/config HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"onboarding\"\\s*:\\s*true", body)'
+          - 'contains_all(body, "\"enable_signup\"", "\"enable_login_form\"", "\"default_locale\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.version'
