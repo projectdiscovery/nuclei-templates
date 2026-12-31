@@ -1,0 +1,47 @@
+id: autobrr-installer
+
+info:
+  name: autobrr - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    autobrr contains an installer exposure caused by the onboarding endpoint creating the first user without authentication while no user exists, letting remote attackers register and control the download automation, its indexers and download client credentials.
+  reference:
+    - https://github.com/autobrr/autobrr/blob/v1.91.1/internal/http/auth.go
+    - https://autobrr.com/installation/docker
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: autobrr
+    product: autobrr
+    shodan-query: http.title:"autobrr"
+    fofa-query: title="autobrr"
+  tags: misconfig,exposure,install,autobrr
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>autobrr</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /api/auth/onboard HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 204'
+        condition: and
