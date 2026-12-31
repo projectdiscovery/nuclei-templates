@@ -1,0 +1,48 @@
+id: gonic-default-login
+
+info:
+  name: gonic - Default Login
+  author: s4e-io
+  severity: high
+  description: |
+    gonic creates the user admin with the password admin on first start through the migrateCreateInitUser database migration, and the password stays valid until it is changed. An attacker who logs in with these credentials gets admin access to the music server, its users, library paths and podcast and transcoding settings.
+  reference:
+    - https://github.com/sentriz/gonic/blob/v0.23.0/db/migrations.go
+    - https://github.com/sentriz/gonic#configuration-options
+  classification:
+    cvss-metrics: CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:L
+    cvss-score: 8.3
+    cwe-id: CWE-522
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: sentriz
+    product: gonic
+    shodan-query: http.title:"gonic"
+    fofa-query: title="gonic"
+  tags: gonic,subsonic,default-login
+
+variables:
+  username: "admin"
+  password: "admin"
+
+http:
+  - raw:
+      - |
+        GET /rest/ping.view?u={{username}}&p={{password}}&v=1.16.1&c=nuclei&f=json HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"status\"\\s*:\\s*\"ok\"", body)'
+          - 'regex("\"type\"\\s*:\\s*\"gonic\"", body)'
+          - 'contains(body, "\"subsonic-response\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.["subsonic-response"].serverVersion'
