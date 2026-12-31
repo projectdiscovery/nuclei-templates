@@ -1,0 +1,51 @@
+id: influxdb-installer
+
+info:
+  name: InfluxDB 2 - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    InfluxDB 2 contains an installer exposure caused by the onboarding endpoint accepting unauthenticated setup requests until the instance is initialized, letting remote attackers create the initial user, organization and an operator token with full access to all data.
+  reference:
+    - https://docs.influxdata.com/influxdb/v2/install/
+    - https://docs.influxdata.com/influxdb/v2/api/
+  classification:
+    cpe: cpe:2.3:a:influxdata:influxdb:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: influxdata
+    product: influxdb
+    shodan-query: http.title:"InfluxDB"
+    fofa-query: title="InfluxDB"
+  tags: misconfig,exposure,install,influxdb
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /health HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"name\"\\s*:\\s*\"influxdb\"", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /api/v2/setup HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"allowed\"\\s*:\\s*true", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
