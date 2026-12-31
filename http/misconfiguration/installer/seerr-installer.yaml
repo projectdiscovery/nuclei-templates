@@ -1,0 +1,35 @@
+id: seerr-installer
+
+info:
+  name: Seerr (Jellyseerr) - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Seerr, formerly Jellyseerr, contains an installer exposure caused by the media server login accepting an attacker supplied Jellyfin or Emby host while no media server is configured and no user exists, letting remote attackers become the admin of the request manager.
+  reference:
+    - https://github.com/seerr-team/seerr/blob/v3.5.2/server/routes/auth.ts
+    - https://github.com/seerr-team/seerr/blob/v3.5.2/server/lib/settings/index.ts
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: seerr-team
+    product: seerr
+    shodan-query: http.favicon.hash:-2017604252
+    fofa-query: icon_hash="-2017604252"
+  tags: misconfig,exposure,install,seerr,jellyseerr
+
+http:
+  - raw:
+      - |
+        GET /api/v1/settings/public HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"initialized\"\\s*:\\s*false", body)'
+          - 'regex("\"mediaServerType\"\\s*:\\s*4\\b", body)'
+          - 'contains_all(body, "\"localLogin\"", "\"mediaServerLogin\"", "\"applicationTitle\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
