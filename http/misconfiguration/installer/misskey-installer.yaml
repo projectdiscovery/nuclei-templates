@@ -1,0 +1,45 @@
+id: misskey-installer
+
+info:
+  name: Misskey - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Misskey contains an installer exposure caused by the admin account creation endpoint accepting unauthenticated requests until the root user is created, letting remote attackers create the root administrator and take over the instance and its federation settings.
+  reference:
+    - https://github.com/misskey-dev/misskey/blob/2026.11.1/packages/backend/src/server/api/endpoints/admin/accounts/create.ts
+    - https://github.com/misskey-dev/misskey/blob/2026.11.1/.config/example.yml
+    - https://misskey-hub.net/en/docs/for-admin/install/guides/docker/
+  classification:
+    cpe: cpe:2.3:a:misskey:misskey:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: misskey
+    product: misskey
+    shodan-query: http.html:"Thank you for using Misskey"
+    fofa-query: body="Thank you for using Misskey"
+  tags: misconfig,exposure,install,misskey,fediverse
+
+http:
+  - raw:
+      - |
+        POST /api/meta HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"requireSetup\"\\s*:\\s*true", body)'
+          - 'contains_all(body, "\"maintainerName\"", "\"disableRegistration\"", "misskey-dev/misskey")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.version'
