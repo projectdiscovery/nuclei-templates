@@ -1,0 +1,45 @@
+id: ssh-dsa-host-key
+
+info:
+  name: SSH DSA Host Key Enabled - Detect
+  author: goosvorbook
+  severity: low
+  description: |
+    The SSH server offers a DSA (ssh-dss) host key. The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST lists DSA among the most vulnerable algorithms, to be mitigated immediately. NIST disallows DSA signature generation, and OpenSSH removed DSA support in version 10.0.
+  remediation: |
+    Remove the DSA host key and disable ssh-dss. Until post-quantum host keys are available, use a key type that remains approved, such as ecdsa-sha2-nistp384 or RSA with at least 2048 bits.
+  reference:
+    - https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/
+    - https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography
+    - https://csrc.nist.gov/projects/crypto-transitions/timelines
+    - https://www.openssh.com/txt/release-10.0
+  classification:
+    cwe-id: CWE-327
+  metadata:
+    verified: true
+    max-request: 2
+    shodan-query: product:"OpenSSH"
+  tags: js,ssh,pqc,misconfig,network,vuln
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      let m = require("nuclei/ssh");
+      let c = m.SSHClient();
+      let response = c.ConnectSSHInfoMode(Host, Port);
+      Export(response);
+
+    args:
+      Host: "{{Host}}"
+      Port: "22"
+
+    matchers:
+      - type: regex
+        regex:
+          - '"host_key_algorithms":\s*\[[^\]]*"(ssh-dss|ssh-dss-cert-v01@openssh\.com)"'
+
+    extractors:
+      - type: json
+        json:
+          - '.ServerKex.host_key_algorithms | join(",")'
