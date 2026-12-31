@@ -1,0 +1,61 @@
+id: unmanic-unauth
+
+info:
+  name: Unmanic - Unauthenticated Access
+  author: s4e-io
+  severity: high
+  description: |
+    Unmanic contains an unauthenticated access issue caused by the web API having no authentication, letting remote attackers read and change the settings and library paths and install plugins that run on the server.
+  reference:
+    - https://github.com/Unmanic/unmanic
+    - https://docs.unmanic.app/docs/installation/docker/
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: unmanic
+    product: unmanic
+    shodan-query: http.title:"Unmanic"
+    fofa-query: title="Unmanic"
+  tags: unmanic,unauth,misconfig,exposure
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /unmanic/api/v2/version/read HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"version\"\\s*:\\s*\"[0-9]", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: version
+        internal: true
+        json:
+          - '.version'
+
+  - raw:
+      - |
+        GET /unmanic/api/v2/settings/read HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"settings\"", "\"plugins_path\"", "\"config_path\"", "\"ui_port\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - version
