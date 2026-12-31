@@ -1,0 +1,152 @@
+id: tls-deprecated-dh-dsa
+
+info:
+  name: TLS Deprecated Diffie-Hellman Groups and DSA - Detect
+  author: goosvorbook
+  severity: low
+  description: |
+    The TLS service authenticates with a DSA certificate, or accepts finite-field Diffie-Hellman with a deprecated group: an RFC 5114 group (IKE groups 22, 23 and 24) or a modulus smaller than 2048 bits. The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST lists DSA and deprecated Diffie-Hellman groups among the most vulnerable algorithms, to be mitigated immediately. NIST disallows both for new protection.
+  remediation: |
+    Replace DSA certificates and disable DHE_DSS cipher suites. Disable DHE cipher suites, or use an RFC 7919 group of at least 2048 bits. Prefer TLS 1.3 with a post-quantum hybrid key exchange such as X25519MLKEM768.
+  reference:
+    - https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/
+    - https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography
+    - https://csrc.nist.gov/projects/crypto-transitions/timelines
+    - https://datatracker.ietf.org/doc/html/rfc5114
+    - https://datatracker.ietf.org/doc/html/rfc7919
+  classification:
+    cwe-id: CWE-327
+  metadata:
+    verified: true
+    max-request: 3
+  tags: js,ssl,tls,pqc,misconfig,vuln
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      let net = require("nuclei/net");
+      let HRR = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
+
+      // First 256 bits of the RFC 5114 primes
+      let RFC5114 = {
+        "b10b8f96a080e01dde92de5eae5d54ec52c99fbcfb06a3c69a6a9dca52d23b61": "IKE-group-22",
+        "ad107e1e9123a9d0d660faa79559c51fa20d64e5683b9fd1b54b1597b61d0a75": "IKE-group-23",
+        "87a8e61db4b6663cffbbd19c651959998ceef608660dd0f25d2ceed4435e3b00": "IKE-group-24"
+      };
+      let DSS_SUITES = "00a300a2006a004000380032001300bd00c30087004400a1";
+      let DHE_RSA_SUITES = "009f009eccaac09fc09e006b0067003900330016008800450015";
+      let SIGALGS = "040105010601080408050806020104020502060202020302";
+
+      function hx(n, bytes) {
+        return ("00000000" + n.toString(16)).slice(-2 * bytes);
+      }
+      function num(h, i, bytes) {
+        return parseInt(h.substring(i * 2, (i + bytes) * 2), 16);
+      }
+      function vec(h, bytes) {
+        return hx(h.length / 2, bytes) + h;
+      }
+      function ext(type, body) {
+        return hx(type, 2) + vec(body, 2);
+      }
+
+      function clientHello(suites, groups, sigalgs, tls13) {
+        let exts = "";
+        // SNI must not carry an IP address (RFC 6066)
+        if (!/^[0-9.]+$/.test(Host) && Host.indexOf(":") < 0) {
+          let name = "";
+          for (let i = 0; i < Host.length; i++) name += hx(Host.charCodeAt(i), 1);
+          exts += ext(0x0000, vec("00" + vec(name, 2), 2));
+        }
+        if (groups != "") {
+          exts += ext(0x000a, vec(groups, 2)) + ext(0x000b, "0100");
+        }
+        exts += ext(0x000d, vec(sigalgs, 2)) + ext(0xff01, "00");
+        if (tls13) {
+          // An empty key_share makes the server name its group in a HelloRetryRequest
+          exts += ext(0x002b, "0403040303") + ext(0x0033, "0000");
+        }
+        let random = "";
+        for (let i = 0; i < 64; i++) random += hx(Math.floor(Math.random() * 256), 1);
+        let body = "0303" + random.substring(0, 64) + "20" + random.substring(64, 128) +
+          vec(suites, 2) + "0100" + vec(exts, 2);
+        return "160301" + vec("01" + vec(body, 3), 2);
+      }
+
+      function readHex(conn, n) {
+        let buf = bytes.NewBuffer();
+        buf.Write(conn.RecvFull(n));
+        return buf.Hex();
+      }
+
+      // Sends a ClientHello and returns the plaintext handshake messages as {type: body}
+      function handshake(hello) {
+        let msgs = {};
+        let conn = null;
+        try {
+          conn = net.Open("tcp", Host + ":" + Port);
+          conn.SetTimeout(5);
+          conn.SendHex(hello);
+          let data = "";
+          for (let r = 0; r < 32; r++) {
+            let header = readHex(conn, 5);
+            if (header.substring(0, 4) != "1603") break;
+            data += readHex(conn, num(header, 3, 2));
+            while (data.length >= 8 && data.length >= 8 + 2 * num(data, 1, 3)) {
+              let end = 8 + 2 * num(data, 1, 3);
+              msgs[num(data, 0, 1)] = data.substring(8, end);
+              data = data.substring(end);
+            }
+            // Stop at ServerHelloDone, or at a TLS 1.3 HelloRetryRequest
+            if (msgs[14] !== undefined || (msgs[2] && msgs[2].substring(4, 68) == HRR)) break;
+          }
+        } catch (e) {}
+        try { conn.Close(); } catch (e) {}
+        return msgs;
+      }
+
+      function serverSuite(hello) {
+        return hello.substr((35 + num(hello, 34, 1)) * 2, 4);
+      }
+
+      function dhGroup(ske) {
+        let len = num(ske, 0, 2);
+        let p = ske.substr(4, len * 2).replace(/^(00)+/, "");
+        let bits = p.length * 4 - (4 - parseInt(p[0], 16).toString(2).length);
+        return { bits: bits, name: RFC5114[p.substring(0, 64)] };
+      }
+
+      let results = [];
+      let probes = [DSS_SUITES, DHE_RSA_SUITES];
+      for (let i = 0; i < probes.length; i++) {
+        let msgs = handshake(clientHello(probes[i], "", SIGALGS, false));
+        if (!msgs[2]) continue;
+        // Ignore servers that answer with a suite that was not offered
+        let suite = serverSuite(msgs[2]);
+        if (!probes[i].match(/.{4}/g).includes(suite)) continue;
+        if (i == 0) results.push("DSA-certificate:0x" + suite);
+        if (!msgs[12]) continue;
+        let group = dhGroup(msgs[12]);
+        let found = "";
+        if (group.name) found = "DH-group:" + group.name + "(" + group.bits + "-bit)";
+        else if (group.bits < 2048) found = "DH-group:" + group.bits + "-bit";
+        if (found != "" && !results.includes(found)) results.push(found);
+      }
+      Export(results.join("\n"));
+
+    args:
+      Host: "{{Host}}"
+      Port: "443"
+
+    matchers:
+      - type: word
+        words:
+          - "DSA-certificate:"
+          - "DH-group:"
+        condition: or
+
+    extractors:
+      - type: regex
+        regex:
+          - '(?m)^(DSA-certificate|DH-group):.+$'

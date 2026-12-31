@@ -1,0 +1,186 @@
+id: tls-deprecated-elliptic-curve
+
+info:
+  name: TLS Deprecated Elliptic Curves - Detect
+  author: goosvorbook
+  severity: info
+  description: |
+    The TLS service accepts a classical key exchange on an elliptic curve smaller than 384 bits (such as P-256 or X25519), or uses a certificate with a key on such a curve (such as ECDSA P-256 or Ed25519). The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST calls for an accelerated migration away from prime field elliptic curves other than P-384 and P-521. NIST deprecates curves smaller than 384 bits now and disallows them after December 31, 2027. Post-quantum hybrid groups such as X25519MLKEM768 are not reported.
+  remediation: |
+    Enable a post-quantum hybrid key exchange such as X25519MLKEM768 or SecP384r1MLKEM1024. As an interim step, limit classical key exchange and certificate keys to algorithms that remain approved, such as P-384.
+  reference:
+    - https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/
+    - https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography
+    - https://csrc.nist.gov/projects/crypto-transitions/timelines
+    - https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
+  classification:
+    cwe-id: CWE-327
+  metadata:
+    verified: true
+    max-request: 9
+  tags: js,ssl,tls,pqc,discovery
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host,Port);
+    code: |
+      let net = require("nuclei/net");
+      let HRR = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
+
+      let CURVES = {
+        "001d": "X25519",
+        "0017": "P-256",
+        "0015": "P-224",
+        "0013": "P-192",
+        "0016": "secp256k1",
+        "001a": "brainpoolP256r1",
+        "001f": "brainpoolP256r1tls13"
+      };
+      // Certificate key: named curve OIDs (DER)
+      let CURVE_OIDS = {
+        "06082a8648ce3d030107": "ECDSA-P-256",
+        "06052b81040021": "ECDSA-P-224",
+        "06082a8648ce3d030101": "ECDSA-P-192",
+        "06052b8104000a": "ECDSA-secp256k1",
+        "06092b2403030208010107": "ECDSA-brainpoolP256r1"
+      };
+      let EC_PUBLIC_KEY = "06072a8648ce3d0201";
+      let ED25519_SPKI = "302a300506032b6570032100";
+      let TLS13_SUITES = "130113021303";
+      let ECDSA_SUITES = "c02bc02ccca9c023c024c009c00ac008";
+      let RSA_SUITES = "c02fc030cca8c027c028c013c014c012";
+      let SIGALGS = "040305030603080708080804080508060809080a080b04010501060102030201";
+
+      function hx(n, bytes) {
+        return ("00000000" + n.toString(16)).slice(-2 * bytes);
+      }
+      function num(h, i, bytes) {
+        return parseInt(h.substring(i * 2, (i + bytes) * 2), 16);
+      }
+      function vec(h, bytes) {
+        return hx(h.length / 2, bytes) + h;
+      }
+      function ext(type, body) {
+        return hx(type, 2) + vec(body, 2);
+      }
+
+      function clientHello(suites, groups, sigalgs, tls13) {
+        let exts = "";
+        // SNI must not carry an IP address (RFC 6066)
+        if (!/^[0-9.]+$/.test(Host) && Host.indexOf(":") < 0) {
+          let name = "";
+          for (let i = 0; i < Host.length; i++) name += hx(Host.charCodeAt(i), 1);
+          exts += ext(0x0000, vec("00" + vec(name, 2), 2));
+        }
+        if (groups != "") {
+          exts += ext(0x000a, vec(groups, 2)) + ext(0x000b, "0100");
+        }
+        exts += ext(0x000d, vec(sigalgs, 2)) + ext(0xff01, "00");
+        if (tls13) {
+          // An empty key_share makes the server name its group in a HelloRetryRequest
+          exts += ext(0x002b, "0403040303") + ext(0x0033, "0000");
+        }
+        let random = "";
+        for (let i = 0; i < 64; i++) random += hx(Math.floor(Math.random() * 256), 1);
+        let body = "0303" + random.substring(0, 64) + "20" + random.substring(64, 128) +
+          vec(suites, 2) + "0100" + vec(exts, 2);
+        return "160301" + vec("01" + vec(body, 3), 2);
+      }
+
+      function readHex(conn, n) {
+        let buf = bytes.NewBuffer();
+        buf.Write(conn.RecvFull(n));
+        return buf.Hex();
+      }
+
+      // Sends a ClientHello and returns the plaintext handshake messages as {type: body}
+      function handshake(hello) {
+        let msgs = {};
+        let conn = null;
+        try {
+          conn = net.Open("tcp", Host + ":" + Port);
+          conn.SetTimeout(5);
+          conn.SendHex(hello);
+          let data = "";
+          for (let r = 0; r < 32; r++) {
+            let header = readHex(conn, 5);
+            if (header.substring(0, 4) != "1603") break;
+            data += readHex(conn, num(header, 3, 2));
+            while (data.length >= 8 && data.length >= 8 + 2 * num(data, 1, 3)) {
+              let end = 8 + 2 * num(data, 1, 3);
+              msgs[num(data, 0, 1)] = data.substring(8, end);
+              data = data.substring(end);
+            }
+            // Stop at ServerHelloDone, or at a TLS 1.3 HelloRetryRequest
+            if (msgs[14] !== undefined || (msgs[2] && msgs[2].substring(4, 68) == HRR)) break;
+          }
+        } catch (e) {}
+        try { conn.Close(); } catch (e) {}
+        return msgs;
+      }
+
+      function serverSuite(hello) {
+        return hello.substr((35 + num(hello, 34, 1)) * 2, 4);
+      }
+
+      // Group chosen by the server, from a HelloRetryRequest or a TLS 1.2 ServerKeyExchange
+      function selectedGroup(msgs) {
+        let hello = msgs[2];
+        if (!hello) return "";
+        if (hello.substring(4, 68) != HRR) {
+          return msgs[12] && msgs[12].substring(0, 2) == "03" ? msgs[12].substring(2, 6) : "";
+        }
+        let pos = 35 + num(hello, 34, 1) + 3;
+        let end = pos + 2 + num(hello, pos, 2);
+        pos += 2;
+        while (pos + 4 <= end) {
+          let len = num(hello, pos + 2, 2);
+          if (num(hello, pos, 2) == 0x33) return hello.substr((pos + 4) * 2, len * 2);
+          pos += 4 + len;
+        }
+        return "";
+      }
+
+      let results = [];
+
+      // Offer every curve, drop the one the server picks, and repeat until it refuses
+      let offered = Object.keys(CURVES);
+      while (offered.length > 0) {
+        let msgs = handshake(clientHello(TLS13_SUITES + ECDSA_SUITES + RSA_SUITES, offered.join(""), SIGALGS, true));
+        let group = selectedGroup(msgs);
+        if (!offered.includes(group)) break;
+        results.push("key-exchange:" + CURVES[group]);
+        offered = offered.filter(g => g != group);
+      }
+
+      // TLS 1.3 encrypts the certificate, so read it from a TLS 1.2 handshake
+      let msgs = handshake(clientHello(ECDSA_SUITES, "001d001700180019001500130016001a001b001c001e", SIGALGS, false));
+      if (msgs[2] && msgs[11] && ECDSA_SUITES.match(/.{4}/g).includes(serverSuite(msgs[2]))) {
+        let leaf = msgs[11].substr(12, num(msgs[11], 3, 3) * 2);
+        let key = leaf.indexOf(EC_PUBLIC_KEY);
+        if (key >= 0) {
+          let params = leaf.substring(key + EC_PUBLIC_KEY.length);
+          for (let oid in CURVE_OIDS) {
+            if (params.indexOf(oid) == 0) results.push("certificate:" + CURVE_OIDS[oid]);
+          }
+        } else if (leaf.indexOf(ED25519_SPKI) >= 0) {
+          results.push("certificate:Ed25519");
+        }
+      }
+      Export(results.join("\n"));
+
+    args:
+      Host: "{{Host}}"
+      Port: "443"
+
+    matchers:
+      - type: word
+        words:
+          - "key-exchange:"
+          - "certificate:"
+        condition: or
+
+    extractors:
+      - type: regex
+        regex:
+          - '(?m)^(key-exchange|certificate):.+$'
