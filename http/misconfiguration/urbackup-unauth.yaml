@@ -1,0 +1,55 @@
+id: urbackup-unauth
+
+info:
+  name: UrBackup Server - Unauthenticated Admin Access
+  author: s4e-io
+  severity: high
+  description: |
+    UrBackup Server contains an unauthenticated access issue caused by the web interface granting an admin session to anonymous logins while no admin account is configured, letting remote attackers manage clients, settings and backups and restore files from them.
+  reference:
+    - https://www.urbackup.org/administration_manual.html
+    - https://github.com/uroni/urbackup_backend
+  classification:
+    cpe: cpe:2.3:a:urbackup:urbackup:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: urbackup
+    product: urbackup
+    shodan-query: http.html:"UrBackup - Keeps your data safe"
+    fofa-query: body="UrBackup - Keeps your data safe"
+  tags: urbackup,backup,unauth,misconfig,exposure
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>UrBackup - Keeps your data safe</title>")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        POST /x?a=login HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/x-www-form-urlencoded
+
+        lang=en
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"success\"\\s*:\\s*true", body)'
+          - 'regex("\"session\"\\s*:\\s*\"[A-Za-z0-9]+\"", body)'
+          - 'contains(body, "\"api_version\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
