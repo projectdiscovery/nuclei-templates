@@ -5,7 +5,7 @@ info:
   author: goosvorbook
   severity: info
   description: |
-    The TLS service accepts a classical key exchange on an elliptic curve smaller than 384 bits (such as P-256 or X25519), or uses a certificate with a key on such a curve (such as ECDSA P-256 or Ed25519). The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST calls for an accelerated migration away from prime field elliptic curves other than P-384 and P-521. NIST deprecates curves smaller than 384 bits now and disallows them after December 31, 2027. Post-quantum hybrid groups such as X25519MLKEM768 are not reported.
+    The TLS service accepts a classical key exchange on an elliptic curve smaller than 384 bits (such as P-256 or X25519), or uses a certificate with a key on such a curve (such as ECDSA P-256 or Ed25519). The December 30, 2026 joint statement by ODNI, ONCD, NSA, CISA and NIST calls for an accelerated migration away from prime field elliptic curves other than P-384 and P-521. NIST deprecates curves smaller than 384 bits now and disallows them after December 31, 2027. The result no-post-quantum means that the server refused every ML-KEM group; post-quantum-available means that it supports ML-KEM but still accepts one of these curves.
   remediation: |
     Enable a post-quantum hybrid key exchange such as X25519MLKEM768 or SecP384r1MLKEM1024. As an interim step, limit classical key exchange and certificate keys to algorithms that remain approved, such as P-384.
   reference:
@@ -17,7 +17,7 @@ info:
     cwe-id: CWE-327
   metadata:
     verified: true
-    max-request: 9
+    max-request: 14
   tags: js,ssl,tls,pqc,discovery
 
 javascript:
@@ -35,6 +35,20 @@ javascript:
         "0016": "secp256k1",
         "001a": "brainpoolP256r1",
         "001f": "brainpoolP256r1tls13"
+      };
+      let PQ_GROUPS = {
+        "11ec": "X25519MLKEM768",
+        "11eb": "SecP256r1MLKEM768",
+        "11ed": "SecP384r1MLKEM1024",
+        "0200": "MLKEM512",
+        "0201": "MLKEM768",
+        "0202": "MLKEM1024"
+      };
+      // Certificate key: TLS 1.3 signature schemes that are bound to a curve
+      let CURVE_SCHEMES = {
+        "0403": "ECDSA-P-256",
+        "0807": "Ed25519",
+        "081a": "ECDSA-brainpoolP256r1"
       };
       // Certificate key: named curve OIDs (DER)
       let CURVE_OIDS = {
@@ -64,7 +78,7 @@ javascript:
         return hx(type, 2) + vec(body, 2);
       }
 
-      function clientHello(suites, groups, sigalgs, tls13) {
+      function clientHello(suites, groups, sigalgs, keyShares) {
         let exts = "";
         // SNI must not carry an IP address (RFC 6066)
         if (!/^[0-9.]+$/.test(Host) && Host.indexOf(":") < 0) {
@@ -76,15 +90,54 @@ javascript:
           exts += ext(0x000a, vec(groups, 2)) + ext(0x000b, "0100");
         }
         exts += ext(0x000d, vec(sigalgs, 2)) + ext(0xff01, "00");
-        if (tls13) {
+        if (keyShares !== undefined) {
           // An empty key_share makes the server name its group in a HelloRetryRequest
-          exts += ext(0x002b, "0403040303") + ext(0x0033, "0000");
+          exts += ext(0x002b, "0403040303") + ext(0x0033, vec(keyShares, 2));
+          exts += ext(0x0032, vec("040305030603080708080804080508060809080a080b04010501060102030201", 2));
         }
         let random = "";
         for (let i = 0; i < 64; i++) random += hx(Math.floor(Math.random() * 256), 1);
         let body = "0303" + random.substring(0, 64) + "20" + random.substring(64, 128) +
           vec(suites, 2) + "0100" + vec(exts, 2);
         return "160301" + vec("01" + vec(body, 3), 2);
+      }
+
+      function readUntil(conn, pattern) {
+        let text = "";
+        for (let i = 0; i < 8 && !pattern.test(text); i++) text += conn.RecvString(4096);
+        return text;
+      }
+
+      // Upgrades the connection on ports of protocols that use STARTTLS
+      function startTLS(conn) {
+        let port = parseInt(Port);
+        if (port == 25 || port == 587 || port == 2525) {
+          readUntil(conn, /^220 [^\n]*\n/m);
+          conn.Send("EHLO nuclei.local\r\n");
+          readUntil(conn, /^250 [^\n]*\n/m);
+          conn.Send("STARTTLS\r\n");
+          return /^220/.test(readUntil(conn, /\n/));
+        }
+        if (port == 143) {
+          readUntil(conn, /^\* [^\n]*\n/m);
+          conn.Send("a1 STARTTLS\r\n");
+          return /^a1 OK/im.test(readUntil(conn, /^a1 [^\n]*\n/m));
+        }
+        if (port == 110) {
+          readUntil(conn, /\n/);
+          conn.Send("STLS\r\n");
+          return /^\+OK/.test(readUntil(conn, /\n/));
+        }
+        if (port == 21) {
+          readUntil(conn, /^220 [^\n]*\n/m);
+          conn.Send("AUTH TLS\r\n");
+          return /^234/.test(readUntil(conn, /\n/));
+        }
+        if (port == 5432) {
+          conn.SendHex("0000000804d2162f");
+          return conn.RecvString(1) == "S";
+        }
+        return true;
       }
 
       function readHex(conn, n) {
@@ -100,6 +153,7 @@ javascript:
         try {
           conn = net.Open("tcp", Host + ":" + Port);
           conn.SetTimeout(5);
+          if (!startTLS(conn)) throw "STARTTLS refused";
           conn.SendHex(hello);
           let data = "";
           for (let r = 0; r < 32; r++) {
@@ -141,20 +195,41 @@ javascript:
         return "";
       }
 
+      // Valid public values for each group: the generators, and an all-zero ML-KEM-768 key
+      let X25519_SHARE = "09" + "00".repeat(31);
+      let KEY_SHARES = "001d" + vec(X25519_SHARE, 2) +
+        "0017" + vec("04" +
+          "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296" +
+          "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", 2) +
+        "0018" + vec("04" +
+          "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7" +
+          "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f", 2) +
+        "11ec" + vec("00".repeat(1184) + X25519_SHARE, 2);
+
+      // True when a TLS 1.3 server continues the handshake with only this signature scheme offered
+      function acceptsScheme(scheme) {
+        let hello = handshake(clientHello(TLS13_SUITES, "001d0017001811ec", scheme, KEY_SHARES))[2];
+        return !!hello && hello.substring(4, 68) != HRR && TLS13_SUITES.match(/.{4}/g).includes(serverSuite(hello));
+      }
+
       let results = [];
+
+      // Offer only ML-KEM groups to see whether the server has a post-quantum alternative
+      let hybrid = selectedGroup(handshake(clientHello(TLS13_SUITES, Object.keys(PQ_GROUPS).join(""), SIGALGS, "")));
+      if (PQ_GROUPS[hybrid]) results.push("post-quantum:" + PQ_GROUPS[hybrid]);
 
       // Offer every curve, drop the one the server picks, and repeat until it refuses
       let offered = Object.keys(CURVES);
       while (offered.length > 0) {
-        let msgs = handshake(clientHello(TLS13_SUITES + ECDSA_SUITES + RSA_SUITES, offered.join(""), SIGALGS, true));
+        let msgs = handshake(clientHello(TLS13_SUITES + ECDSA_SUITES + RSA_SUITES, offered.join(""), SIGALGS, ""));
         let group = selectedGroup(msgs);
         if (!offered.includes(group)) break;
         results.push("key-exchange:" + CURVES[group]);
         offered = offered.filter(g => g != group);
       }
 
-      // TLS 1.3 encrypts the certificate, so read it from a TLS 1.2 handshake
-      let msgs = handshake(clientHello(ECDSA_SUITES, "001d001700180019001500130016001a001b001c001e", SIGALGS, false));
+      // Read the certificate from a TLS 1.2 handshake, where it is not encrypted
+      let msgs = handshake(clientHello(ECDSA_SUITES, "001d001700180019001500130016001a001b001c001e", SIGALGS));
       if (msgs[2] && msgs[11] && ECDSA_SUITES.match(/.{4}/g).includes(serverSuite(msgs[2]))) {
         let leaf = msgs[11].substr(12, num(msgs[11], 3, 3) * 2);
         let key = leaf.indexOf(EC_PUBLIC_KEY);
@@ -166,6 +241,12 @@ javascript:
         } else if (leaf.indexOf(ED25519_SPKI) >= 0) {
           results.push("certificate:Ed25519");
         }
+      } else if (!acceptsScheme("0808")) {
+        // TLS 1.3 encrypts the certificate, so offer one signature scheme at a time instead.
+        // A server that also accepts the rare Ed448 ignores the offer and tells nothing.
+        for (let scheme in CURVE_SCHEMES) {
+          if (acceptsScheme(scheme)) results.push("certificate:" + CURVE_SCHEMES[scheme]);
+        }
       }
       Export(results.join("\n"));
 
@@ -174,13 +255,17 @@ javascript:
       Port: "443"
 
     matchers:
-      - type: word
-        words:
-          - "key-exchange:"
-          - "certificate:"
-        condition: or
+      - type: dsl
+        name: no-post-quantum
+        dsl:
+          - 'contains_any(response, "key-exchange:", "certificate:") && !contains(response, "post-quantum:")'
+
+      - type: dsl
+        name: post-quantum-available
+        dsl:
+          - 'contains_any(response, "key-exchange:", "certificate:") && contains(response, "post-quantum:")'
 
     extractors:
       - type: regex
         regex:
-          - '(?m)^(key-exchange|certificate):.+$'
+          - '(?m)^(post-quantum|key-exchange|certificate):.+$'
