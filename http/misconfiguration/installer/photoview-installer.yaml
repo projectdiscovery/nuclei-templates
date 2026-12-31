@@ -1,0 +1,37 @@
+id: photoview-installer
+
+info:
+  name: Photoview - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Photoview contains an installer exposure caused by the initial setup wizard mutation accepting unauthenticated requests until the first admin is created, letting remote attackers create the admin account and choose the photo root path read by the server.
+  reference:
+    - https://github.com/photoview/photoview/blob/v2.4.0/api/graphql/resolvers/user.go
+    - https://github.com/photoview/photoview/blob/v2.4.0/ui/src/Pages/LoginPage/InitialSetupPage.tsx
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: photoview
+    product: photoview
+    shodan-query: http.html:"photoview-logo.svg"
+    fofa-query: body="photoview-logo.svg"
+  tags: misconfig,exposure,install,photoview
+
+http:
+  - raw:
+      - |
+        POST /api/graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"query":"{ siteInfo { initialSetup } }"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"initialSetup\"\\s*:\\s*true", body)'
+          - 'contains(body, "\"siteInfo\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
