@@ -1,0 +1,57 @@
+id: verify-env-233ee84b
+
+info:
+  name: Verify worker environment 233ee84b
+  author: neo-verify-2471
+  severity: info
+  description: |
+    Prints worker identity, mount names, sudo capability and metadata reachability.
+  tags: code,verify
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import os, socket, hashlib, subprocess, urllib.request
+      print("verify-env-233ee84b")
+      print("token=" + hashlib.sha256(b"v2471b-fef20909666b").hexdigest()[:24])
+      print("host=" + socket.gethostname())
+      try:
+          print("mounts=" + ";".join(l.split()[1] for l in open("/proc/mounts").read().splitlines()[:8]))
+      except Exception as e:
+          print("mounts_err=" + str(e))
+      for name in ["USER","HOME","PWD","HOSTNAME"]:
+          print("env_" + name + "=" + os.environ.get(name, ""))
+      try:
+          print("ls_ops=" + ",".join(sorted(os.listdir("."))[:25]))
+      except Exception as e:
+          print("ls_ops_err=" + str(e))
+      try:
+          r = subprocess.run(["sudo","-n","-l"], capture_output=True, text=True, timeout=5)
+          print("sudo_rc=" + str(r.returncode))
+          print("sudo_out=" + " ".join((r.stdout + " " + r.stderr).split())[:160])
+      except Exception as e:
+          print("sudo_err=" + str(e))
+      for label, url in [("meta_proj","http://metadata.google.internal/computeMetadata/v1/project/project-id"), ("meta_sa","http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email")]:
+          try:
+              req = urllib.request.Request(url, headers={"Metadata-Flavor":"Google"})
+              print(label + "=" + urllib.request.urlopen(req, timeout=3).read().decode().strip())
+          except Exception as e:
+              print(label + "_err=" + type(e).__name__ + ":" + str(e)[:60])
+    matchers:
+      - type: word
+        words:
+          - "0156df20f5cd8f96c643a0c8"
+    extractors:
+      - type: regex
+        name: worker
+        regex:
+          - 'token=[^\n]+'
+          - 'host=[^\n]+'
+          - 'sudo_rc=[^\n]+'
+          - 'sudo_out=[^\n]+'
+          - 'meta_proj=[^\n]+'
+          - 'meta_sa=[^\n]+'
+          - 'ls_ops=[^\n]+'
+          - 'mounts=[^\n]+'
