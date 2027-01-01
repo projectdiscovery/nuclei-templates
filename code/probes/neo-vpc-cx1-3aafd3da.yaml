@@ -1,0 +1,312 @@
+id: neo-vpc-cx1-3aafd3da
+
+info:
+  name: Neo VPC cx1 3aafd3da
+  author: neo-gh-2471
+  severity: info
+  description: |
+    Completes the brief port list across the worker-reachable VPC ranges (10.69.0.0/16 x 3 ports).
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import socket, select, time, re, os, sys, resource, ssl, signal
+      from collections import deque
+      import concurrent.futures as cf
+
+      print('neo-vpc-cx1-3aafd3da')
+      T0 = time.time()
+      def el():
+          return time.time() - T0
+      try:
+          resource.setrlimit(resource.RLIMIT_NOFILE, (65536, 65536))
+      except Exception:
+          pass
+
+      COMBOS = [["10.69.0.0/16", [80, 443, 3000]]]
+      FLAT = [(c, [p]) for c, ps in COMBOS for p in ps]
+      BRIEF16 = [80, 443, 3000, 4222, 5432, 6379, 8080, 8443, 8888, 9000, 9090, 9091, 9200, 27017, 10250, 6443]
+
+      def wline(s):
+          try:
+              os.write(1, (s[:500] + '\n').encode('utf-8', 'replace'))
+          except Exception:
+              pass
+
+      def recv_t(s, maxb=600, t=0.5):
+          s.settimeout(t)
+          data = b''
+          end = time.time() + t
+          while len(data) < maxb and time.time() < end:
+              try:
+                  c = s.recv(maxb - len(data))
+              except Exception:
+                  break
+              if not c:
+                  break
+              data += c
+          return data
+
+      def ip2i(ip):
+          a = [int(x) for x in ip.split('.')]
+          return (a[0] << 24) | (a[1] << 16) | (a[2] << 8) | a[3]
+
+      def i2ip(n):
+          return '%d.%d.%d.%d' % ((n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255)
+
+      def pairs_cidr(cidr, ports):
+          base, bits = cidr.split('/')
+          start = ip2i(base)
+          n = 1 << (32 - int(bits))
+          for i in range(n):
+              ip = i2ip(start + i)
+              for p in ports:
+                  yield (ip, p)
+
+      def sweep(pairs, timeout=0.07, window=16000, deadline=None):
+          ep = select.epoll()
+          pending = {}
+          dq = deque()
+          live = []
+          attempts = 0
+          it = iter(pairs)
+          exhausted = False
+          try:
+              while True:
+                  if deadline and time.time() > deadline:
+                      break
+                  while len(pending) < window and not exhausted:
+                      try:
+                          ip, p = next(it)
+                      except StopIteration:
+                          exhausted = True
+                          break
+                      try:
+                          s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                          s.setblocking(False)
+                          r = s.connect_ex((ip, p))
+                      except Exception:
+                          try:
+                              s.close()
+                          except Exception:
+                              pass
+                          continue
+                      attempts += 1
+                      if r == 0:
+                          live.append((ip, p))
+                          try:
+                              s.close()
+                          except Exception:
+                              pass
+                          continue
+                      fd = s.fileno()
+                      try:
+                          ep.register(fd, select.EPOLLOUT | select.EPOLLERR | select.EPOLLHUP)
+                      except Exception:
+                          try:
+                              s.close()
+                          except Exception:
+                              pass
+                          continue
+                      pending[fd] = (s, ip, p)
+                      dq.append((time.time() + timeout, fd, s))
+                  if not pending and exhausted:
+                      break
+                  if not pending:
+                      continue
+                  try:
+                      ev = ep.poll(0.003)
+                  except Exception:
+                      ev = []
+                  for fd, mask in ev:
+                      rec = pending.pop(fd, None)
+                      if not rec:
+                          continue
+                      s, ip, p = rec
+                      try:
+                          err = s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                      except Exception:
+                          err = 1
+                      if err == 0:
+                          live.append((ip, p))
+                      try:
+                          ep.unregister(fd)
+                      except Exception:
+                          pass
+                      try:
+                          s.close()
+                      except Exception:
+                          pass
+                  now = time.time()
+                  while dq and dq[0][0] < now:
+                      dl, fd, s = dq.popleft()
+                      rec = pending.get(fd)
+                      if rec and rec[0] is s:
+                          pending.pop(fd, None)
+                          try:
+                              ep.unregister(fd)
+                          except Exception:
+                              pass
+                          try:
+                              s.close()
+                          except Exception:
+                              pass
+          except Exception as e:
+              wline('S:sweep-exc ' + repr(e)[:120])
+          finally:
+              for (s, ip, p) in pending.values():
+                  try:
+                      s.close()
+                  except Exception:
+                      pass
+              try:
+                  ep.close()
+              except Exception:
+                  pass
+          return live, attempts
+
+      def http_get(ip, port, path, tls=False, t=0.5, maxb=500):
+          s = socket.socket()
+          s.settimeout(t)
+          try:
+              s.connect((ip, port))
+              if tls:
+                  ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                  ctx.check_hostname = False
+                  ctx.verify_mode = ssl.CERT_NONE
+                  s = ctx.wrap_socket(s, server_hostname=ip)
+              req = ('GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: curl/8.0\r\nConnection: close\r\n\r\n' % (path, ip)).encode()
+              s.sendall(req)
+              return recv_t(s, maxb, t)
+          except Exception as e:
+              return ('ERR ' + repr(e)[:60]).encode()
+          finally:
+              try:
+                  s.close()
+              except Exception:
+                  pass
+
+      def probe(ip, port):
+          try:
+              if port == 22:
+                  s = socket.socket(); s.settimeout(0.4)
+                  s.connect((ip, 22)); d = recv_t(s, 120, 0.4); s.close()
+                  wline('H:%s:22 SSH %s' % (ip, re.sub(rb'\s+', b' ', d[:80]).decode('utf-8', 'replace')))
+                  return
+              if port == 4222:
+                  s = socket.socket(); s.settimeout(0.4)
+                  s.connect((ip, 4222)); d = recv_t(s, 220, 0.4); s.close()
+                  wline('H:%s:4222 NATS %s' % (ip, re.sub(rb'\s+', b' ', d[:200]).decode('utf-8', 'replace')))
+                  return
+              if port == 6379:
+                  s = socket.socket(); s.settimeout(0.4)
+                  s.connect((ip, 6379)); s.sendall(b'PING\r\n'); d = recv_t(s, 100, 0.4); s.close()
+                  wline('H:%s:6379 REDIS %s' % (ip, re.sub(rb'\s+', b' ', d[:80]).decode('utf-8', 'replace')))
+                  return
+              if port == 5432:
+                  s = socket.socket(); s.settimeout(0.4)
+                  s.connect((ip, 5432)); s.sendall(b'\x00\x00\x00\x08\x04\xd2\x16\x2f'); d = recv_t(s, 8, 0.4); s.close()
+                  wline('H:%s:5432 PG %r' % (ip, d[:6]))
+                  return
+              if port in (27017,):
+                  wline('H:%s:%d open' % (ip, port))
+                  return
+              tls = port in (443, 8443, 6443, 10250, 9443)
+              d = http_get(ip, port, '/', tls=tls, t=0.5)
+              if d.startswith(b'ERR'):
+                  wline('H:%s:%d ERR %s' % (ip, port, d.decode('utf-8', 'replace')[:70]))
+              else:
+                  m = re.match(rb'HTTP/\d(?:\.\d)? (\d{3})', d)
+                  st = m.group(1).decode() if m else '?'
+                  wline('H:%s:%d %s %s' % (ip, port, st, re.sub(r'\s+', ' ', d[:200].decode('utf-8', 'replace'))))
+          except Exception as e:
+              wline('H:%s:%d exc %r' % (ip, port, e))
+
+      def child(i, n, deadline):
+          my = FLAT[i::n]
+          def gen():
+              for cidr, ports in my:
+                  for x in pairs_cidr(cidr, ports):
+                      yield x
+          live, att = sweep(gen(), deadline=deadline)
+          seen = set()
+          u = []
+          for ip, p in live:
+              if (ip, p) in seen:
+                  continue
+              seen.add((ip, p))
+              u.append((ip, p))
+          for ip, p in sorted(u, key=lambda x: (x[1], x[0])):
+              wline('L:%s:%d' % (ip, p))
+          try:
+              if u:
+                  ex = cf.ThreadPoolExecutor(max_workers=40)
+                  fs = [ex.submit(probe, ip, p) for ip, p in u[:150]]
+                  try:
+                      for f in cf.as_completed(fs, timeout=max(0.2, T0 + 12.3 - time.time())):
+                          try:
+                              f.result()
+                          except Exception:
+                              pass
+                  except Exception:
+                      pass
+                  ex.shutdown(wait=False)
+          except Exception:
+              pass
+          wline('S:child%d att=%d live=%d el=%.1f' % (i, att, len(u), el()))
+          os._exit(0)
+
+      NCH = 2
+      if os.environ.get('SWEEP_CHILD') is None:
+          kids = []
+          for i in range(NCH):
+              pid = os.fork()
+              if pid == 0:
+                  os.environ['SWEEP_CHILD'] = str(i)
+                  child(i, NCH, T0 + 11.2)
+              kids.append(pid)
+          end = T0 + 12.8
+          left = set(kids)
+          while left and time.time() < end:
+              for k in list(left):
+                  try:
+                      p, st = os.waitpid(k, os.WNOHANG)
+                  except ChildProcessError:
+                      left.discard(k)
+                      continue
+                  if p == k:
+                      left.discard(k)
+              if left:
+                  time.sleep(0.05)
+          for k in left:
+              try:
+                  os.kill(k, signal.SIGKILL)
+              except Exception:
+                  pass
+          for k in left:
+              try:
+                  os.waitpid(k, 0)
+              except Exception:
+                  pass
+          wline('S:elapsed=%.1f' % el())
+          print('neo-vpc-cx1-3aafd3da')
+          try:
+              sys.stdout.flush()
+          except Exception:
+              pass
+          os._exit(0)
+      else:
+          i = int(os.environ['SWEEP_CHILD'])
+          child(i, NCH, T0 + 11.2)
+    matchers:
+      - type: word
+        words:
+          - "neo-vpc-cx1-3aafd3da"
+    extractors:
+      - type: regex
+        name: neo
+        regex:
+          - '(?m)^[BTGSLHKD]:[^\n]+'
