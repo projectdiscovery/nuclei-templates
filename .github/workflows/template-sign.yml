@@ -6,14 +6,17 @@ on:
       - main
     paths:
       - '**.yaml'
-  # The EPSS and KEV jobs rewrite template YAML after signing, which invalidates
-  # every signature they touch. Their commits use GITHUB_TOKEN, so they cannot
-  # fire the push trigger above. workflow_run fires regardless of the actor, so
-  # signatures are restored as soon as those jobs finish.
+  # The EPSS, KEV, Product Metadata, and CVE Enhancement jobs rewrite template
+  # YAML after signing, which invalidates every signature they touch. Their
+  # commits use GITHUB_TOKEN, so they cannot fire the push trigger above.
+  # workflow_run fires regardless of the actor, so signatures (and downstream
+  # checksums) are restored as soon as those jobs finish.
   workflow_run:
     workflows:
       - "📊 EPSS Score Update"
       - "📋 KEV & vKEV Tag Update"
+      - "🏷 Product Metadata"
+      - "🔧 CVE Enhancement"
     types:
       - completed
     branches:
@@ -43,16 +46,23 @@ jobs:
     runs-on: ubuntu-latest
     # The signing key is stored in this environment, which only main can use.
     environment: template-sign
-    # A workflow_run start is accepted only from a successful scheduled or
-    # manual EPSS/KEV run on main of this repository.
+    # A workflow_run start is accepted only from a successful run on main of
+    # this repository with an expected triggering event for each workflow.
     if: >-
       github.repository == 'projectdiscovery/nuclei-templates' && (
         github.event_name != 'workflow_run' || (
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_repository.full_name == github.repository &&
-          github.event.workflow_run.head_branch == 'main' &&
-          (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
-          (github.event.workflow_run.path == '.github/workflows/epss-update.yml' || github.event.workflow_run.path == '.github/workflows/kev-update.yml')
+          github.event.workflow_run.head_branch == 'main' && (
+            ((github.event.workflow_run.path == '.github/workflows/epss-update.yml' ||
+              github.event.workflow_run.path == '.github/workflows/kev-update.yml') &&
+              (github.event.workflow_run.event == 'schedule' ||
+                github.event.workflow_run.event == 'workflow_dispatch')) ||
+            ((github.event.workflow_run.path == '.github/workflows/product-metadata.yml' ||
+              github.event.workflow_run.path == '.github/workflows/cve-enhancement.yml') &&
+              (github.event.workflow_run.event == 'push' ||
+                github.event.workflow_run.event == 'workflow_dispatch'))
+          )
         )
       )
     permissions:
@@ -60,6 +70,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Branch tip, not the triggering commit, so queued workflow_run jobs
+          # sign the latest main state and avoid digest rebase conflicts.
+          ref: ${{ github.ref_name }}
           persist-credentials: false
 
       - name: Install nuclei
@@ -111,6 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.ref_name }}
           persist-credentials: false
 
       - name: Install nuclei
