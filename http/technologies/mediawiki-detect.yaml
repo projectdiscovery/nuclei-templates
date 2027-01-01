@@ -1,0 +1,50 @@
+id: mediawiki-detect
+
+info:
+  name: MediaWiki - Detect
+  author: HaroonArshad-53
+  severity: info
+  description: |
+    MediaWiki is a free and open-source wiki software package written in
+    PHP, originally developed for Wikipedia. This template detects an
+    installed MediaWiki instance from the page served at the root path,
+    following its redirect to the main page. It requires the generator
+    meta tag together with MediaWiki's own page markers, so the
+    not-yet-installed setup page does not match; that case is already
+    covered by the mediawiki-installer template. This is detection of
+    the product only, not a vulnerability, and it does not prove
+    unauthenticated access to any wiki content.
+  reference:
+    - https://www.mediawiki.org/
+    - https://github.com/wikimedia/mediawiki
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: wikimedia
+    product: mediawiki
+    shodan-query: http.html:"Powered by MediaWiki" http.html:"mw.config.set"
+    fofa-query: body="Powered by MediaWiki" && body="mw.config.set"
+    google-query: '"Powered by MediaWiki" "mw.config.set"'
+  tags: tech,mediawiki,wiki,detect,discovery
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    redirects: true
+    max-redirects: 5
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200 && contains(body, "<meta name=\"generator\" content=\"MediaWiki ") && contains(body, "mw.config.set(") && contains(body, "\"wgCanonicalNamespace\"") && contains(body, "sitedir-") && contains(body, "Powered by MediaWiki")'
+
+    extractors:
+      - type: regex
+        name: version
+        part: body
+        regex:
+          - '<meta name="generator" content="MediaWiki ([0-9]+\.[0-9]+\.[0-9]+)"'
+        group: 1
