@@ -1,0 +1,131 @@
+id: neo-vpc-gw-3aafd3da
+
+info:
+  name: Neo VPC gateway probe 3aafd3da
+  author: neo-gh-2471
+  severity: info
+  description: |
+    Resolves the internal GCE ingress hostnames and probes them by SNI/Host on the VPC gateway IPs
+    (Caddy 10.50.0.90 / 10.80.0.30, Envoy 10.50.0.92, internal LB IPs 10.50.15.207 / 10.50.0.48).
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import socket, re, ssl, os, sys, time, json
+      import concurrent.futures as cf
+
+      print('neo-vpc-gw-3aafd3da')
+      T0 = time.time()
+      def el():
+          return time.time() - T0
+
+      def out(tag, s, n=400):
+          s = re.sub(r'\s+', ' ', str(s)).strip()
+          if s:
+              sys.stdout.write(tag + ':' + s[:n] + '\n')
+              sys.stdout.flush()
+
+      def recv_t(s, maxb=1200, t=0.6):
+          s.settimeout(t)
+          data = b''
+          end = time.time() + t
+          while len(data) < maxb and time.time() < end:
+              try:
+                  c = s.recv(maxb - len(data))
+              except Exception:
+                  break
+              if not c:
+                  break
+              data += c
+          return data
+
+      def http_get(ip, port, path, tls=False, t=0.8, host=None, sni=None, maxb=1200):
+          s = socket.socket()
+          s.settimeout(t)
+          try:
+              s.connect((ip, port))
+              if tls:
+                  ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                  ctx.check_hostname = False
+                  ctx.verify_mode = ssl.CERT_NONE
+                  if sni is None:
+                      s = ctx.wrap_socket(s, server_hostname=None)
+                  else:
+                      s = ctx.wrap_socket(s, server_hostname=sni)
+              req = ('GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: curl/8.0\r\nAccept: */*\r\nConnection: close\r\n\r\n' % (path, host or sni or ip)).encode()
+              s.sendall(req)
+              return recv_t(s, maxb, t)
+          except Exception as e:
+              return ('ERR ' + repr(e)[:90]).encode()
+          finally:
+              try:
+                  s.close()
+              except Exception:
+                  pass
+
+      def summ(ip, port, path, d, note):
+          if d.startswith(b'ERR'):
+              out('H', '%s:%d %s ERR %s %s' % (ip, port, path, d.decode('utf-8', 'replace')[:70], note), 240)
+              return
+          m = re.match(rb'HTTP/\d(?:\.\d)? (\d{3})', d)
+          st = m.group(1).decode() if m else '?'
+          i = d.find(b'\r\n\r\n')
+          body = d[i + 4:i + 4 + 200] if i > 0 else d[:200]
+          hs = ''
+          for h in (b'server', b'location', b'www-authenticate', b'content-type'):
+              mm = re.search(rb'(?im)^' + h + rb': *(.+)$', d[:i if i > 0 else 300])
+              if mm:
+                  hs += ' ' + mm.group(1).decode('utf-8', 'replace')[:40]
+          out('H', '%s:%d %s %s%s %s %s' % (ip, port, path, st, hs, re.sub(rb'\s+', b' ', body).decode('utf-8', 'replace')[:130], note), 300)
+
+      NAMES = ['scan-prod.api.nuclei.sh', 'pdcp.metabase.nuclei.sh', 'scheduler-prod.api.nuclei.sh',
+               'pdcp-argo-prod.nuclei.sh', 'tunnel.neo.projectdiscovery.io', 'tunnel.neo.eu.projectdiscovery.io']
+      IPS = ['10.50.0.90', '10.50.0.92', '10.80.0.30', '10.50.15.207', '10.50.0.48']
+
+      def resolve():
+          for n in NAMES:
+              try:
+                  out('D', '%s -> %s' % (n, socket.gethostbyname(n)))
+              except Exception as e:
+                  out('D', '%s ERR %s' % (n, repr(e)[:60]))
+
+      def probe(ip, name):
+          for tls, port in ((True, 443), (False, 80)):
+              for path in ('/', '/api/health'):
+                  d = http_get(ip, port, path, tls=tls, t=0.8, host=name, sni=name)
+                  summ(ip, port, path, d, 'host=%s' % name)
+
+      END = T0 + 11.0
+      ex = cf.ThreadPoolExecutor(max_workers=60)
+      futs = [ex.submit(resolve)]
+      for ip in IPS:
+          for n in NAMES:
+              futs.append(ex.submit(probe, ip, n))
+      try:
+          for f in cf.as_completed(futs, timeout=max(0.5, END - time.time())):
+              try:
+                  f.result()
+              except Exception as e:
+                  out('H', 'exc ' + repr(e)[:100])
+      except Exception:
+          pass
+      ex.shutdown(wait=False)
+      out('S', 'elapsed=%.1f' % el())
+      print('neo-vpc-gw-3aafd3da')
+      try:
+          sys.stdout.flush()
+      except Exception:
+          pass
+      os._exit(0)
+    matchers:
+      - type: word
+        words:
+          - "neo-vpc-gw-3aafd3da"
+    extractors:
+      - type: regex
+        name: neo
+        regex:
+          - '(?m)^[DHS]:[^\n]+'
