@@ -84,3 +84,5 @@ print("=" * 12, TAG, "END")
 
 with open("/tmp/metadata-report.md", "w") as f:
     f.write("V5113SUMMARY <img src=x onerror=v5113xss1> <script>v5113xss2()</script> **bold5113**\n")
+
+# second run isolation check
