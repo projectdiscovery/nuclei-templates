@@ -1,0 +1,64 @@
+id: kms-key-scheduled-for-deletion
+
+info:
+  name: KMS Key - Scheduled for Deletion
+  author: ye11oc4t
+  severity: critical
+  description: |
+    Checks whether an AWS KMS key is scheduled for deletion in the selected AWS Region. This includes multi-Region primary keys waiting for their replicas to be deleted.
+  impact: |
+    Unintended deletion of a KMS key can make data encrypted under that key permanently unrecoverable. A scheduled deletion can also prevent cryptographic use of the key during the waiting period.
+  remediation: |
+    Confirm whether the deletion is an intentional cryptographic erasure. If it is not, cancel key deletion before the waiting period ends, then enable the key if it is required for cryptographic operations.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/kms-controls.html#kms-3
+    - https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html
+    - https://docs.aws.amazon.com/kms/latest/developerguide/key-state.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,kms,key,deletion,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let keyID of iterate(template.key_ids)) {
+    set("key_id", keyID)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws kms list-keys --region "$region" --query 'Keys[].KeyId' --output json
+
+    extractors:
+      - type: json
+        name: key_ids
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws kms describe-key --region "$region" --key-id "$key_id" --query 'KeyMetadata.KeyState' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '^\s*"PendingDeletion"\s*$'
+          - '^\s*"PendingReplicaDeletion"\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"AWS KMS key " + key_id + " is scheduled for deletion in AWS region " + region'
