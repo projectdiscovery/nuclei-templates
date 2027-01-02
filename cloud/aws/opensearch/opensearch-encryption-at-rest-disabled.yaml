@@ -1,0 +1,63 @@
+id: opensearch-encryption-at-rest-disabled
+
+info:
+  name: OpenSearch Encryption at Rest - Disabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Amazon OpenSearch Service domain has encryption at rest explicitly disabled in the selected AWS Region.
+  impact: |
+    Data stored by the domain does not receive OpenSearch Service's KMS-backed encryption-at-rest coverage, which can weaken data-protection and compliance controls.
+  remediation: |
+    Enable encryption at rest for the domain with an appropriate symmetric AWS KMS key, then verify key access, monitoring, and recovery procedures.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/opensearch-controls.html#opensearch-1
+    - https://docs.aws.amazon.com/opensearch-service/latest/developerguide/encryption-at-rest.html
+    - https://docs.aws.amazon.com/cli/latest/reference/opensearch/list-domain-names.html
+    - https://docs.aws.amazon.com/cli/latest/reference/opensearch/describe-domain.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,opensearch,encryption,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let domainName of iterate(template.domain_names)) {
+    set("domain_name", domainName)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws opensearch list-domain-names --region "$region" --query 'DomainNames[].DomainName' --output json
+
+    extractors:
+      - type: json
+        name: domain_names
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws opensearch describe-domain --region "$region" --domain-name "$domain_name" --query 'DomainStatus.EncryptionAtRestOptions.Enabled' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*false\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"OpenSearch Service domain " + domain_name + " has encryption at rest disabled in AWS region " + region'
