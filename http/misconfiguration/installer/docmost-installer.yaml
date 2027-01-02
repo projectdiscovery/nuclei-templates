@@ -1,0 +1,57 @@
+id: docmost-installer
+
+info:
+  name: Docmost - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Docmost exposes an unauthenticated workspace-setup endpoint on instances that have not completed installation. Until the first workspace is created, a remote attacker can register the initial workspace and claim the admin owner account, taking over the instance.
+  impact: |
+    An unauthenticated attacker can claim the owner (super-admin) account, resulting in full takeover — access to all documents and settings, control over users, and lockout of the legitimate operator.
+  reference:
+    - https://github.com/docmost/docmost/blob/v0.98.0/apps/server/src/core/auth/auth.controller.ts
+    - https://github.com/docmost/docmost/blob/v0.98.0/apps/server/src/core/workspace/controllers/workspace.controller.ts
+    - https://docmost.com/docs/installation
+  classification:
+    cpe: cpe:2.3:a:docmost:docmost:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: docmost
+    product: docmost
+    shodan-query: http.title:"Docmost"
+    fofa-query: title="Docmost"
+  tags: misconfig,exposure,install,docmost
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>Docmost</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        POST /api/workspace/public HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"message\"\\s*:\\s*\"Workspace not found\"", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 404'
+        condition: and
