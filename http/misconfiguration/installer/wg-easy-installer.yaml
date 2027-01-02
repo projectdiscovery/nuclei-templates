@@ -1,0 +1,40 @@
+id: wg-easy-installer
+
+info:
+  name: wg-easy - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    wg-easy v15 contains an installer exposure caused by the setup API accepting the admin user without authentication while the first setup is still at step 1, letting remote attackers create the admin and manage the WireGuard server and its client configurations.
+  reference:
+    - https://github.com/wg-easy/wg-easy/blob/v15.5.0/src/server/api/setup/2.post.ts
+    - https://github.com/wg-easy/wg-easy/blob/v15.5.0/src/server/middleware/setup.ts
+    - https://github.com/wg-easy/wg-easy/blob/v15.5.0/src/server/utils/handler.ts
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: wg-easy
+    product: wg-easy
+    shodan-query: http.html:"WireGuard Easy"
+    fofa-query: body="WireGuard Easy"
+  tags: misconfig,exposure,install,wg-easy,wireguard,vpn
+
+http:
+  - raw:
+      - |
+        GET /setup/1 HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "Welcome to your first setup of wg-easy", "href=\"/setup/2\"", "github.com/wg-easy/wg-easy")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: regex
+        group: 1
+        regex:
+          - 'WireGuard Easy</a> \(v([0-9.]+)\)'
