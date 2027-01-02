@@ -1,0 +1,47 @@
+id: llamacpp-api-exposure
+
+info:
+  name: llama.cpp Server - Unauthenticated API Exposure
+  author: NamhyeonKo
+  severity: medium
+  description: |
+    llama.cpp server exposes its API without authentication. GET /props returns the generation settings and, when a single model is loaded, its path and chat template. The same server accepts inference requests. An API key is only enforced when the server is started with --api-key.
+  impact: |
+    Unauthenticated attackers can run inference on the owner's hardware and read the local model path and server configuration.
+  remediation: |
+    Start the server with --api-key and restrict network access to it.
+  reference:
+    - https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:L
+    cvss-score: 6.5
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: ggml
+    product: llama.cpp
+    shodan-query: 'http.headers.server:"llama.cpp"'
+    fofa-query: 'server="llama.cpp"'
+  tags: llamacpp,exposure,unauth,misconfig,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/props"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains(body, "\"default_generation_settings\":")'
+          - 'contains_any(body, "\"params\":", "\"n_predict\":")'
+          - 'contains_all(body, "\"total_slots\":", "\"chat_template\":") || contains_all(body, "\"role\":\"router\"", "\"model_path\":")'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - ".model_path"
