@@ -1,0 +1,122 @@
+id: android-third-party-package-context-rce
+
+info:
+  name: Android - Arbitrary Code Execution via Third-Party Package Context
+  author: vinit989,MindStupp
+  severity: high
+  description: >-
+    Detects unsafe usage of createPackageContext() with CONTEXT_INCLUDE_CODE
+    and CONTEXT_IGNORE_SECURITY flags (or numeric flag 3 / 0x3 in Smali), or
+    prefix-based module discovery via getInstalledPackages() and startsWith()
+    without package signature verification, in decompiled Android sources.
+  impact: >-
+    A malicious application installed with a matching package prefix can have
+    its code loaded and executed within the victim application process, gaining
+    access to the victim app data, credentials, and permissions.
+  remediation: >-
+    Verify the target package signature using
+    PackageManager.checkSignatures(packageName, context.getPackageName()) == PackageManager.SIGNATURE_MATCH
+    or PackageManager.hasSigningCertificate() before invoking createPackageContext().
+  reference:
+    - https://oversecured.com/blog/android-arbitrary-code-execution-via-third-party-package-contexts
+    - https://developer.android.com/reference/android/content/Context#createPackageContext(java.lang.String,%20int)
+    - https://github.com/oversecured/ovaa
+  classification:
+    cwe-id: CWE-94
+  metadata:
+    verified: true
+  tags: file,android,mobile,rce,apk,decompiled
+
+file:
+  - extensions:
+      - java
+      - kt
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "(?s)createPackageContext\\s*\\((?:[^;{}()]|\\([^;{}()]*\\))*(?:\\(\\s*)?(?:[^;{}()]|\\([^;{}()]*\\))*(?:CONTEXT_INCLUDE_CODE(?:[^;{}()]|\\([^;{}()]*\\))*CONTEXT_IGNORE_SECURITY|CONTEXT_IGNORE_SECURITY(?:[^;{}()]|\\([^;{}()]*\\))*CONTEXT_INCLUDE_CODE|,\\s*(?:flags\\s*=\\s*)?(?:\\(\\s*)?(?:0[xX]0?3|3)\\s*\\)?\\s*\\))"
+
+      - type: word
+        part: body
+        negative: true
+        condition: or
+        words:
+          - "checkSignatures"
+          - "SIGNATURE_MATCH"
+          - "hasSigningCertificate"
+
+    extractors:
+      - type: regex
+        part: body
+        name: dangerous-call
+        regex:
+          - "(?s)createPackageContext\\s*\\((?:[^;{}()]|\\([^;{}()]*\\))*(?:\\(\\s*)?(?:[^;{}()]|\\([^;{}()]*\\))*(?:(?:CONTEXT_INCLUDE_CODE(?:[^;{}()]|\\([^;{}()]*\\))*CONTEXT_IGNORE_SECURITY|CONTEXT_IGNORE_SECURITY(?:[^;{}()]|\\([^;{}()]*\\))*CONTEXT_INCLUDE_CODE)[^;{})]*|,\\s*(?:flags\\s*=\\s*)?(?:\\(\\s*)?(?:0[xX]0?3|3)\\s*\\)?\\s*)\\)"
+
+  - extensions:
+      - java
+      - kt
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "getInstalledPackages"
+          - "startsWith"
+          - "createPackageContext"
+
+      - type: regex
+        part: body
+        regex:
+          - "(?s)createPackageContext\\s*\\((?:[^;{}()]|\\([^;{}()]*\\))*(?:\\(\\s*)?(?:[^;{}()]|\\([^;{}()]*\\))*(?:CONTEXT_INCLUDE_CODE|,\\s*(?:flags\\s*=\\s*)?(?:\\(\\s*)?(?:0[xX]0?[13]|[13])\\s*\\)?\\s*\\))"
+
+      - type: word
+        part: body
+        negative: true
+        condition: or
+        words:
+          - "checkSignatures"
+          - "SIGNATURE_MATCH"
+          - "hasSigningCertificate"
+
+    extractors:
+      - type: regex
+        part: body
+        name: weak-module-discovery
+        regex:
+          - "getInstalledPackages\\s*\\([^)]*\\)"
+
+  - extensions:
+      - smali
+
+    matchers-condition: and
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "(?m)(?:const(?:/4|/16)?\\s+v0,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n0]|[123456789]|0[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v0,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v0\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v1,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v1,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v1\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v2,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v2,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v2\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v3,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n3]|[012456789]|3[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v3,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v3\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v4,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n4]|[012356789]|4[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v4,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v4\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v5,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n5]|[012346789]|5[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v5,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v5\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v6,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n6]|[012345789]|6[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v6,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v6\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v7,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n7]|[012345689]|7[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v7,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v7\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v8,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n8]|[012345679]|8[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v8,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v8\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v9,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n9]|[012345678]|9[0-9]|$))*|\\s*const(?:/4|/16)?\\s+v9,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v9\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v10,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n0]|[123456789]|0[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v10,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v10\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v11,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n1]|[023456789]|1[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v11,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v11\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v12,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n2]|[013456789]|2[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v12,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v12\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v13,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n3]|[012456789]|3[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v13,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v13\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v14,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n4]|[012356789]|4[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v14,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v14\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v15,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n5]|[012346789]|5[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v15,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v15\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v16,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n6]|[012345789]|6[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v16,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v16\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v17,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n7]|[012345689]|7[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v17,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v17\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v18,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n8]|[012345679]|8[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v18,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v18\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v19,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n9]|[012345678]|9[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v19,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v19\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v20,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n0]|[123456789]|0[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v20,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v20\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v21,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n1]|[023456789]|1[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v21,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v21\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v22,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n2]|[013456789]|2[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v22,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v22\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v23,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n3]|[012456789]|3[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v23,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v23\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v24,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n4]|[012356789]|4[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v24,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v24\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v25,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n5]|[012346789]|5[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v25,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v25\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v26,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n6]|[012345789]|6[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v26,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v26\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v27,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n7]|[012345689]|7[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v27,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v27\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v28,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n8]|[012345679]|8[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v28,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v28\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v29,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n2]|[013456789]|2(?:[^0-9\\n9]|[012345678]|9[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v29,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v29\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v30,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n3]|[012456789]|3(?:[^0-9\\n0]|[123456789]|0[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v30,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v30\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+v31,\\s*0x0?3\\s*\\n(?:(?:(?:[^v\\n]|v(?:[^0-9\\n3]|[012456789]|3(?:[^0-9\\n1]|[023456789]|1[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+v31,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]v31\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p0,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n0]|[123456789]|0[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p0,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p0\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p1,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p1,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p1\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p2,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n2]|[013456789]|2[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p2,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p2\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p3,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n3]|[012456789]|3[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p3,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p3\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p4,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n4]|[012356789]|4[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p4,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p4\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p5,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n5]|[012346789]|5[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p5,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p5\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p6,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n6]|[012345789]|6[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p6,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p6\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p7,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n7]|[012345689]|7[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p7,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p7\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p8,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n8]|[012345679]|8[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p8,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p8\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p9,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n9]|[012345678]|9[0-9]|$))*|\\s*const(?:/4|/16)?\\s+p9,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p9\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p10,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n0]|[123456789]|0[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p10,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p10\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p11,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n1]|[023456789]|1[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p11,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p11\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p12,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n2]|[013456789]|2[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p12,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p12\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p13,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n3]|[012456789]|3[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p13,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p13\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p14,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n4]|[012356789]|4[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p14,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p14\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;|const(?:/4|/16)?\\s+p15,\\s*0x0?3\\s*\\n(?:(?:(?:[^p\\n]|p(?:[^0-9\\n1]|[023456789]|1(?:[^0-9\\n5]|[012346789]|5[0-9]|$)|$))*|\\s*const(?:/4|/16)?\\s+p15,\\s*0x0?3\\s*)\\n){0,12}?[^\\n]*invoke-virtual(?:/range)?\\s*\\{[^}\\n]*[\\s,.]p15\\s*\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;)"
+
+      - type: word
+        part: body
+        negative: true
+        condition: or
+        words:
+          - "checkSignatures"
+          - "hasSigningCertificate"
+
+      - type: regex
+        part: body
+        negative: true
+        regex:
+          - "(?m)^\\.class\\s+[^\\n]*(?:Landroidx/|Landroid/support/v[47]/|Lcom/google/|IconCompat;)"
+
+    extractors:
+      - type: regex
+        part: body
+        name: smali-dangerous-call
+        regex:
+          - "invoke-virtual(?:/range)?\\s*\\{[^}]+\\},\\s*L[^;\\s]+;->createPackageContext\\(Ljava/lang/String;I\\)Landroid/content/Context;"
