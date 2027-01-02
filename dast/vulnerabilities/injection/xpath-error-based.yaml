@@ -1,0 +1,51 @@
+id: xpath-error-based
+
+info:
+  name: Error Based XPath Injection
+  author: enesbaldemir
+  severity: high
+  description: |
+    XPath Injection occurs when user input is concatenated into an XPath query without proper escaping. Breaking out of the quoted string literal makes the XPath engine raise a syntax error, which applications that display errors reveal in the response. An attacker can then alter the query to bypass authentication or read data from the underlying XML document.
+  reference:
+    - https://owasp.org/www-community/attacks/XPATH_Injection
+    - https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/09-Testing_for_XPath_Injection
+    - https://cwe.mitre.org/data/definitions/643.html
+  classification:
+    cwe-id: CWE-643
+  metadata:
+    max-request: 2
+  tags: xpath,injection,error,dast,vuln
+
+http:
+  - pre-condition:
+      - type: dsl
+        dsl:
+          - 'method == "GET"'
+          - 'method == "POST"'
+        condition: or
+
+    payloads:
+      injection:
+        - "'"
+        - "\""
+
+    fuzzing:
+      - part: request
+        type: postfix
+        mode: single
+        fuzz:
+          - "{{injection}}"
+
+    stop-at-first-match: true
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "(SimpleXMLElement::xpath|DOMXPath::(query|evaluate))\\(\\): (Invalid (predicate|expression)|xmlXPathEval: evaluation failed)"
+          - "XPathEvalError: Invalid (predicate|expression)"
+          - "javax\\.xml\\.xpath\\.XPathExpressionException"
+          - "misquoted literal\\.\\.\\. expected (single|double) quote"
+          - "net\\.sf\\.saxon\\.trans\\.XPathException"
+          - "System\\.Xml\\.XPath\\.XPathException"
+          - "Nokogiri::XML::XPath::SyntaxError"
+# digest: 4a0a004730450220302306179daaf9d6e102d9edb6f9429cc8753a3809f5e4eca1952148f3200d5b022100b22dd10d2909d2c1ff2ddb8730cf93a960cc808c427c7a639bf8b710314c7b53:922c64590222798bb761d5b6d8e72950

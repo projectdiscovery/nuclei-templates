@@ -1,0 +1,100 @@
+id: rsync-anonymous-access
+
+info:
+  name: Rsync Anonymous Module Access - Detect
+  author: meisterlos
+  severity: high
+  description: |
+    Detects rsync daemons that allow unauthenticated listing of a module's contents. The check lists available modules with empty credentials, then attempts to enumerate files inside each module without a username or password.
+  impact: |
+    Anonymous read access can expose backups, configuration, credentials, and other sensitive data reachable from the module path.
+  remediation: |
+    Set `auth users` and a `secrets file` for every exported module, restrict `hosts allow`, and disable `list` for modules that must not be discoverable.
+  reference:
+    - https://nmap.org/nsedoc/scripts/rsync-list-modules.html
+    - https://book.hacktricks.xyz/pentesting/873-pentesting-rsync
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: samba
+    product: rsync
+    shodan-query: port:873
+    fofa-query: protocol="rsync"
+  tags: js,network,rsync,misconfig,unauth,vuln
+
+javascript:
+  - pre-condition: |
+      isPortOpen(Host, Port);
+    code: |
+      (function() {
+        const rsync = require('nuclei/rsync');
+        const probe = rsync.IsRsync(Host, Port);
+        if (!probe || probe.IsRsync !== true) {
+          return '';
+        }
+
+        const client = new rsync.RsyncClient();
+        var modules = [];
+        try {
+          var listing = client.ListModules(Host, Port, '', '');
+          if (Array.isArray(listing)) {
+            modules = listing;
+          } else if (listing && listing.Modules) {
+            modules = listing.Modules;
+          }
+        } catch (e) {
+          return '';
+        }
+
+        if (!modules || modules.length === 0) {
+          return '';
+        }
+
+        var maxProbe = 12;
+        var attempts = 0;
+        var result = '';
+
+        for (var i = 0; i < modules.length && attempts < maxProbe; i++) {
+          var mod = String(modules[i]).trim();
+          if (mod === '') {
+            continue;
+          }
+          attempts++;
+          try {
+            var listed = client.ListFilesInModule(Host, Port, '', '', mod);
+            var files = [];
+            if (Array.isArray(listed)) {
+              files = listed;
+            } else if (listed && listed.Files) {
+              files = listed.Files;
+            }
+            Export({ rsync_anon: mod, file_count: files.length, files: files.slice(0, 25) });
+            result = mod;
+            break;
+          } catch (err) {
+            continue;
+          }
+        }
+
+        return result;
+      })()
+
+    args:
+      Host: "{{Host}}"
+      Port: "873"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(response, "rsync_anon:")'
+          - 'contains(response, "file_count:")'
+        condition: and
+
+    extractors:
+      - type: regex
+        part: response
+        group: 1
+        name: rsync_anonymous_module
+        regex:
+          - 'rsync_anon:([^ \]]+)'
+# digest: 4a0a00473045022031187c9a04495d7c195881881b1cc150aed542bbbcbc3bd1e4554879c290810b022100d66200abd4853dec771ef4d8ee825e279710ae0fbb08959f8634e076984ed834:922c64590222798bb761d5b6d8e72950

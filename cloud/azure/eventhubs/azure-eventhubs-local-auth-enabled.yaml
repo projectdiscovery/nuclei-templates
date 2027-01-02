@@ -1,0 +1,59 @@
+id: azure-eventhubs-local-auth-enabled
+
+info:
+  name: Azure Event Hubs Local Authentication - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Event Hubs namespace permits local authentication with shared access signature keys. A false or unset disableLocalAuth property allows SAS authentication instead of requiring Microsoft Entra ID.
+  impact: |
+    Long-lived shared secrets can be used to access the namespace without identity-specific Azure RBAC, Conditional Access, or equivalent Microsoft Entra audit context.
+  remediation: |
+    Migrate all Event Hubs clients from connection strings and SAS tokens to Microsoft Entra ID, validate the migration, and set disableLocalAuth to true on the namespace.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/event-hubs/authenticate-shared-access-signature#disable-local-or-sas-key-authentication
+    - https://learn.microsoft.com/en-us/azure/governance/policy/samples/built-in-policies
+  tags: cloud,devops,azure,microsoft,eventhubs,event-hubs,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let NamespaceData of iterate(template.namespaceList)) {
+    NamespaceData = JSON.parse(NamespaceData);
+    set("name", NamespaceData.name);
+    set("resourceGroup", NamespaceData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az eventhubs namespace list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: namespaceList
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az eventhubs namespace show --name "$name" --resource-group "$resourceGroup" --output json --query '{disableLocalAuth:disableLocalAuth}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"disableLocalAuth"\s*:\s*(false|null)\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " allows Azure Event Hubs local authentication"'
+# digest: 4a0a0047304502203a2b6ba44683aee721c4e8ca7d12f037d3b5d10d0c3dbb062a304338909cd801022100cdb5b9da7d725ce86993e76a8095513be68c54657a279c0e1697eb4f49134e88:922c64590222798bb761d5b6d8e72950

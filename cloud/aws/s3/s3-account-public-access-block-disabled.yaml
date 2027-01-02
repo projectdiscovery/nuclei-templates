@@ -1,0 +1,72 @@
+id: s3-account-public-access-block-disabled
+
+info:
+  name: Amazon S3 Account Public Access Block - Disabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether all four Amazon S3 Block Public Access settings are enabled at the AWS account level. The check reports configurations with any disabled setting or no account-level configuration.
+  impact: |
+    Without the account-level guardrail, bucket policies or ACLs can unintentionally make S3 buckets and objects publicly accessible.
+  remediation: |
+    Enable BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, and RestrictPublicBuckets for the account after validating any intentional public-bucket requirements.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/s3-controls.html#s3-1
+    - https://docs.aws.amazon.com/AmazonS3/latest/userguide/configuring-block-public-access-account.html
+    - https://docs.aws.amazon.com/cli/latest/reference/s3control/get-public-access-block.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,s3,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1);
+  set("accountId", template.accountId);
+  code(2);
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws sts get-caller-identity --output json
+
+    extractors:
+      - type: json
+        name: accountId
+        internal: true
+        json:
+          - '.Account'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      result=$(aws s3control get-public-access-block --account-id "$accountId" --region "$region" --output json 2>&1)
+      result_status=$?
+
+      if [ "$result_status" -eq 0 ]; then
+        printf '%s\n' "$result"
+      elif printf '%s' "$result" | grep -q 'NoSuchPublicAccessBlockConfiguration'; then
+        printf '{"PublicAccessBlockConfiguration":null}\n'
+      else
+        printf '%s\n' "$result" >&2
+        exit "$result_status"
+      fi
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '"(?:BlockPublicAcls|IgnorePublicAcls|BlockPublicPolicy|RestrictPublicBuckets)"\s*:\s*false'
+          - '"PublicAccessBlockConfiguration"\s*:\s*null'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"AWS account " + accountId + " does not fully enforce S3 Block Public Access"'
+# digest: 4a0a00473045022100d402fe76f19fc288a69cafc02937c043668a4b1f76fe29bb5d5ed7ea80f72c3b022055d21a435d22169da20691c1de52bb8a9d2bae25ecc203d299bb74954325fc15:922c64590222798bb761d5b6d8e72950

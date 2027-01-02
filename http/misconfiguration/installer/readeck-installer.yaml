@@ -1,0 +1,64 @@
+id: readeck-installer
+
+info:
+  name: Readeck - Installer Exposure
+  author: MrCyberDuck
+  severity: high
+  description: |
+    Readeck has not been set up yet. Until the first user exists, every page redirects to the unauthenticated /onboarding form, and the account created there is placed in the admin group. A remote attacker who reaches the instance first can create that account and take over the server, its users and its saved content.
+  impact: |
+    An unauthenticated attacker can create the first Readeck account and gain administrator access to the instance, including user management and all bookmarks saved later.
+  remediation: |
+    Complete the onboarding with your own administrator account before exposing Readeck to the network, or create the first user with the "readeck user" command.
+  reference:
+    - https://readeck.org/en/docs/
+    - https://codeberg.org/readeck/readeck
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: readeck
+    product: readeck
+    shodan-query: http.title:"Welcome to Readeck!"
+    fofa-query: title="Welcome to Readeck!"
+  tags: misconfig,exposure,install,readeck,vuln
+
+flow: http(1) && http(2)
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/info"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"version\":", "\"canonical\":")'
+          - 'contains(content_type, "application/json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: version
+        json:
+          - '.version.canonical'
+        internal: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/onboarding"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, " - Readeck</title>", "action=\"/onboarding\"", "name=\"username\"", "name=\"password\"", "name=\"email\"")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - version
+# digest: 490a004630440220750676b66d9b8769ef48f97db97cf360df01e28564fc3121129544b97fbf02af02206d59d05f5011ed50185f0d6e97d533ada8a8c1c13b35a06eb09e1d0dfede10f9:922c64590222798bb761d5b6d8e72950

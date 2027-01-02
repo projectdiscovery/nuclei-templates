@@ -1,0 +1,46 @@
+id: nats-monitoring-exposure
+
+info:
+  name: NATS Server - Monitoring Endpoint Exposure
+  author: s4e-io
+  severity: low
+  description: |
+    NATS Server contains an information disclosure caused by the HTTP monitoring port having no authentication and being enabled on port 8222 in the official Docker image, letting remote attackers list every connected client with its address, name, library and subscription count through /connz.
+  impact: |
+    Attackers can map connected clients and the internal messaging topology, leading to targeted attacks on the NATS deployment.
+  remediation: |
+    Do not expose the NATS monitoring port to untrusted networks. Bind it to localhost or remove monitor_port and http_port from the server configuration.
+  reference:
+    - https://docs.nats.io/running-a-nats-service/nats_admin/monitoring
+    - https://github.com/nats-io/nats-docker/blob/main/2.10.x/scratch/nats-server.conf
+  classification:
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: linuxfoundation
+    product: nats-server
+    shodan-query: http.html:"nats-io/nats-server"
+    fofa-query: body="nats-io/nats-server" || body="nats_admin/monitoring"
+  tags: exposure,nats,misconfig
+
+http:
+  - raw:
+      - |
+        GET /connz HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"server_id\"", "\"num_connections\"", "\"connections\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        name: num_connections
+        json:
+          - '.num_connections'
+# digest: 490a00463044022008019ee5130e3449d9716a1a6031ec08683bc0696e6735eb434c478e9e2e47d90220343c2b6400fb2bf5df8733e54adb6ef4119b3affa370a4745a687a76f259decc:922c64590222798bb761d5b6d8e72950

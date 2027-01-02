@@ -1,0 +1,69 @@
+id: maildev-unauth
+
+info:
+  name: MailDev - Unauthenticated Access
+  author: s4e-io
+  severity: high
+  description: |
+    MailDev contains an unauthenticated access exposure caused by web authentication staying off until the --web-user and --web-pass options are set, letting remote attackers read every captured email, including password reset links and one-time codes, through the REST API.
+  impact: |
+    Attackers can read, delete or relay captured emails, leading to account takeover through leaked reset links and tokens.
+  remediation: |
+    Start MailDev with --web-user and --web-pass, bind the web interface to localhost with --web-ip, and do not expose MailDev to untrusted networks.
+  reference:
+    - https://github.com/maildev/maildev
+    - https://github.com/maildev/maildev/blob/master/docs/rest.md
+    - https://github.com/maildev/maildev/blob/v2.2.1/lib/web.js
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: maildev
+    product: maildev
+    shodan-query: http.favicon.hash:1400600705
+    fofa-query: icon_hash="1400600705" || body="mailDevApp"
+  tags: misconfig,maildev,mail,unauth
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /config HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "\"smtpPort\"", "\"isOutgoingEnabled\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+    extractors:
+      - type: json
+        name: version
+        json:
+          - '.version'
+        internal: true
+
+  - raw:
+      - |
+        GET /email HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_any(body, "[]", "\"envelope\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: dsl
+        dsl:
+          - version
+# digest: 4a0a0047304502205399fa4c402b3ce9f1c3d4e978a6ab624c1619548955c025ce1841c10caf53370221008133405aa10c7f80e1e84b651ff4fac7bcb4cba84142d2de20a17c18c1bec5b0:922c64590222798bb761d5b6d8e72950

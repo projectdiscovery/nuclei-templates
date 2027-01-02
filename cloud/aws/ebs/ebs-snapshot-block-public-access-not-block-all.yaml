@@ -1,0 +1,40 @@
+id: ebs-snapshot-block-public-access-not-block-all
+
+info:
+  name: EBS Snapshot Block Public Access - Not Block All
+  author: ye11oc4t
+  severity: high
+  description: |
+    Checks whether the selected AWS Region blocks all public sharing of Amazon EBS snapshots. The block-new-sharing mode prevents new public shares but leaves previously public snapshots available, while the unblocked mode permits public sharing.
+  impact: |
+    Existing snapshots can remain publicly accessible, or users can publicly share snapshots, exposing snapshot data to unauthorized or unintended access.
+  remediation: |
+    Enable EBS snapshot block public access in block-all-sharing mode for each required AWS Region. Review snapshot permissions separately because the setting does not remove existing public permission attributes.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-182
+    - https://docs.aws.amazon.com/ebs/latest/userguide/block-public-access-snapshots.html
+  tags: cloud,devops,aws,amazon,ec2,ebs,snapshot,aws-cloud-config
+
+variables:
+  region: "us-west-2"
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws ec2 get-snapshot-block-public-access-state --region "$region" --query '{State:State}' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"State"\s*:\s*"(block-new-sharing|unblocked)"\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"EBS snapshot block public access is not set to block all sharing in AWS region " + region'
+# digest: 4a0a0047304502206695c0232b3c22fa3065c2be8c7f728d8ceb3efe04e70d5018c5da9c58fc3938022100bd88ad784bbffcd7523cecd48ce6d04fe61bbed70ec656d2542f137d97b1c5a8:922c64590222798bb761d5b6d8e72950

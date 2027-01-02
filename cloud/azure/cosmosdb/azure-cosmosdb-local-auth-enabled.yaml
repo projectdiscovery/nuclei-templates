@@ -1,0 +1,62 @@
+id: azure-cosmosdb-local-auth-enabled
+
+info:
+  name: Azure Cosmos DB Local Authentication - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Cosmos DB account permits local authentication with account keys. A false or unset disableLocalAuth property allows key-based authentication instead of requiring Microsoft Entra ID.
+  impact: |
+    Long-lived account keys provide broad data-plane access without identity-specific Azure RBAC, Conditional Access, or equivalent Microsoft Entra audit context.
+  remediation: |
+    Migrate applications to Microsoft Entra ID and Azure Cosmos DB data-plane RBAC, validate the migration, and set disableLocalAuth to true on the account.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/cosmos-db/how-to-setup-rbac#disable-local-auth
+    - https://learn.microsoft.com/en-us/azure/cosmos-db/security-baseline
+    - https://learn.microsoft.com/en-us/azure/governance/policy/samples/built-in-policies
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,cosmosdb,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let CosmosDBData of iterate(template.cosmosDBAccounts)) {
+    CosmosDBData = JSON.parse(CosmosDBData);
+    set("name", CosmosDBData.name);
+    set("resourceGroup", CosmosDBData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az cosmosdb list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: cosmosDBAccounts
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az cosmosdb show --name "$name" --resource-group "$resourceGroup" --output json --query '{disableLocalAuth:disableLocalAuth}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"disableLocalAuth"\s*:\s*(false|null)\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " allows Azure Cosmos DB local authentication"'
+# digest: 4b0a00483046022100d849689482a30d647834a66792bba06c3e2354c9b09b8fc2bad4e1603cc9b460022100ee73e7af286af1c01960830dc3e11c285c347c2e7cfe7918ed6c7a9ccc1452cf:922c64590222798bb761d5b6d8e72950

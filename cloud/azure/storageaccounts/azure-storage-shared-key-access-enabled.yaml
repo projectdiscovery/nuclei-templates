@@ -1,0 +1,59 @@
+id: azure-storage-shared-key-access-enabled
+
+info:
+  name: Azure Storage Shared Key Access - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Storage account permits Shared Key authorization. The allowSharedKeyAccess property is unset by default, and both null and true permit Shared Key authorization. Only false disallows it.
+  impact: |
+    Anyone with a storage account key can authorize requests with broad account-level access, bypassing Microsoft Entra ID controls such as Azure RBAC and Conditional Access.
+  remediation: |
+    Migrate clients to Microsoft Entra ID or user delegation SAS where supported, verify Azure Files and service or account SAS dependencies, and set allowSharedKeyAccess to false.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent
+    - https://learn.microsoft.com/en-us/azure/storage/common/secure-storage
+  tags: cloud,devops,azure,microsoft,azure-storage,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let StorageAccount of iterate(template.storageAccounts)) {
+    StorageAccount = JSON.parse(StorageAccount);
+    set("name", StorageAccount.name);
+    set("resourceGroup", StorageAccount.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az storage account list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: storageAccounts
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az storage account show --name "$name" --resource-group "$resourceGroup" --output json --query '{allowSharedKeyAccess:allowSharedKeyAccess}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"allowSharedKeyAccess"\s*:\s*(true|null)\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " allows Azure Storage Shared Key authorization"'
+# digest: 4a0a00473045022067e1a1c3b568ea97b7d2bb60c44c0a32df456efc2b5d9eea17ec4cb0e4f3e4fb022100de2f5ecfcc87cf33770f855a3b191a2e517e743fb20bfc5b1099537c79e4bd3e:922c64590222798bb761d5b6d8e72950

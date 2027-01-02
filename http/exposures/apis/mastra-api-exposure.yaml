@@ -1,0 +1,44 @@
+id: mastra-api-exposure
+
+info:
+  name: Mastra Server - Unauthenticated API Exposure
+  author: NamhyeonKo
+  severity: high
+  description: |
+    Mastra server exposes its agent API without authentication. GET /api/agents returns every registered agent with its system instructions, tools and model configuration, and the same API lets clients run the agents. Mastra serves these routes without authentication unless server.auth is configured.
+  impact: |
+    Unauthenticated attackers can read system prompts and tool definitions, and run agents at the owner's model provider cost.
+  remediation: |
+    Configure server.auth in the Mastra instance and restrict network access to the server.
+  reference:
+    - https://mastra.ai/docs/auth/overview
+    - https://github.com/mastra-ai/mastra
+  classification:
+    cwe-id: CWE-306
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: mastra
+    product: mastra
+    shodan-query: http.title:"Mastra Server"
+  tags: mastra,exposure,unauth,misconfig,agent,ai,llm
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/agents"
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'status_code == 200'
+          - 'contains(content_type, "application/json")'
+          - 'contains_all(body, "\"instructions\":", "\"modelId\":", "\"provider\":", "\"defaultStreamOptions")'
+        condition: and
+
+    extractors:
+      - type: json
+        part: body
+        json:
+          - "keys[]"
+# digest: 490a00463044022019144847b93d629c4b72120155de2d6201b0ba48192ac3ae2bc336e8d75c2f3e022000c5c9d94def89554d5b4e866feb7c326fd919b8ab9bd3960ceebd22e5ff79f7:922c64590222798bb761d5b6d8e72950

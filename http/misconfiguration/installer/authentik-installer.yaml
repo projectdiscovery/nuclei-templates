@@ -1,0 +1,43 @@
+id: authentik-installer
+
+info:
+  name: authentik - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    authentik contains an installer exposure caused by the initial-setup flow staying reachable without authentication until the akadmin user has a password, letting remote attackers set the akadmin email and password and take over the identity provider.
+  reference:
+    - https://github.com/goauthentik/authentik/blob/version/2026.8.7/blueprints/default/flow-oobe.yaml
+    - https://github.com/goauthentik/authentik/blob/version/2026.8.7/authentik/core/setup/views.py
+    - https://docs.goauthentik.io/install-config/first-steps/
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: goauthentik
+    product: authentik
+    shodan-query: http.favicon.hash:-178113786
+    fofa-query: icon_hash="-178113786"
+  tags: misconfig,exposure,install,authentik,sso
+
+http:
+  - raw:
+      - |
+        GET /setup HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/v3/flows/executor/initial-setup/ HTTP/1.1
+        Host: {{Hostname}}
+
+    host-redirects: true
+    max-redirects: 3
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"component\"\\s*:\\s*\"ak-stage-prompt\"", body)'
+          - 'contains_all(body, "oobe-header-text", "akadmin", "password_repeat")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+# digest: 490a004630440220762df802c3b8e91dd86df37c5ee1e54ceecf2df6ea4024109b6ec17dc79e501202202bd16a67dc79033f6c9723980648aab371c62f97604214dbbdbaec9fd90e9de0:922c64590222798bb761d5b6d8e72950

@@ -1,0 +1,40 @@
+id: ebs-default-encryption-disabled
+
+info:
+  name: EBS Encryption by Default - Disabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether EBS encryption by default is disabled for the selected AWS Region. When disabled, newly created EBS volumes and snapshot copies are not automatically encrypted unless encryption is explicitly requested. This setting is Region-specific and does not affect existing volumes or snapshots.
+  impact: |
+    New EBS volumes or snapshot copies can be created without encryption when callers omit explicit encryption settings, increasing the risk of unencrypted data at rest.
+  remediation: |
+    Enable EBS encryption by default in each required AWS Region. Review the default KMS key before enabling the setting. Existing unencrypted volumes and snapshots must be remediated separately.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-7
+    - https://docs.aws.amazon.com/ebs/latest/userguide/encryption-by-default.html
+  tags: cloud,devops,aws,amazon,ec2,ebs,aws-cloud-config
+
+variables:
+  region: "us-west-2"
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws ec2 get-ebs-encryption-by-default --region "$region" --query 'EbsEncryptionByDefault' --output text
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^False$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"EBS encryption by default is disabled in AWS region " + region'
+# digest: 4a0a004730450221009417fb2399167d93a9f4aaa4e5f8ec49a3e15cf30cce931c7c8f35e19fd6a0f402201872dee8de0b43ddccfe5893b3df9eccf565bf6b39e8e2235131a4b999aebbc7:922c64590222798bb761d5b6d8e72950

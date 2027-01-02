@@ -22,19 +22,27 @@ on:
 
 permissions: {}
 
+# Merges landing together start several runs that all push to main. Run them
+# one at a time so they do not reject each other's push.
+concurrency:
+  group: template-sign-${{ github.ref }}
+  cancel-in-progress: false
+
 # nuclei release that signs the templates. It is installed from the official
 # release and checked against the SHA-256 below before it runs. To update it,
 # set the new version and copy the hashes of the two zip files from
 # nuclei_<version>_checksums.txt of that release.
 env:
-  NUCLEI_VERSION: 3.11.1
-  NUCLEI_LINUX_AMD64_SHA256: ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
-  NUCLEI_WINDOWS_AMD64_SHA256: bb6cb9ff8939b753f6fcab06fd30a15f5bc61d8382a597871334c007a85ff9d2
+  NUCLEI_VERSION: 3.12.0
+  NUCLEI_LINUX_AMD64_SHA256: c318e4758b7a7771db2bda1ecb196b9017ca6b2e23d9e54914280de97d8ea09c
+  NUCLEI_WINDOWS_AMD64_SHA256: f9861caedee1ef45068befe661b97a19d72fe642c229d2300c88b765142a00ba
 
 jobs:
   linux-sign:
     name: Sign All Templates (Linux)
     runs-on: ubuntu-latest
+    # The signing key is stored in this environment, which only main can use.
+    environment: template-sign
     # A workflow_run start is accepted only from a successful scheduled or
     # manual EPSS/KEV run on main of this repository.
     if: >-
@@ -71,8 +79,8 @@ jobs:
           NUCLEI_USER_CERTIFICATE: ${{ secrets.NUCLEI_USER_CERTIFICATE }}
           NUCLEI_USER_PRIVATE_KEY: ${{ secrets.NUCLEI_USER_PRIVATE_KEY }}
 
-      - uses: projectdiscovery/actions/setup/git@4ff2f2094e67bb1819a069aa130a49463ecaa3f3 # v1
-      - uses: projectdiscovery/actions/commit@4ff2f2094e67bb1819a069aa130a49463ecaa3f3 # v1
+      - uses: projectdiscovery/actions/setup/git@d1bc0b92f7dac97ebcd5761fbd0e85586cd4fd5e # v1
+      - uses: projectdiscovery/actions/commit@d1bc0b92f7dac97ebcd5761fbd0e85586cd4fd5e # v1
         with:
           files: '.'
           message: 'chore: sign templates 🤖'
@@ -85,13 +93,18 @@ jobs:
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
-          git pull origin "$GITHUB_REF" --rebase
-          git push origin "$GITHUB_REF"
+          for i in 1 2 3 4 5; do
+            git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF" && exit 0
+            echo "push attempt $i failed, retrying"
+            sleep $((i * 5))
+          done
+          exit 1
 
   windows-sign:
     name: Sign Windows Templates
     needs: linux-sign
     runs-on: windows-latest
+    environment: template-sign
     if: github.repository == 'projectdiscovery/nuclei-templates'
     permissions:
       contents: write
@@ -109,7 +122,9 @@ jobs:
           mkdir -p "$dir"
           curl -sSfL --retry 3 -o "$zip" "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_windows_amd64.zip"
           echo "${NUCLEI_WINDOWS_AMD64_SHA256}  ${zip}" | sha256sum -c
-          unzip -o -q "$zip" nuclei.exe -d "$dir"
+          # windows-latest has no unzip; the tar.exe bundled with Windows reads zip files.
+          /c/Windows/System32/tar.exe -xf "$zip" -C "$dir" nuclei.exe
+          test -x "$dir/nuclei.exe"
 
       # Only this step gets the signing key.
       - name: Sign Windows Templates
@@ -138,7 +153,10 @@ jobs:
         run: |
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic ${auth}"
-          git remote update
-          git pull origin "$GITHUB_REF" --rebase || exit 1
-          git push origin "$GITHUB_REF" || (git remote update && git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF")
+          for i in 1 2 3 4 5; do
+            git pull origin "$GITHUB_REF" --rebase && git push origin "$GITHUB_REF" && exit 0
+            echo "push attempt $i failed, retrying"
+            sleep $((i * 5))
+          done
+          exit 1
         shell: bash

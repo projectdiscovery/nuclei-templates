@@ -1,0 +1,61 @@
+id: memos-installer
+
+info:
+  name: Memos - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Memos contains an installer exposure caused by the first account created on an instance without users receiving the admin role through the unauthenticated sign-up API, letting remote attackers register first and take control of the instance, its users and memos.
+  reference:
+    - https://github.com/usememos/memos/blob/26.11.2/server/api/user_service.go
+    - https://github.com/usememos/memos/blob/26.11.2/server/api/instance_service.go
+    - https://github.com/usememos/memos/blob/v0.25.2/proto/api/v1/workspace_service.proto
+  classification:
+    cpe: cpe:2.3:a:usememos:memos:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 3
+    vendor: usememos
+    product: memos
+    shodan-query: http.title:"Memos"
+    fofa-query: title="Memos"
+  tags: misconfig,exposure,install,memos
+
+http:
+  - raw:
+      - |
+        GET /api/instance/profile HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/v1/instance/profile HTTP/1.1
+        Host: {{Hostname}}
+
+      - |
+        GET /api/v1/workspace/profile HTTP/1.1
+        Host: {{Hostname}}
+
+    stop-at-first-match: true
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"needsSetup\"\\s*:\\s*true", body)'
+          - 'contains_all(body, "\"accessMode\"", "\"instanceUrl\"", "\"commit\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+      - type: dsl
+        dsl:
+          - 'regex("\"owner\"\\s*:\\s*\"\"", body)'
+          - 'contains_all(body, "\"mode\"", "\"instanceUrl\"", "\"version\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.version'
+# digest: 4a0a00473045022100a5dcaf82e78d44e1869dcc56081fa0623aa9f6a7f53690918e5a8f599870dfa3022027c5164b7de8f1d97e7e297ed36f7903e72231bb691dfd1a3579a665ecb6250b:922c64590222798bb761d5b6d8e72950
