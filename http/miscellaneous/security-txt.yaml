@@ -2,18 +2,23 @@ id: security-txt
 
 info:
   name: security.txt File
-  author: bad5ect0r,noraj
+  author: bad5ect0r,noraj,wasabigingerplate
   severity: info
   description: |
-    File similar to robots.txt but intended to be read by humans wishing to contact a website’s owner about security issues. Often defines a security policy and contact details.
+    An RFC 9116 security.txt file is published for this host. It is
+    the standard place an organisation tells security researchers
+    how to report a vulnerability: a Contact, an Expires date for
+    that contact, and optionally an encryption key, a disclosure
+    policy, acknowledgments, and hiring information.
   reference:
+    - https://www.rfc-editor.org/rfc/rfc9116
     - https://securitytxt.org/
     - https://community.turgensec.com/security-txt-progress-in-ethical-security-research/
   metadata:
     verified: true
     max-request: 2
     shodan-query: http.securitytxt:contact http.status:200
-  tags: miscellaneous,misc,generic,vuln
+  tags: miscellaneous,misc,generic,disclosure,security-txt
 
 http:
   - method: GET
@@ -23,26 +28,88 @@ http:
 
     stop-at-first-match: true
     redirects: true
-    max-redirects: 2
+    max-redirects: 5
     matchers-condition: and
     matchers:
-      - type: word
-        words:
-          - "Contact:"
-          - "Expires:"
-        condition: or
-
-      - type: dsl
-        dsl:
-          - "len(body) <= 4096 && len(body) > 0"
-
       - type: status
         status:
           - 200
 
+      - type: regex
+        part: body
+        regex:
+          - "(?im)^(Contact|Expires|Encryption|Policy|Acknowledgments|Hiring|Preferred-Languages|Canonical|CSAF):[ \t]*\S+"
+
+      - type: word
+        part: body
+        words:
+          - "<html"
+          - "<!doctype"
+          - "<!DOCTYPE"
+        negative: true
+        case-insensitive: true
+
+      - type: dsl
+        dsl:
+          - "len(body) > 0 && len(body) <= 65536"
+
     extractors:
       - type: regex
+        part: body
         group: 1
         regex:
-          - '(?mi)Contact:(.*)'
-# digest: 490a00463044022015d6cfd4b90d172a7644a552ef482eed1b06498dd040596d9fbb9db7d743808a022075aae053aeed8380221cbd0183b9e126fa679de3540ff16ecd2d97eb7b2ddc80:922c64590222798bb761d5b6d8e72950
+          - "(?im)^Contact:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Expires:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Encryption:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Policy:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Acknowledgments:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Hiring:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Preferred-Languages:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^Canonical:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?im)^CSAF:[ \t]*(.+)$"
+
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?s)(.+)"
