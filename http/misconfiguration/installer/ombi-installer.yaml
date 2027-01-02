@@ -1,0 +1,52 @@
+id: ombi-installer
+
+info:
+  name: Ombi - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Ombi contains an installer exposure caused by the setup wizard accepting an unauthenticated admin account creation until the wizard is completed, letting remote attackers create the admin user and control the media request server and its connected Plex, Emby, Jellyfin, Sonarr and Radarr settings.
+  reference:
+    - https://github.com/Ombi-app/Ombi/blob/v4.53.10/src/Ombi/Controllers/V1/IdentityController.cs
+    - https://github.com/Ombi-app/Ombi/blob/v4.53.10/src/Ombi/Controllers/V1/StatusController.cs
+    - https://docs.ombi.app/guides/installation/
+  classification:
+    cpe: cpe:2.3:a:ombi:ombi:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: ombi
+    product: ombi
+    shodan-query: http.title:"Ombi"
+    fofa-query: title="Ombi"
+  tags: misconfig,exposure,install,ombi
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>Ombi</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /api/v1/Status/Wizard HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"result\"\\s*:\\s*false", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
