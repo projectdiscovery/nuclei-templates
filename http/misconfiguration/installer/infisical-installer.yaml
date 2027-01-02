@@ -1,0 +1,35 @@
+id: infisical-installer
+
+info:
+  name: Infisical - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Infisical contains an installer exposure caused by the admin signup endpoint creating the instance super admin without authentication until the instance is initialized, letting remote attackers take over the secrets manager and every secret, project and machine identity stored in it.
+  reference:
+    - https://github.com/Infisical/infisical/blob/v0.167.16/backend/src/server/routes/v1/admin-router.ts
+    - https://infisical.com/docs/self-hosting/overview
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: infisical
+    product: infisical
+    shodan-query: http.title:"Infisical"
+    fofa-query: title="Infisical"
+  tags: misconfig,exposure,install,infisical
+
+http:
+  - raw:
+      - |
+        GET /api/v1/admin/config HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"initialized\"\\s*:\\s*false", body)'
+          - '!regex("\"isInstanceSetupTokenRequired\"\\s*:\\s*true", body)'
+          - 'contains_all(body, "\"allowSignUp\"", "\"defaultAuthOrgId\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
