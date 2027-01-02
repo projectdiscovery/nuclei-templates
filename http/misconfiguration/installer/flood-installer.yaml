@@ -1,0 +1,34 @@
+id: flood-installer
+
+info:
+  name: Flood - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Flood contains an installer exposure caused by the register endpoint creating the first account with administrator level without authentication while no user exists, letting remote attackers take over the torrent web UI and point it at any torrent client.
+  reference:
+    - https://github.com/jesec/flood/blob/v4.16.4/server/routes/api/auth.ts
+    - https://github.com/jesec/flood
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: jesec
+    product: flood
+    shodan-query: http.title:"Flood"
+    fofa-query: title="Flood"
+  tags: misconfig,exposure,install,flood,torrent
+
+http:
+  - raw:
+      - |
+        GET /api/auth/verify HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"initialUser\"\\s*:\\s*true", body)'
+          - 'contains_all(body, "\"authMethod\"", "\"pollInterval\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
