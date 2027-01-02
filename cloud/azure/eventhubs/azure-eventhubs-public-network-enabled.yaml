@@ -1,0 +1,62 @@
+id: azure-eventhubs-public-network-enabled
+
+info:
+  name: Azure Event Hubs Public Network Access - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Event Hubs namespace explicitly permits operations over the public network.
+  impact: |
+    A public network path remains available to the namespace. Firewall and virtual network rules can still restrict that path, and Event Hubs continues to require SAS or Microsoft Entra authentication.
+  remediation: |
+    Disable public network access and use private endpoints where feasible. Validate client connectivity and required trusted-service exceptions before enforcing the change.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/event-hubs/policy-reference
+    - https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-ip-filtering
+    - https://learn.microsoft.com/en-us/azure/event-hubs/private-link-service
+    - https://learn.microsoft.com/en-us/cli/azure/eventhubs/namespace
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,eventhubs,event-hubs,network,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let NamespaceData of iterate(template.namespaceList)) {
+    NamespaceData = JSON.parse(NamespaceData);
+    set("name", NamespaceData.name);
+    set("resourceGroup", NamespaceData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az eventhubs namespace list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: namespaceList
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az eventhubs namespace show --name "$name" --resource-group "$resourceGroup" --output json --query 'publicNetworkAccess'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*"Enabled"\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " permits Azure Event Hubs public network access"'
