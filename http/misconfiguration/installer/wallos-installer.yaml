@@ -1,0 +1,51 @@
+id: wallos-installer
+
+info:
+  name: Wallos - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    Wallos contains an installer exposure caused by the registration page creating the first account without authentication while the user table is empty, letting remote attackers register user 1 and become the administrator of the subscription tracker.
+  reference:
+    - https://github.com/ellite/Wallos/blob/v6.2.1/registration.php
+    - https://github.com/ellite/Wallos/blob/v6.2.1/login.php
+    - https://github.com/ellite/Wallos/blob/v6.2.1/includes/header.php
+  classification:
+    cpe: cpe:2.3:a:wallosapp:wallos:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: wallosapp
+    product: wallos
+    shodan-query: http.title:"Wallos - Subscription Tracker"
+    fofa-query: title="Wallos - Subscription Tracker"
+  tags: misconfig,exposure,install,wallos
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET /login.php HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(location, "registration.php")'
+          - 'status_code == 302'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /registration.php HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains_all(body, "<title>Wallos - Subscription Tracker</title>", "name=\"confirm_password\"", "name=\"main_currency\"")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
