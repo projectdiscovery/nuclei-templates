@@ -1,0 +1,43 @@
+id: cloudbeaver-installer
+
+info:
+  name: CloudBeaver - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    CloudBeaver contains an installer exposure caused by the server staying in configuration mode without authentication until the initial setup is saved, letting remote attackers define the administrator credentials and manage database connections and drivers.
+  reference:
+    - https://github.com/dbeaver/cloudbeaver/blob/26.2.5.2/server/bundles/io.cloudbeaver.service.admin/schema/service.admin.graphqls
+    - https://github.com/dbeaver/cloudbeaver/blob/26.2.5.2/server/bundles/io.cloudbeaver.service.admin/src/io/cloudbeaver/service/admin/impl/WebServiceAdmin.java
+    - https://github.com/dbeaver/cloudbeaver/wiki/Run-Docker-Container
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: dbeaver
+    product: cloudbeaver
+    shodan-query: http.title:"CloudBeaver"
+    fofa-query: title="CloudBeaver"
+  tags: misconfig,exposure,install,cloudbeaver,database
+
+http:
+  - raw:
+      - |
+        POST /api/gql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"query":"query { serverConfig { configurationMode version } }"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"configurationMode\"\\s*:\\s*true", body)'
+          - 'contains(body, "\"serverConfig\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.data.serverConfig.version'
