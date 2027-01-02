@@ -1,0 +1,60 @@
+id: azure-container-registry-admin-user-enabled
+
+info:
+  name: Azure Container Registry Admin User - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure Container Registry has its local admin user enabled. The admin user is disabled by default and provides shared full push and pull access outside Microsoft Entra ID role-based access control.
+  impact: |
+    Shared admin credentials grant broad registry access and identify all callers as the same user, reducing least-privilege enforcement and identity-specific auditing.
+  remediation: |
+    Migrate interactive users to Microsoft Entra identities and workloads to service principals or managed identities. Verify dependencies such as portal-based deployments to Azure Container Instances or Azure Container Apps, and then disable the registry admin user.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/container-registry/policy-reference
+    - https://learn.microsoft.com/en-us/azure/container-registry/container-registry-authentication#admin-account
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,containerregistry,container-registry,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let RegistryData of iterate(template.registryList)) {
+    RegistryData = JSON.parse(RegistryData);
+    set("name", RegistryData.name);
+    set("resourceGroup", RegistryData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az acr list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: registryList
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az acr show --name "$name" --resource-group "$resourceGroup" --output json --query '{adminUserEnabled:adminUserEnabled}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"adminUserEnabled"\s*:\s*true\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " has the Azure Container Registry admin user enabled"'
