@@ -1,12 +1,12 @@
 |    TAG    | COUNT |    AUTHOR     | COUNT | DIRECTORY  | COUNT | SEVERITY | COUNT |  TYPE   | COUNT |
 |:----------|:------|:--------------|:------|:-----------|:------|:---------|:------|:--------|:------|
-| vuln      | 7253  | dhiyaneshdk   | 2271  | http       | 12229 | info     | 5427  | file    | 448   |
-| cve       | 5023  | rxerium       | 973   | cloud      | 663   | high     | 3235  | dns     | 34    |
-| discovery | 3903  | daffainfo     | 950   | file       | 447   | medium   | 2987  | network | 1     |
-| vkev      | 2297  | princechaddha | 872   | code       | 306   | critical | 2196  |         |       |
-| wordpress | 1862  | ritikchaddha  | 811   | network    | 294   | low      | 522   |         |       |
-| wp-plugin | 1663  | dwisiswant0   | 807   | dast       | 251   | unknown  | 59    |         |       |
-| panel     | 1652  | pussycat0x    | 802   | workflows  | 207   |          |       |         |       |
-| exposure  | 1589  | 0x_akoko      | 545   | javascript | 137   |          |       |         |       |
-| xss       | 1469  | theamanrawat  | 372   | ssl        | 41    |          |       |         |       |
-| tech      | 1240  | s4e-io        | 363   | dns        | 31    |          |       |         |       |
+| vuln      | 7282  | dhiyaneshdk   | 2279  | http       | 12482 | info     | 5520  | file    | 449   |
+| cve       | 5186  | rxerium       | 989   | cloud      | 671   | high     | 3338  | dns     | 34    |
+| discovery | 3940  | daffainfo     | 950   | file       | 448   | medium   | 3023  | network | 2     |
+| vkev      | 2420  | princechaddha | 873   | network    | 333   | critical | 2269  |         |       |
+| wordpress | 1929  | pussycat0x    | 839   | code       | 306   | low      | 525   |         |       |
+| wp-plugin | 1729  | ritikchaddha  | 815   | dast       | 252   | unknown  | 59    |         |       |
+| panel     | 1669  | dwisiswant0   | 807   | workflows  | 207   |          |       |         |       |
+| exposure  | 1634  | 0x_akoko      | 567   | javascript | 143   |          |       |         |       |
+| xss       | 1476  | s4e-io        | 404   | ssl        | 41    |          |       |         |       |
+| tech      | 1279  | theamanrawat  | 391   | dns        | 31    |          |       |         |       |
