@@ -1,0 +1,64 @@
+id: sagemaker-notebook-direct-internet-access-enabled
+
+info:
+  name: SageMaker Notebook Direct Internet Access - Enabled
+  author: ye11oc4t
+  severity: high
+  description: |
+    Checks whether an Amazon SageMaker AI notebook instance has direct internet access enabled in the selected AWS Region.
+  impact: |
+    Direct internet access routes outbound notebook traffic through a SageMaker-managed NAT gateway, creating an egress path that could be used for data exfiltration or command-and-control traffic if the notebook is compromised.
+  remediation: |
+    Create a replacement notebook instance in a VPC with direct internet access disabled, migrate the notebooks and data, and provide required service access through controlled VPC endpoints or other reviewed VPC egress. This setting cannot be changed after creation.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/sagemaker-controls.html#sagemaker-1
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/exposure-sagemaker-notebook-instance.html
+    - https://docs.aws.amazon.com/cli/latest/reference/sagemaker/list-notebook-instances.html
+    - https://docs.aws.amazon.com/cli/latest/reference/sagemaker/describe-notebook-instance.html
+    - https://docs.aws.amazon.com/cli/latest/reference/sagemaker/create-notebook-instance.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,sagemaker,network,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let notebookInstanceName of iterate(template.notebook_instance_names)) {
+    set("notebook_instance_name", notebookInstanceName)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws sagemaker list-notebook-instances --region "$region" --query 'NotebookInstances[].NotebookInstanceName' --output json
+
+    extractors:
+      - type: json
+        name: notebook_instance_names
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws sagemaker describe-notebook-instance --region "$region" --notebook-instance-name "$notebook_instance_name" --query 'DirectInternetAccess' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*"Enabled"\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"SageMaker AI notebook instance " + notebook_instance_name + " has direct internet access enabled in AWS region " + region'
