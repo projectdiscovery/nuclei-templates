@@ -1,0 +1,62 @@
+id: azure-app-configuration-local-auth-enabled
+
+info:
+  name: Azure App Configuration Local Authentication - Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Azure App Configuration store explicitly permits access key authentication instead of requiring Microsoft Entra authentication exclusively.
+  impact: |
+    Shared access keys can authenticate to the data plane without identity-specific Microsoft Entra RBAC, Conditional Access, or equivalent per-principal audit context. This setting does not indicate that an access key has been exposed.
+  remediation: |
+    Migrate clients to Microsoft Entra identities or managed identities, assign the required App Configuration data-plane roles, validate the migration, and then disable local authentication for the store.
+  reference:
+    - https://learn.microsoft.com/en-us/azure/azure-app-configuration/policy-reference
+    - https://learn.microsoft.com/en-us/azure/azure-app-configuration/howto-disable-access-key-authentication
+    - https://learn.microsoft.com/en-us/rest/api/appconfiguration/configuration-stores/list?view=rest-appconfiguration-2024-06-01
+    - https://learn.microsoft.com/en-us/cli/azure/appconfig
+  metadata:
+    max-request: 2
+  tags: cloud,devops,azure,microsoft,appconfiguration,app-configuration,azure-cloud-config
+
+flow: |
+  code(1);
+  for (let StoreData of iterate(template.store_list)) {
+    StoreData = JSON.parse(StoreData);
+    set("name", StoreData.name);
+    set("resourceGroup", StoreData.resourceGroup);
+    code(2);
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      az appconfig list --output json --query '[*].{name:name, resourceGroup:resourceGroup}'
+
+    extractors:
+      - type: json
+        name: store_list
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      az appconfig show --name "$name" --resource-group "$resourceGroup" --output json --query '{disableLocalAuth:disableLocalAuth}'
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"disableLocalAuth"\s*:\s*false\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - 'name + " in resource group " + resourceGroup + " allows Azure App Configuration access key authentication"'
