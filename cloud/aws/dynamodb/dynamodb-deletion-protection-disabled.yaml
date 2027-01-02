@@ -1,0 +1,62 @@
+id: dynamodb-deletion-protection-disabled
+
+info:
+  name: DynamoDB Table Deletion Protection - Disabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Amazon DynamoDB table has deletion protection disabled in the selected AWS Region.
+  impact: |
+    A table without deletion protection can be deleted by an authorized console, API, CLI, or automation action, increasing the risk of accidental data loss and service disruption. This setting is separate from backup and point-in-time recovery coverage.
+  remediation: |
+    Enable deletion protection for each required DynamoDB table and manage the setting through infrastructure as code where applicable. Maintain an appropriate backup and recovery plan separately.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/dynamodb-controls.html#dynamodb-6
+    - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithTables.Basics.html
+    - https://docs.aws.amazon.com/cli/latest/reference/dynamodb/describe-table.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,dynamodb,deletion-protection,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let tableName of iterate(template.tables)) {
+    set("table_name", tableName)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws dynamodb list-tables --region "$region" --query 'TableNames' --output json
+
+    extractors:
+      - type: json
+        name: tables
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws dynamodb describe-table --region "$region" --table-name "$table_name" --query '{DeletionProtectionEnabled:Table.DeletionProtectionEnabled}' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*\{\s*"DeletionProtectionEnabled"\s*:\s*false\s*\}\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"DynamoDB table " + table_name + " has deletion protection disabled in AWS region " + region'
