@@ -1,0 +1,39 @@
+id: omron-fins-detect
+
+info:
+  name: Omron FINS/TCP Service - Detect
+  author: Johnbjoseph-cybersec
+  severity: info
+  description: |
+    Detects Omron FINS/TCP services on TCP port 9600. The template sends only the FINS/TCP client Node Address Data Send header that nmap's omron-info script sends first, and matches the server's Node Address Data Send reply ("FINS", length 16, command 1, error code 0). No FINS command frame is sent to the controller.
+  reference:
+    - https://nmap.org/nsedoc/scripts/omron-info.html
+    - https://gitlab.com/wireshark/wireshark/-/blob/master/epan/dissectors/packet-omron-fins.c
+  metadata:
+    max-request: 1
+    shodan-query: port:9600
+  tags: ics,ot,omron,fins,detect,network,tcp
+
+tcp:
+  - inputs:
+      # "FINS", length 12, command 0 (client node address data send), error 0, client node 0 (auto-assign)
+      - data: "46494e530000000c000000000000000000000000"
+        type: hex
+        read: 64
+
+    host:
+      - "{{Hostname}}"
+    port: 9600
+    read-size: 64
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # "FINS", length 16, command 1 (server node address data send), error code 0 (normal)
+          - 'regex("^46494e53000000100000000100000000", hex_encode(raw))'
+
+      - type: dsl
+        dsl:
+          # the length field (16) excludes the 8-byte magic + length, so the reply is 24 bytes
+          - 'len(raw) == 24'

@@ -1,0 +1,46 @@
+id: hart-ip-detect
+
+info:
+  name: HART-IP Service - Detect
+  author: Johnbjoseph-cybersec
+  severity: info
+  description: |
+    Detects HART-IP servers on TCP port 5094. The template sends the HART-IP Session Initiate request that nmap's hartip-info script uses, matches a Session Initiate response (version 1, message type 1, message ID 0, 5-byte body), and then sends Session Close. No HART pass-through command is sent to the device.
+  reference:
+    - https://nmap.org/nsedoc/scripts/hartip-info.html
+    - https://gitlab.com/wireshark/wireshark/-/blob/master/epan/dissectors/packet-hartip.c
+    - https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=5094
+  metadata:
+    max-request: 2
+    shodan-query: port:5094
+  tags: ics,ot,hart,hart-ip,detect,network,tcp
+
+tcp:
+  - inputs:
+      # version 1, Request, Session Initiate, status 0, sequence 1, length 13, primary host, inactivity timer 20000 ms
+      - data: "010000000001000d0100004e20"
+        type: hex
+        read: 64
+        name: init
+      # version 1, Request, Session Close, status 0, sequence 2, length 8
+      - data: "0100010000020008"
+        type: hex
+        read: 64
+        name: close
+
+    host:
+      - "{{Hostname}}"
+    port: 5094
+    read-size: 64
+
+    matchers-condition: and
+    matchers:
+      - type: dsl
+        dsl:
+          # version 01, Response 01, Session Initiate 00, any status, any sequence, length 13
+          - 'regex("^010100[0-9a-f]{2}[0-9a-f]{4}000d", hex_encode(init))'
+
+      - type: dsl
+        dsl:
+          # the header length (13) covers the 8-byte header plus the 5-byte body
+          - 'len(init) == 13'
