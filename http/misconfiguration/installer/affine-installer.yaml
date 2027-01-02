@@ -1,0 +1,44 @@
+id: affine-installer
+
+info:
+  name: AFFiNE - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    AFFiNE self-hosted contains an installer exposure caused by the create-admin-user endpoint accepting unauthenticated requests until the server is initialized, letting remote attackers create the administrator account and control all workspaces and users.
+  reference:
+    - https://github.com/toeverything/AFFiNE/blob/v0.27.4/packages/backend/server/src/core/selfhost/controller.ts
+    - https://docs.affine.pro/self-host-affine/
+  classification:
+    cpe: cpe:2.3:a:affine:affine:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: affine
+    product: affine
+    shodan-query: http.title:"AFFiNE"
+    fofa-query: title="AFFiNE"
+  tags: misconfig,exposure,install,affine
+
+http:
+  - raw:
+      - |
+        POST /graphql HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"query":"query { serverConfig { initialized version name } }"}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"initialized\"\\s*:\\s*false", body)'
+          - 'contains(body, "\"serverConfig\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
+
+    extractors:
+      - type: json
+        json:
+          - '.data.serverConfig.version'
