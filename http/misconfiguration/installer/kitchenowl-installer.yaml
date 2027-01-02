@@ -1,0 +1,49 @@
+id: kitchenowl-installer
+
+info:
+  name: KitchenOwl - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    KitchenOwl contains an installer exposure caused by the onboarding endpoint creating an admin user without authentication while the user table is empty, letting remote attackers become the administrator of the grocery and recipe server.
+  reference:
+    - https://github.com/TomBursch/kitchenowl/blob/v0.8.1/backend/app/controller/onboarding/onboarding_controller.py
+    - https://docs.kitchenowl.org/latest/self-hosting/
+  metadata:
+    verified: true
+    max-request: 2
+    vendor: tombursch
+    product: kitchenowl
+    shodan-query: http.title:"KitchenOwl"
+    fofa-query: title="KitchenOwl"
+  tags: misconfig,exposure,install,kitchenowl
+
+flow: http(1) && http(2)
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'contains(body, "<title>KitchenOwl</title>")'
+          - 'contains(content_type, "text/html")'
+          - 'status_code == 200'
+        condition: and
+        internal: true
+
+  - raw:
+      - |
+        GET /api/onboarding HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"onboarding\"\\s*:\\s*true", body)'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
