@@ -1,0 +1,37 @@
+id: nocodb-installer
+
+info:
+  name: NocoDB - Installer Exposure
+  author: s4e-io
+  severity: high
+  description: |
+    NocoDB contains an installer exposure caused by the public sign-up endpoint giving the super admin role to the first registered user, letting remote attackers claim a fresh self-hosted instance before the operator signs up and take control of all bases and connected databases.
+  reference:
+    - https://github.com/nocodb/nocodb/blob/2026.11.0/packages/nocodb/src/services/users/users.service.ts
+    - https://github.com/nocodb/nocodb/blob/2026.11.0/packages/nocodb/src/services/utils.service.ts
+  classification:
+    cpe: cpe:2.3:a:nocodb:nocodb:*:*:*:*:*:*:*:*
+  metadata:
+    verified: true
+    max-request: 1
+    vendor: nocodb
+    product: nocodb
+    shodan-query: http.favicon.hash:206985584
+    fofa-query: icon_hash="206985584" || body="nocodb"
+  tags: misconfig,exposure,install,nocodb
+
+http:
+  - raw:
+      - |
+        GET /api/v1/meta/nocodb/info HTTP/1.1
+        Host: {{Hostname}}
+
+    matchers:
+      - type: dsl
+        dsl:
+          - 'regex("\"firstUser\"\\s*:\\s*true", body)'
+          - 'regex("\"baseHasAdmin\"\\s*:\\s*false", body)'
+          - 'contains_all(body, "\"authType\"", "\"connectToExternalDB\"")'
+          - 'contains(content_type, "json")'
+          - 'status_code == 200'
+        condition: and
