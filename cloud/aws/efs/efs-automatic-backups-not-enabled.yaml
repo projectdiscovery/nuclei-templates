@@ -1,0 +1,69 @@
+id: efs-automatic-backups-not-enabled
+
+info:
+  name: EFS Automatic Backups - Not Enabled
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Amazon EFS file system lacks an enabled automatic backup policy in the selected AWS Region.
+  impact: |
+    Without active automatic backups, recovery from accidental deletion, corruption, or other data-loss events can depend on separately configured backup coverage and may not meet recovery requirements.
+  remediation: |
+    Enable the EFS automatic backup policy and verify the AWS Backup schedule, retention period, vault, and restore process meet the workload's recovery requirements.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/efs-controls.html#efs-7
+    - https://docs.aws.amazon.com/efs/latest/ug/automatic-backups.html
+    - https://docs.aws.amazon.com/cli/latest/reference/efs/describe-backup-policy.html
+    - https://docs.aws.amazon.com/efs/latest/APIReference/API_DescribeBackupPolicy.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,efs,backup,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let fileSystemID of iterate(template.file_system_ids)) {
+    set("file_system_id", fileSystemID)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws efs describe-file-systems --region "$region" --query 'FileSystems[].FileSystemId' --output json
+
+    extractors:
+      - type: json
+        name: file_system_ids
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws efs describe-backup-policy --region "$region" --file-system-id "$file_system_id" --query 'BackupPolicy.Status' --output json
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*"(ENABLING|DISABLED|DISABLING)"\s*$'
+
+      - type: regex
+        part: code_2_stderr
+        regex:
+          - '(?m)^\s*An error occurred \(PolicyNotFound\) when calling the DescribeBackupPolicy operation:'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"EFS file system " + file_system_id + " does not have automatic backups enabled in AWS region " + region'
