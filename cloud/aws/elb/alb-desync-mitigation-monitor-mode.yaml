@@ -1,0 +1,63 @@
+id: alb-desync-mitigation-monitor-mode
+
+info:
+  name: ALB Desync Mitigation Mode - Monitor
+  author: ye11oc4t
+  severity: medium
+  description: |
+    Checks whether an Application Load Balancer uses monitor mode for HTTP desync mitigation in the selected AWS Region.
+  impact: |
+    Monitor mode classifies and records noncompliant HTTP requests but does not apply the blocking behavior of defensive or strictest mode. AWS documents that severe requests are allowed in monitor mode.
+  remediation: |
+    After testing application compatibility, configure the Application Load Balancer to use defensive or strictest desync mitigation mode and monitor rejected or ambiguous requests during the change.
+  reference:
+    - https://docs.aws.amazon.com/securityhub/latest/userguide/elb-controls.html#elb-12
+    - https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html#desync-mitigation-mode
+    - https://docs.aws.amazon.com/cli/latest/reference/elbv2/describe-load-balancer-attributes.html
+    - https://docs.aws.amazon.com/cli/latest/reference/elbv2/modify-load-balancer-attributes.html
+  metadata:
+    max-request: 2
+  tags: cloud,devops,aws,amazon,elb,alb,aws-cloud-config
+
+variables:
+  region: "us-east-1"
+
+flow: |
+  code(1)
+  for (let loadBalancerArn of iterate(template.load_balancer_arns)) {
+    set("load_balancer_arn", loadBalancerArn)
+    code(2)
+  }
+
+self-contained: true
+
+code:
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws elbv2 describe-load-balancers --region "$region" --query 'LoadBalancers[?Type == `application`].LoadBalancerArn' --output json
+
+    extractors:
+      - type: json
+        name: load_balancer_arns
+        internal: true
+        json:
+          - '.[]'
+
+  - engine:
+      - sh
+      - bash
+    source: |
+      aws elbv2 describe-load-balancer-attributes --region "$region" --load-balancer-arn "$load_balancer_arn" --query 'Attributes[?Key == `routing.http.desync_mitigation_mode`].Value | [0]' --output json
+
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - '^\s*"monitor"\s*$'
+
+    extractors:
+      - type: dsl
+        dsl:
+          - '"Application Load Balancer " + load_balancer_arn + " uses monitor mode for HTTP desync mitigation in AWS region " + region'
